@@ -1,0 +1,699 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Net;
+using System.Reflection;
+using System.Text;
+using NUnit.Framework;
+using UnityEditor;
+using UnityEngine;
+
+namespace GunDemo.Tests
+{
+    public sealed class NetworkFoundationTests
+    {
+        [Test]
+        public void Crc8MatchesKnownVector()
+        {
+            byte[] data = Encoding.ASCII.GetBytes("123456789");
+            Assert.That(Static("RoomCodeCodec", "ComputeCrc8", data, 0, data.Length), Is.EqualTo((byte)0xF4));
+        }
+
+        [Test]
+        public void PayloadUsesBigEndianPortAndCrc8()
+        {
+            IPAddress address = IPAddress.Parse("192.168.1.23");
+            byte[] payload = (byte[])Static("RoomCodeCodec", "EncodePayload", address, (ushort)27777);
+            Assert.That(payload, Is.Not.Null);
+            Assert.That(payload.Length, Is.EqualTo(7));
+            Assert.That(payload[0], Is.EqualTo((byte)192));
+            Assert.That(payload[1], Is.EqualTo((byte)168));
+            Assert.That(payload[2], Is.EqualTo((byte)1));
+            Assert.That(payload[3], Is.EqualTo((byte)23));
+            Assert.That(payload[4], Is.EqualTo((byte)((27777 >> 8) & 0xFF)));
+            Assert.That(payload[5], Is.EqualTo((byte)(27777 & 0xFF)));
+            Assert.That(payload[6], Is.EqualTo((byte)Static("RoomCodeCodec", "ComputeCrc8", payload, 0, 6)));
+        }
+
+        [TestCase("127.0.0.1", 27777)]
+        [TestCase("0.0.0.1", 1)]
+        [TestCase("255.255.255.254", 65535)]
+        [TestCase("10.0.0.5", 27777)]
+        public void RoomCodeRoundTripsAddressAndPort(string addressText, int portValue)
+        {
+            IPAddress address = IPAddress.Parse(addressText);
+            ushort port = (ushort)portValue;
+            string code = (string)Static("RoomCodeCodec", "Encode", address, port);
+            Assert.That(code.Length, Is.EqualTo(14));
+            Assert.That(code[4], Is.EqualTo('-'));
+            Assert.That(code[9], Is.EqualTo('-'));
+            object[] args = { code, null, (ushort)0, EnumValue("RoomCodeError", "None") };
+            Assert.That(Static("RoomCodeCodec", "TryDecode", args), Is.True);
+            Assert.That(args[3].ToString(), Is.EqualTo("None"));
+            Assert.That(args[1], Is.EqualTo(address));
+            Assert.That(args[2], Is.EqualTo(port));
+        }
+
+        [Test]
+        public void RoomCodeAcceptsLowercaseSeparatorsAndLookalikes()
+        {
+            IPAddress address = IPAddress.Parse("192.168.0.10");
+            string compact = (string)Static("RoomCodeCodec", "EncodeCompact", address, (ushort)27777);
+            string noisy = compact.ToLowerInvariant().Replace('0', 'o').Replace('1', 'l');
+            noisy = noisy.Substring(0, 4) + " - " + noisy.Substring(4, 4) + " " + noisy.Substring(8);
+            Assert.That(Static("RoomCodeCodec", "Normalize", noisy), Is.EqualTo(compact));
+            object[] args = { noisy, null, (ushort)0 };
+            Assert.That(Static("RoomCodeCodec", "TryDecode", args), Is.True);
+            Assert.That(args[1], Is.EqualTo(address));
+            Assert.That(args[2], Is.EqualTo((ushort)27777));
+        }
+
+        [Test]
+        public void RoomCodeRejectsWrongLength()
+        {
+            object[] args = { "ABCD", null, (ushort)0, EnumValue("RoomCodeError", "None") };
+            Assert.That(Static("RoomCodeCodec", "TryDecode", args), Is.False);
+            Assert.That(args[3].ToString(), Is.EqualTo("InvalidLength"));
+            object[] emptyArgs = { string.Empty, null, (ushort)0, EnumValue("RoomCodeError", "None") };
+            Assert.That(Static("RoomCodeCodec", "TryDecode", emptyArgs), Is.False);
+            Assert.That(emptyArgs[3].ToString(), Is.EqualTo("InvalidLength"));
+        }
+
+        [Test]
+        public void RoomCodeRejectsInvalidCharacter()
+        {
+            object[] args = { "0123456789AU", null, (ushort)0, EnumValue("RoomCodeError", "None") };
+            Assert.That(Static("RoomCodeCodec", "TryDecode", args), Is.False);
+            Assert.That(args[3].ToString(), Is.EqualTo("InvalidCharacter"));
+        }
+
+        [Test]
+        public void RoomCodeRejectsChecksumMismatch()
+        {
+            string compact = (string)Static("RoomCodeCodec", "EncodeCompact", IPAddress.Parse("192.168.1.23"), (ushort)27777);
+            char replacement = compact[compact.Length - 1] == '0' ? '1' : '0';
+            string tampered = compact.Substring(0, compact.Length - 1) + replacement;
+            object[] args = { tampered, null, (ushort)0, EnumValue("RoomCodeError", "None") };
+            Assert.That(Static("RoomCodeCodec", "TryDecode", args), Is.False);
+            Assert.That(args[3].ToString(), Is.EqualTo("ChecksumMismatch"));
+        }
+
+        [Test]
+        public void RoomCodeRejectsInvalidAddressAndPort()
+        {
+            Assert.That(Static("RoomCodeCodec", "IsValidAddress", IPAddress.Any), Is.False);
+            Assert.That(Static("RoomCodeCodec", "IsValidAddress", IPAddress.Broadcast), Is.False);
+            Assert.That(Static("RoomCodeCodec", "IsValidAddress", IPAddress.IPv6Loopback), Is.False);
+            Assert.That(Static("RoomCodeCodec", "EncodePayload", IPAddress.Any, (ushort)27777), Is.Null);
+            Assert.That(Static("RoomCodeCodec", "EncodePayload", IPAddress.Parse("192.168.1.23"), (ushort)0), Is.Null);
+            Assert.That(Static("RoomCodeCodec", "EncodeCompact", IPAddress.Any, (ushort)27777), Is.Empty);
+            byte[] payload = (byte[])Static("RoomCodeCodec", "EncodePayload", IPAddress.Parse("192.168.1.23"), (ushort)27777);
+            payload[4] = 0;
+            payload[5] = 0;
+            payload[6] = (byte)Static("RoomCodeCodec", "ComputeCrc8", payload, 0, 6);
+            object[] args = { payload, 0, null, (ushort)0 };
+            Assert.That(Static("RoomCodeCodec", "TryDecodePayload", args), Is.False);
+        }
+
+        [Test]
+        public void RoomCodeFormatsInputAndDisplay()
+        {
+            Assert.That(Static("RoomCodeCodec", "FormatCompact", "0123456789AB"), Is.EqualTo("0123-4567-89AB"));
+            Assert.That(Static("RoomCodeCodec", "FormatInput", "ab12-cd34"), Is.EqualTo("AB12-CD34"));
+            Assert.That(Static("RoomCodeCodec", "FormatInput", "ab12cd34ef56gh"), Is.EqualTo("AB12-CD34-EF56"));
+            Assert.That(Static("RoomCodeCodec", "FormatInput", "ab12!cd34"), Is.EqualTo("AB12-CD34"));
+            Assert.That(Static("RoomCodeCodec", "FormatInput", string.Empty), Is.EqualTo(string.Empty));
+            Assert.That(Static("RoomCodeCodec", "FormatInput", "u"), Is.EqualTo(string.Empty));
+        }
+
+        [Test]
+        public void NetWriterAndReaderRoundTripPrimitives()
+        {
+            object writer = New("NetWriter", 8);
+            Instance(writer, "WriteByte", (byte)0x7F);
+            Instance(writer, "WriteBool", true);
+            Instance(writer, "WriteBool", false);
+            Instance(writer, "WriteUInt16", (ushort)0xABCD);
+            Instance(writer, "WriteInt16", (short)-12345);
+            Instance(writer, "WriteUInt32", 0xDEADBEEFu);
+            Instance(writer, "WriteInt32", -123456789);
+            Instance(writer, "WriteUInt64", 0x0102030405060708UL);
+            Instance(writer, "WriteFloat", 3.5f);
+            Instance(writer, "WriteVector2", new Vector2(1.25f, -2.5f));
+            Instance(writer, "WriteVector3", new Vector3(1f, 2f, 3f));
+            Instance(writer, "WriteString", "你好Fading_Zone");
+            Instance(writer, "WriteString", string.Empty);
+            byte[] data = (byte[])Instance(writer, "ToArray");
+
+            object reader = New("NetReader", data);
+            Assert.That(Instance(reader, "ReadByte"), Is.EqualTo((byte)0x7F));
+            Assert.That(Instance(reader, "ReadBool"), Is.True);
+            Assert.That(Instance(reader, "ReadBool"), Is.False);
+            Assert.That(Instance(reader, "ReadUInt16"), Is.EqualTo((ushort)0xABCD));
+            Assert.That(Instance(reader, "ReadInt16"), Is.EqualTo((short)-12345));
+            Assert.That(Instance(reader, "ReadUInt32"), Is.EqualTo(0xDEADBEEFu));
+            Assert.That(Instance(reader, "ReadInt32"), Is.EqualTo(-123456789));
+            Assert.That(Instance(reader, "ReadUInt64"), Is.EqualTo(0x0102030405060708UL));
+            Assert.That(Instance(reader, "ReadFloat"), Is.EqualTo(3.5f));
+            Assert.That(Instance(reader, "ReadVector2"), Is.EqualTo(new Vector2(1.25f, -2.5f)));
+            Assert.That(Instance(reader, "ReadVector3"), Is.EqualTo(new Vector3(1f, 2f, 3f)));
+            Assert.That(Instance(reader, "ReadString", 256), Is.EqualTo("你好Fading_Zone"));
+            Assert.That(Instance(reader, "ReadString", 256), Is.EqualTo(string.Empty));
+            Assert.That(Get(reader, "Failed"), Is.False);
+            Assert.That(Get(reader, "Remaining"), Is.Zero);
+        }
+
+        [Test]
+        public void NetWriterUsesLittleEndianLayout()
+        {
+            object writer = New("NetWriter", 16);
+            Instance(writer, "WriteUInt16", (ushort)0x1234);
+            Instance(writer, "WriteUInt32", 0x01020304u);
+            byte[] data = (byte[])Instance(writer, "ToArray");
+            Assert.That(data, Is.EqualTo(new byte[] { 0x34, 0x12, 0x04, 0x03, 0x02, 0x01 }));
+            Instance(writer, "Reset");
+            Assert.That(Get(writer, "Length"), Is.Zero);
+        }
+
+        [Test]
+        public void NetReaderTruncatedDataFailsWithoutException()
+        {
+            object reader = New("NetReader", new byte[] { 0x01 });
+            Assert.That(Instance(reader, "ReadUInt32"), Is.Zero);
+            Assert.That(Get(reader, "Failed"), Is.True);
+            Assert.That(Instance(reader, "ReadByte"), Is.Zero);
+
+            object writer = New("NetWriter", 16);
+            Instance(writer, "WriteUInt16", (ushort)10);
+            Instance(writer, "WriteByte", (byte)1);
+            object stringReader = New("NetReader", (byte[])Instance(writer, "ToArray"));
+            Assert.That(Instance(stringReader, "ReadString", 256), Is.EqualTo(string.Empty));
+            Assert.That(Get(stringReader, "Failed"), Is.True);
+
+            object emptyReader = New("NetReader", (object)null);
+            Assert.That(Get(emptyReader, "Failed"), Is.True);
+            Assert.That(Get(emptyReader, "Remaining"), Is.Zero);
+        }
+
+        [Test]
+        public void NetReaderTruncatesStringToMaxLength()
+        {
+            object writer = New("NetWriter", 16);
+            Instance(writer, "WriteString", "ABCDEFGHIJ");
+            object reader = New("NetReader", (byte[])Instance(writer, "ToArray"));
+            Assert.That(Instance(reader, "ReadString", 4), Is.EqualTo("ABCD"));
+            Assert.That(Get(reader, "Failed"), Is.False);
+        }
+
+        [Test]
+        public void TcpFrameCarriesLengthTypeAndPayload()
+        {
+            byte[] payload = { 0xAA, 0xBB, 0xCC };
+            byte[] frame = (byte[])Static("NetProtocol", "BuildTcpFrame", EnumValue("NetMessageId", "Hello"), payload);
+            Assert.That(frame.Length, Is.EqualTo(6));
+            Assert.That(frame[0], Is.EqualTo((byte)4));
+            Assert.That(frame[1], Is.EqualTo((byte)0));
+            Assert.That(frame[2], Is.EqualTo(Convert.ToByte(EnumValue("NetMessageId", "Hello"))));
+            Assert.That(frame[3], Is.EqualTo((byte)0xAA));
+            Assert.That(frame[4], Is.EqualTo((byte)0xBB));
+            Assert.That(frame[5], Is.EqualTo((byte)0xCC));
+            byte[] emptyFrame = (byte[])Static("NetProtocol", "BuildTcpFrame", EnumValue("NetMessageId", "Heartbeat"), null);
+            Assert.That(emptyFrame.Length, Is.EqualTo(3));
+            Assert.That(emptyFrame[0], Is.EqualTo((byte)1));
+        }
+
+        [Test]
+        public void UdpPacketCarriesHeaderAndParticipantKey()
+        {
+            byte[] payload = { 1, 2, 3 };
+            object messageId = EnumValue("NetMessageId", "InputState");
+            byte[] packet = (byte[])Static("NetProtocol", "BuildUdpPacket", messageId, (ushort)0x1234, (byte)7, payload);
+            Assert.That(packet.Length, Is.EqualTo(8 + payload.Length));
+            Assert.That(packet[0], Is.EqualTo((byte)0x46));
+            Assert.That(packet[1], Is.EqualTo((byte)0x5A));
+            Assert.That(packet[4], Is.EqualTo(Convert.ToByte(messageId)));
+            Assert.That(packet[5], Is.EqualTo((byte)7));
+            Assert.That(packet[6], Is.EqualTo((byte)0x34));
+            Assert.That(packet[7], Is.EqualTo((byte)0x12));
+            object[] args = { packet, packet.Length, Activator.CreateInstance(RuntimeType("NetUdpPacket")) };
+            Assert.That(Static("NetProtocol", "TryParseUdpPacket", args), Is.True);
+            object parsed = args[2];
+            Assert.That(Get(parsed, "Type").ToString(), Is.EqualTo("InputState"));
+            Assert.That(Get(parsed, "Flags"), Is.EqualTo((byte)7));
+            Assert.That(Get(parsed, "ParticipantKey"), Is.EqualTo((ushort)0x1234));
+            Assert.That(Get(parsed, "Payload"), Is.EqualTo(payload));
+
+            byte[] badMagic = (byte[])packet.Clone();
+            badMagic[0] = 0;
+            Assert.That(TryParseUdp(badMagic, badMagic.Length), Is.False);
+            byte[] badVersion = (byte[])packet.Clone();
+            badVersion[2] = 99;
+            Assert.That(TryParseUdp(badVersion, badVersion.Length), Is.False);
+            byte[] oversized = new byte[1200 + 1];
+            Assert.That(TryParseUdp(oversized, oversized.Length), Is.False);
+            Assert.That(TryParseUdp(packet, 8 - 1), Is.False);
+        }
+
+        [Test]
+        public void HelloRoundTripsAllFields()
+        {
+            object hello = New("NetHelloMessage", (ushort)1, "1.0.0", "小明", "character.anbi", 0x1122334455667788UL);
+            byte[] payload = (byte[])Static("NetProtocol", "EncodeHello", hello);
+            object[] args = { payload, 0, payload.Length, null };
+            Assert.That(Static("NetProtocol", "TryDecodeHello", args), Is.True);
+            object decoded = args[3];
+            Assert.That(Get(decoded, "ProtocolVersion"), Is.EqualTo((ushort)1));
+            Assert.That(Get(decoded, "AppVersion"), Is.EqualTo("1.0.0"));
+            Assert.That(Get(decoded, "PlayerName"), Is.EqualTo("小明"));
+            Assert.That(Get(decoded, "ModelId"), Is.EqualTo("character.anbi"));
+            Assert.That(Get(decoded, "ClientNonce"), Is.EqualTo(0x1122334455667788UL));
+            object[] truncated = { payload, 0, payload.Length - 1, null };
+            Assert.That(Static("NetProtocol", "TryDecodeHello", truncated), Is.False);
+            object[] empty = { payload, 0, 0, null };
+            Assert.That(Static("NetProtocol", "TryDecodeHello", empty), Is.False);
+        }
+
+        [Test]
+        public void HelloLimitsOverlongFields()
+        {
+            string longName = new string('名', 24 + 10);
+            object hello = New("NetHelloMessage", (ushort)1, "1.0.0", longName, "character.anbi", 1UL);
+            byte[] payload = (byte[])Static("NetProtocol", "EncodeHello", hello);
+            object[] args = { payload, 0, payload.Length, null };
+            Assert.That(Static("NetProtocol", "TryDecodeHello", args), Is.True);
+            Assert.That(((string)Get(args[3], "PlayerName")).Length, Is.EqualTo(24));
+        }
+
+        [Test]
+        public void WelcomeRoundTripsRoster()
+        {
+            Array roster = CreateRoster();
+            object welcome = New("NetWelcomeMessage", "p01", "host", "测试房间", EnumValue("NetRoomPhase", "Lobby"), (ushort)7, roster);
+            byte[] payload = (byte[])Static("NetProtocol", "EncodeWelcome", welcome);
+            object[] args = { payload, 0, payload.Length, null };
+            Assert.That(Static("NetProtocol", "TryDecodeWelcome", args), Is.True);
+            object decoded = args[3];
+            Assert.That(Get(decoded, "YourParticipantId"), Is.EqualTo("p01"));
+            Assert.That(Get(decoded, "HostParticipantId"), Is.EqualTo("host"));
+            Assert.That(Get(decoded, "RoomName"), Is.EqualTo("测试房间"));
+            Assert.That(Get(decoded, "Phase").ToString(), Is.EqualTo("Lobby"));
+            Assert.That(Get(decoded, "YourKey"), Is.EqualTo((ushort)7));
+            IList decodedRoster = (IList)Get(decoded, "Roster");
+            Assert.That(decodedRoster.Count, Is.EqualTo(2));
+            Assert.That(Get(decodedRoster[0], "IsHost"), Is.True);
+            Assert.That(Get(decodedRoster[1], "LatencyMs"), Is.EqualTo((ushort)34));
+            object[] truncated = { payload, 0, payload.Length - 2, null };
+            Assert.That(Static("NetProtocol", "TryDecodeWelcome", truncated), Is.False);
+        }
+
+        [Test]
+        public void RejectedRoomInfoAndRosterMessagesRoundTrip()
+        {
+            byte[] rejected = (byte[])Static("NetProtocol", "EncodeRejected", EnumValue("NetRejectReason", "RoomFull"));
+            object[] rejectedArgs = { rejected, 0, rejected.Length, EnumValue("NetRejectReason", "ProtocolError") };
+            Assert.That(Static("NetProtocol", "TryDecodeRejected", rejectedArgs), Is.True);
+            Assert.That(rejectedArgs[3].ToString(), Is.EqualTo("RoomFull"));
+            object[] nullRejected = { null, 0, 0, EnumValue("NetRejectReason", "ProtocolError") };
+            Assert.That(Static("NetProtocol", "TryDecodeRejected", nullRejected), Is.False);
+
+            byte[] query = (byte[])Static("NetProtocol", "EncodeRoomInfoQuery", (ushort)1);
+            object[] queryArgs = { query, 0, query.Length, (ushort)0 };
+            Assert.That(Static("NetProtocol", "TryDecodeRoomInfoQuery", queryArgs), Is.True);
+            Assert.That(queryArgs[3], Is.EqualTo((ushort)1));
+            object[] shortQuery = { new byte[1], 0, 1, (ushort)0 };
+            Assert.That(Static("NetProtocol", "TryDecodeRoomInfoQuery", shortQuery), Is.False);
+
+            object info = New("NetRoomInfoMessage", "大厅房间", EnumValue("NetRoomPhase", "MatchInProgress"), (byte)4, (byte)10);
+            byte[] infoPayload = (byte[])Static("NetProtocol", "EncodeRoomInfo", info);
+            object[] infoArgs = { infoPayload, 0, infoPayload.Length, null };
+            Assert.That(Static("NetProtocol", "TryDecodeRoomInfo", infoArgs), Is.True);
+            object decoded = infoArgs[3];
+            Assert.That(Get(decoded, "RoomName"), Is.EqualTo("大厅房间"));
+            Assert.That(Get(decoded, "Phase").ToString(), Is.EqualTo("MatchInProgress"));
+            Assert.That(Get(decoded, "PlayerCount"), Is.EqualTo((byte)4));
+            Assert.That(Get(decoded, "MaxPlayers"), Is.EqualTo((byte)10));
+
+            byte[] rosterPayload = (byte[])Static("NetProtocol", "EncodeRosterUpdate", CreateRoster());
+            object[] rosterArgs = { rosterPayload, 0, rosterPayload.Length, null };
+            Assert.That(Static("NetProtocol", "TryDecodeRosterUpdate", rosterArgs), Is.True);
+            IList decodedRoster = (IList)rosterArgs[3];
+            Assert.That(decodedRoster.Count, Is.EqualTo(2));
+            Assert.That(Get(decodedRoster[1], "DisplayName"), Is.EqualTo("玩家0001"));
+            Assert.That(Get(decodedRoster[1], "ModelId"), Is.EqualTo("character.belle"));
+            Assert.That(Get(decodedRoster[1], "LatencyMs"), Is.EqualTo((ushort)34));
+        }
+
+        [Test]
+        public void UdpBindMessagesRoundTrip()
+        {
+            byte[] bind = (byte[])Static("NetProtocol", "EncodeUdpBind", (ushort)9, "p01");
+            object[] bindArgs = { bind, 0, bind.Length, (ushort)0, null };
+            Assert.That(Static("NetProtocol", "TryDecodeUdpBind", bindArgs), Is.True);
+            Assert.That(bindArgs[3], Is.EqualTo((ushort)9));
+            Assert.That(bindArgs[4], Is.EqualTo("p01"));
+            byte[] ack = (byte[])Static("NetProtocol", "EncodeUdpBindAck", (ushort)9);
+            object[] ackArgs = { ack, 0, ack.Length, (ushort)0 };
+            Assert.That(Static("NetProtocol", "TryDecodeUdpBindAck", ackArgs), Is.True);
+            Assert.That(ackArgs[3], Is.EqualTo((ushort)9));
+            object[] shortAck = { new byte[1], 0, 1, (ushort)0 };
+            Assert.That(Static("NetProtocol", "TryDecodeUdpBindAck", shortAck), Is.False);
+        }
+
+        [Test]
+        public void LanBroadcastRoundTripsAndRejectsTampering()
+        {
+            IPAddress address = IPAddress.Parse("192.168.1.50");
+            byte[] codePayload = (byte[])Static("RoomCodeCodec", "EncodePayload", address, (ushort)27777);
+            string code = (string)Static("RoomCodeCodec", "EncodeCompactFromPayload", codePayload, 0);
+            object info = New("LanRoomBroadcastInfo", codePayload, code, "小明的房间", EnumValue("NetRoomPhase", "Lobby"), (byte)3, (byte)10);
+            byte[] data = (byte[])Static("LanRoomBroadcastCodec", "Encode", info);
+            Assert.That(data, Is.Not.Null);
+            object[] decodeArgs = { data, data.Length, null };
+            Assert.That(Static("LanRoomBroadcastCodec", "TryDecode", decodeArgs), Is.True);
+            object decoded = decodeArgs[2];
+            Assert.That(Get(decoded, "RoomCode"), Is.EqualTo(code));
+            Assert.That(Get(decoded, "RoomName"), Is.EqualTo("小明的房间"));
+            Assert.That(Get(decoded, "Phase").ToString(), Is.EqualTo("Lobby"));
+            Assert.That(Get(decoded, "PlayerCount"), Is.EqualTo((byte)3));
+            Assert.That(Get(decoded, "MaxPlayers"), Is.EqualTo((byte)10));
+            object[] payloadArgs = { Get(decoded, "Payload"), 0, null, (ushort)0 };
+            Assert.That(Static("RoomCodeCodec", "TryDecodePayload", payloadArgs), Is.True);
+            Assert.That(payloadArgs[2], Is.EqualTo(address));
+            Assert.That(payloadArgs[3], Is.EqualTo((ushort)27777));
+
+            byte[] badCrc = (byte[])data.Clone();
+            badCrc[10] ^= 0xFF;
+            Assert.That(TryDecodeBroadcast(badCrc), Is.False);
+            byte[] badMagic = (byte[])data.Clone();
+            badMagic[1] = 0;
+            Assert.That(TryDecodeBroadcast(badMagic), Is.False);
+            object[] shortArgs = { data, 8, null };
+            Assert.That(Static("LanRoomBroadcastCodec", "TryDecode", shortArgs), Is.False);
+            object badInfo = New("LanRoomBroadcastInfo", new byte[3], code, "坏", EnumValue("NetRoomPhase", "Lobby"), (byte)1, (byte)10);
+            Assert.That(Static("LanRoomBroadcastCodec", "Encode", badInfo), Is.Null);
+        }
+
+        [Test]
+        public void LanBrowserListsAllRoomsWhenFilterEmpty()
+        {
+            object browser = CreateBrowser("Lan");
+            long now = 1000L;
+            ApplyLan(browser, "192.168.1.10", "Alice 的房间", 1, 10, "Lobby", now);
+            ApplyLan(browser, "192.168.1.11", "Bob 的房间", 4, 10, "Lobby", now);
+            IList visible = Visible(browser);
+            Assert.That(visible.Count, Is.EqualTo(2));
+            Assert.That(Get(visible[0], "RoomName"), Is.EqualTo("Alice 的房间"));
+            Assert.That(Get(visible[1], "RoomName"), Is.EqualTo("Bob 的房间"));
+            Assert.That(Get(visible[0], "IsJoinable"), Is.True);
+            Assert.That(Get(visible[0], "StatusText"), Is.EqualTo("等待中"));
+        }
+
+        [Test]
+        public void LanBrowserFiltersByRoomNameAndCodeCharacters()
+        {
+            object browser = CreateBrowser("Lan");
+            long now = 1000L;
+            object alice = CreateBroadcast("192.168.1.10", "Alice 的房间", 1, 10, "Lobby");
+            object bob = CreateBroadcast("192.168.1.11", "Bob 的房间", 4, 10, "MatchInProgress");
+            Instance(browser, "ApplyLanBroadcast", alice, now);
+            Instance(browser, "ApplyLanBroadcast", bob, now);
+
+            Instance(browser, "SetFilter", "alice");
+            IList visible = Visible(browser);
+            Assert.That(visible.Count, Is.EqualTo(1));
+            Assert.That(Get(visible[0], "RoomName"), Is.EqualTo("Alice 的房间"));
+
+            Instance(browser, "SetFilter", "不存在");
+            Assert.That(Visible(browser).Count, Is.Zero);
+
+            string code = (string)Get(alice, "RoomCode");
+            string bobCode = (string)Get(bob, "RoomCode");
+            string formatted = code.ToLowerInvariant().Substring(0, 4) + "-" + code.ToLowerInvariant().Substring(4, 4) + " " + code.ToLowerInvariant().Substring(8);
+            Instance(browser, "SetFilter", formatted);
+            visible = Visible(browser);
+            Assert.That(visible.Count, Is.EqualTo(1));
+            Assert.That(Get(visible[0], "RoomCode"), Is.EqualTo(code));
+            string partial = code.Substring(0, 3);
+            Instance(browser, "SetFilter", partial);
+            visible = Visible(browser);
+            bool containsAlice = false;
+            for (int i = 0; i < visible.Count; i++)
+            {
+                string visibleCode = (string)Get(visible[i], "RoomCode");
+                if (visibleCode == code)
+                {
+                    containsAlice = true;
+                }
+                Assert.That(visibleCode.Contains(partial), Is.True);
+                Assert.That(visibleCode == code || visibleCode == bobCode, Is.True);
+            }
+            Assert.That(containsAlice, Is.True);
+
+            Instance(browser, "SetFilter", "UUUU");
+            Assert.That(Visible(browser).Count, Is.Zero);
+        }
+
+        [Test]
+        public void LanBrowserPrunesExpiredEntries()
+        {
+            object browser = CreateBrowser("Lan");
+            ApplyLan(browser, "192.168.1.10", "Alice 的房间", 1, 10, "Lobby", 1000L);
+            Instance(browser, "PruneLan", 1000L + (long)(3f * 1000f) - 1);
+            Assert.That(Visible(browser).Count, Is.EqualTo(1));
+            Instance(browser, "PruneLan", 1000L + (long)(3f * 1000f) + 1);
+            Assert.That(Visible(browser).Count, Is.Zero);
+        }
+
+        [Test]
+        public void LanBrowserMarksFullAndInProgressRoomsUnavailable()
+        {
+            object browser = CreateBrowser("Lan");
+            ApplyLan(browser, "192.168.1.10", "满员房间", 10, 10, "Lobby", 1000L);
+            ApplyLan(browser, "192.168.1.11", "对局房间", 4, 10, "MatchInProgress", 1000L);
+            IList visible = Visible(browser);
+            Assert.That(visible.Count, Is.EqualTo(2));
+            for (int i = 0; i < visible.Count; i++)
+            {
+                object entry = visible[i];
+                Assert.That(Get(entry, "IsJoinable"), Is.False);
+                if ((string)Get(entry, "RoomName") == "满员房间")
+                {
+                    Assert.That(Get(entry, "Availability").ToString(), Is.EqualTo("Full"));
+                    Assert.That(Get(entry, "StatusText"), Is.EqualTo("已满"));
+                }
+                else
+                {
+                    Assert.That(Get(entry, "Availability").ToString(), Is.EqualTo("MatchInProgress"));
+                    Assert.That(Get(entry, "StatusText"), Is.EqualTo("对局中"));
+                }
+            }
+        }
+
+        [Test]
+        public void PublicBrowserShowsNothingUntilCompleteCodeQueried()
+        {
+            object browser = CreateBrowser("Public");
+            Assert.That(Instance(browser, "GetPublicCodeState").ToString(), Is.EqualTo("Empty"));
+            Assert.That(Visible(browser).Count, Is.Zero);
+
+            Instance(browser, "SetFilter", "ABC");
+            Assert.That(Instance(browser, "GetPublicCodeState").ToString(), Is.EqualTo("Incomplete"));
+            Assert.That(Visible(browser).Count, Is.Zero);
+
+            Instance(browser, "SetFilter", "0123456789AU");
+            Assert.That(Instance(browser, "GetPublicCodeState").ToString(), Is.EqualTo("Invalid"));
+            Assert.That(Visible(browser).Count, Is.Zero);
+
+            Instance(browser, "SetFilter", "Alice");
+            Assert.That(Visible(browser).Count, Is.Zero);
+
+            IPAddress address = IPAddress.Parse("203.0.113.8");
+            string code = (string)Static("RoomCodeCodec", "EncodeCompact", address, (ushort)27777);
+            Instance(browser, "SetFilter", code);
+            Assert.That(Instance(browser, "GetPublicCodeState").ToString(), Is.EqualTo("Ready"));
+            Assert.That(Visible(browser).Count, Is.Zero);
+
+            object[] queryArgs = { null, null, (ushort)0 };
+            Assert.That(Instance(browser, "TryBeginPublicQuery", queryArgs), Is.True);
+            Assert.That(queryArgs[0], Is.EqualTo(code));
+            Assert.That(queryArgs[1], Is.EqualTo(address));
+            Assert.That(queryArgs[2], Is.EqualTo((ushort)27777));
+            object[] repeatArgs = { null, null, (ushort)0 };
+            Assert.That(Instance(browser, "TryBeginPublicQuery", repeatArgs), Is.False);
+
+            object info = New("NetRoomInfoMessage", "公网房间", EnumValue("NetRoomPhase", "Lobby"), (byte)2, (byte)10);
+            Instance(browser, "ApplyPublicQueryResult", queryArgs[0], info, queryArgs[1], queryArgs[2], 48);
+            IList visible = Visible(browser);
+            Assert.That(visible.Count, Is.EqualTo(1));
+            Assert.That(Get(visible[0], "RoomName"), Is.EqualTo("公网房间"));
+            Assert.That(Get(visible[0], "LatencyMs"), Is.EqualTo(48));
+            Assert.That(Get(visible[0], "RoomCodeDisplay"), Is.EqualTo(Static("RoomCodeCodec", "FormatCompact", code)));
+
+            string otherCode = (string)Static("RoomCodeCodec", "EncodeCompact", IPAddress.Parse("203.0.113.9"), (ushort)27777);
+            Instance(browser, "SetFilter", otherCode);
+            Assert.That(Visible(browser).Count, Is.Zero);
+            Assert.That(Get(browser, "PublicEntry"), Is.Null);
+
+            Instance(browser, "SetFilter", code);
+            Assert.That(Visible(browser).Count, Is.Zero);
+            Instance(browser, "RetryPublicQuery");
+            object[] retryArgs = { null, null, (ushort)0 };
+            Assert.That(Instance(browser, "TryBeginPublicQuery", retryArgs), Is.True);
+            Assert.That(retryArgs[0], Is.EqualTo(code));
+            Instance(browser, "ApplyPublicQueryResult", retryArgs[0], info, retryArgs[1], retryArgs[2], 30);
+            Assert.That(Visible(browser).Count, Is.EqualTo(1));
+            Instance(browser, "ClearPublicResult");
+            Assert.That(Visible(browser).Count, Is.Zero);
+        }
+
+        [Test]
+        public void PublicBrowserIgnoresLanBroadcasts()
+        {
+            object browser = CreateBrowser("Public");
+            ApplyLan(browser, "192.168.1.10", "Alice 的房间", 1, 10, "Lobby", 1000L);
+            Assert.That(Visible(browser).Count, Is.Zero);
+            Assert.That(Get(browser, "LanEntryCount"), Is.Zero);
+        }
+
+        [Test]
+        public void BrowserModeSwitchClearsOtherModeEntries()
+        {
+            object browser = CreateBrowser("Lan");
+            object info = CreateBroadcast("192.168.1.10", "Alice 的房间", 1, 10, "Lobby");
+            Instance(browser, "ApplyLanBroadcast", info, 1000L);
+            Assert.That(Visible(browser).Count, Is.EqualTo(1));
+
+            Instance(browser, "SetMode", EnumValue("RoomBrowserMode", "Public"));
+            Assert.That(Visible(browser).Count, Is.Zero);
+            Assert.That(Get(browser, "LanEntryCount"), Is.Zero);
+
+            Instance(browser, "SetMode", EnumValue("RoomBrowserMode", "Lan"));
+            Assert.That(Visible(browser).Count, Is.Zero);
+            Instance(browser, "ApplyLanBroadcast", info, 1000L);
+            Assert.That(Visible(browser).Count, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void LobbyWorldInputActionIsRegistered()
+        {
+            object lobbyWorld = EnumValue("GJInputAction", "LobbyWorld");
+            Assert.That(Convert.ToInt32(lobbyWorld), Is.EqualTo(31));
+            Type catalogType = RuntimeType("InputActionCatalogSO");
+            UnityEngine.Object catalog = AssetDatabase.LoadAssetAtPath("Assets/SO/Input/InputActionCatalog.asset", catalogType);
+            Assert.That(catalog, Is.Not.Null);
+            object action = catalogType.GetMethod("Find").Invoke(catalog, new[] { lobbyWorld });
+            Assert.That(action, Is.Not.Null);
+            Assert.That(Get(action, "Type").ToString(), Is.EqualTo("Button"));
+            Assert.That(Get(action, "ActivationMode").ToString(), Is.EqualTo("Press"));
+            IList bindings = (IList)Get(action, "Bindings");
+            Assert.That(bindings.Count, Is.EqualTo(1));
+            Assert.That(Get(bindings[0], "Path"), Is.EqualTo("<Keyboard>/8"));
+            IList errors = (IList)catalogType.GetMethod("GetValidationErrors").Invoke(catalog, null);
+            Assert.That(errors.Count, Is.Zero);
+        }
+
+        private static Type RuntimeType(string name)
+        {
+            Type type = Type.GetType(name + ", Assembly-CSharp");
+            Assert.That(type, Is.Not.Null, name);
+            return type;
+        }
+
+        private static object New(string typeName, params object[] args)
+        {
+            return Activator.CreateInstance(RuntimeType(typeName), args);
+        }
+
+        private static object EnumValue(string typeName, string member)
+        {
+            return Enum.Parse(RuntimeType(typeName), member);
+        }
+
+        private static object Static(string typeName, string methodName, params object[] args)
+        {
+            return FindMethod(RuntimeType(typeName), methodName, args.Length, BindingFlags.Public | BindingFlags.Static).Invoke(null, args);
+        }
+
+        private static object Instance(object target, string methodName, params object[] args)
+        {
+            return FindMethod(target.GetType(), methodName, args.Length, BindingFlags.Public | BindingFlags.Instance).Invoke(target, args);
+        }
+
+        private static MethodInfo FindMethod(Type type, string methodName, int parameterCount, BindingFlags flags)
+        {
+            MethodInfo[] methods = type.GetMethods(flags);
+            for (int i = 0; i < methods.Length; i++)
+            {
+                if (methods[i].Name == methodName && methods[i].GetParameters().Length == parameterCount)
+                {
+                    return methods[i];
+                }
+            }
+            Assert.Fail("未找到方法：" + type.Name + "." + methodName + "/" + parameterCount);
+            return null;
+        }
+
+        private static object Get(object target, string propertyName)
+        {
+            PropertyInfo property = target.GetType().GetProperty(propertyName);
+            Assert.That(property, Is.Not.Null, propertyName);
+            return property.GetValue(target);
+        }
+
+        private static object CreateBrowser(string mode)
+        {
+            return New("RoomBrowser", EnumValue("RoomBrowserMode", mode));
+        }
+
+        private static IList Visible(object browser)
+        {
+            return (IList)Get(browser, "VisibleEntries");
+        }
+
+        private static object CreateBroadcast(
+            string addressText,
+            string roomName,
+            byte playerCount,
+            byte maxPlayers,
+            string phase)
+        {
+            IPAddress address = IPAddress.Parse(addressText);
+            byte[] payload = (byte[])Static("RoomCodeCodec", "EncodePayload", address, (ushort)27777);
+            string code = (string)Static("RoomCodeCodec", "EncodeCompactFromPayload", payload, 0);
+            return New("LanRoomBroadcastInfo", payload, code, roomName, EnumValue("NetRoomPhase", phase), playerCount, maxPlayers);
+        }
+
+        private static void ApplyLan(
+            object browser,
+            string addressText,
+            string roomName,
+            byte playerCount,
+            byte maxPlayers,
+            string phase,
+            long nowMs)
+        {
+            Instance(browser, "ApplyLanBroadcast", CreateBroadcast(addressText, roomName, playerCount, maxPlayers, phase), nowMs);
+        }
+
+        private static bool TryDecodeBroadcast(byte[] data)
+        {
+            object[] args = { data, data.Length, null };
+            return (bool)Static("LanRoomBroadcastCodec", "TryDecode", args);
+        }
+
+        private static bool TryParseUdp(byte[] data, int length)
+        {
+            object[] args = { data, length, Activator.CreateInstance(RuntimeType("NetUdpPacket")) };
+            return (bool)Static("NetProtocol", "TryParseUdpPacket", args);
+        }
+
+        private static Array CreateRoster()
+        {
+            Type entryType = RuntimeType("NetParticipantEntry");
+            Array roster = Array.CreateInstance(entryType, 2);
+            roster.SetValue(New("NetParticipantEntry", "host", "房主", "character.anbi", true, (ushort)0), 0);
+            roster.SetValue(New("NetParticipantEntry", "p01", "玩家0001", "character.belle", false, (ushort)34), 1);
+            return roster;
+        }
+    }
+}

@@ -28,5 +28,6 @@ public enum GJInputAction
     QuickSignal = 27,
     LobbyAccessories = 28,
     ThrowTactical = 29,
-    ThrowDamage = 30
+    ThrowDamage = 30,
+    LobbyWorld = 31
 }

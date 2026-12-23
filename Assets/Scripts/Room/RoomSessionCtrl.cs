@@ -152,6 +152,22 @@ public sealed class RoomSessionCtrl : MonoBehaviour
         return null;
     }
 
+    public RoomParticipantState FindParticipant(string participantId)
+    {
+        if (string.IsNullOrWhiteSpace(participantId))
+        {
+            return null;
+        }
+        for (int i = 0; i < _participants.Count; i++)
+        {
+            if (string.Equals(_participants[i].ParticipantId, participantId, StringComparison.Ordinal))
+            {
+                return _participants[i];
+            }
+        }
+        return null;
+    }
+
     private void HandleSceneRosterChanged()
     {
         RefreshOfflineRoster();

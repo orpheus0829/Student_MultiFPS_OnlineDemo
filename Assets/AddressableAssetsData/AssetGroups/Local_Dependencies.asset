@@ -345,12 +345,6 @@ MonoBehaviour:
     m_SerializedLabels:
     - bundle.lowpolyfps4
     FlaggedDuringContentUpdateRestriction: 0
-  - m_GUID: 0778b30205c0d144d96e617f3bcde287
-    m_Address: asset.unity.0778b30205c0d144d96e617f3bcde287
-    m_ReadOnly: 0
-    m_SerializedLabels:
-    - bundle.a_scenes
-    FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: 07b9a39cefce163439a402117800c036
     m_Address: asset.prefab.07b9a39cefce163439a402117800c036
     m_ReadOnly: 0

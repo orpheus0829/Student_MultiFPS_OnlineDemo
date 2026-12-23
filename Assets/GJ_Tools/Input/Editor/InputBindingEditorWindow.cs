@@ -571,6 +571,8 @@ public class InputBindingEditorWindow : EditorWindow
                 return "投掷战术道具";
             case GJInputAction.ThrowDamage:
                 return "投掷伤害道具";
+            case GJInputAction.LobbyWorld:
+                return "世界";
             default:
                 return "操作";
         }

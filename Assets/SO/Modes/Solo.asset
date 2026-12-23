@@ -16,7 +16,7 @@ MonoBehaviour:
   _modeId: mode.solo
   _displayName: "\u4E2A\u4EBA\u6218"
   _isBuiltIn: 1
-  _teamCount: 8
+  _teamCount: 10
   _teamSize: 1
   _respawnEnabled: 1
   _respawnDelay: 5

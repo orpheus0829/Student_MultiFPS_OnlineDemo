@@ -390,3 +390,15 @@ MonoBehaviour:
       _groups:
       _isComposite: 0
       _isPartOfComposite: 0
+  - _id: 31
+    _type: 1
+    _expectedControlType: Button
+    _activationMode: 0
+    _bindings:
+    - _name: 键盘
+      _path: <Keyboard>/8
+      _interactions:
+      _processors:
+      _groups:
+      _isComposite: 0
+      _isPartOfComposite: 0

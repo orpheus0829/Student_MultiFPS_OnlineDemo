@@ -671,6 +671,7 @@ public sealed class PauseSettingsMenuUI : MonoBehaviour
             case GJInputAction.QuickSignal: return "快捷标记";
             case GJInputAction.ThrowTactical: return "投掷战术道具";
             case GJInputAction.ThrowDamage: return "投掷伤害道具";
+            case GJInputAction.LobbyWorld: return "世界";
             default: return "操作";
         }
     }
