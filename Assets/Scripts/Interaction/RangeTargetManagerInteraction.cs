@@ -1,0 +1,411 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+[DisallowMultipleComponent]
+public sealed class RangeTargetManagerInteraction : MonoBehaviour, IWorldInteraction
+{
+    [Header("场景范围")]
+    [SerializeField] private Transform _shootingRange;
+    [SerializeField] private Transform _lineShooting;
+    [SerializeField] private Transform _lineLimit;
+    [Tooltip("可选。拖拽并调整这个 BoxCollider，用它限制靶子的最近、最远和左右活动范围。")]
+    [SerializeField] private BoxCollider _targetMovementBounds;
+    [Header("生成")]
+    [SerializeField] private GameObject _targetPrefab;
+    [SerializeField] private RangeTargetManagerPanel _panelPrefab;
+
+    private readonly Dictionary<GameObject, Session> _sessions =
+        new Dictionary<GameObject, Session>();
+    private readonly List<GameObject> _sessionKeys = new List<GameObject>();
+    private bool _restoringLayout;
+
+    public bool CanInteract(GameObject interactor)
+    {
+        ResolveSceneReferences();
+        return interactor && !_sessions.ContainsKey(interactor) &&
+            _shootingRange && _lineShooting && _lineLimit && _targetPrefab && _panelPrefab;
+    }
+
+    private void Start()
+    {
+        GetTargets();
+        RestoreLayout();
+    }
+
+    public void Interact(GameObject interactor)
+    {
+        if (!CanInteract(interactor)) return;
+        GameplayEventSystemUtility.Ensure();
+        Session session = new Session(this, interactor, Instantiate(_panelPrefab));
+        _sessions.Add(interactor, session);
+        session.Open();
+    }
+
+    private void Update()
+    {
+        if (_sessions.Count == 0 || !InputMgr.instance ||
+            !InputMgr.instance.WasPressedThisFrame(GJInputAction.Settings)) return;
+
+        _sessionKeys.Clear();
+        foreach (KeyValuePair<GameObject, Session> entry in _sessions)
+            if (IsLocallyControlled(entry.Key)) _sessionKeys.Add(entry.Key);
+        for (int i = 0; i < _sessionKeys.Count; i++)
+            if (_sessions.TryGetValue(_sessionKeys[i], out Session session)) session.Close();
+    }
+
+    private void OnDisable()
+    {
+        CloseAll();
+    }
+
+    public IReadOnlyList<RangeTargetCtrl> GetTargets()
+    {
+        ResolveSceneReferences();
+        RangeTargetCtrl[] targets = _shootingRange
+            ? _shootingRange.GetComponentsInChildren<RangeTargetCtrl>(true)
+            : Array.Empty<RangeTargetCtrl>();
+        for (int i = 0; i < targets.Length; i++)
+            targets[i].SetMovementBounds(_targetMovementBounds);
+        return targets;
+    }
+
+    public float MinimumPlacementDistance
+    {
+        get
+        {
+            ResolveSceneReferences();
+            return TryGetMovementBoundsInterval(out float minimum, out _)
+                ? Mathf.Max(0f, minimum) : 0f;
+        }
+    }
+
+    public float MaximumPlacementDistance
+    {
+        get
+        {
+            ResolveSceneReferences();
+            if (!_lineShooting) return 0f;
+            if (TryGetMovementBoundsInterval(out _, out float maximum))
+                return Mathf.Max(MinimumPlacementDistance, maximum);
+            if (!_lineLimit) return 0f;
+            return Mathf.Max(0f, Vector3.Dot(
+                _lineLimit.position - _lineShooting.position, _lineShooting.right));
+        }
+    }
+
+    public float GetPlacementDistance(RangeTargetCtrl target)
+    {
+        if (!target || !_lineShooting) return 0f;
+        return Mathf.Clamp(Vector3.Dot(
+            target.PlacementOriginPosition - _lineShooting.position,
+            _lineShooting.right), MinimumPlacementDistance, MaximumPlacementDistance);
+    }
+
+    public float GetMaximumMoveDistance(
+        RangeTargetMoveAxis moveAxis,
+        float placementDistance)
+    {
+        ResolveSceneReferences();
+        if (!_lineShooting || !_targetMovementBounds ||
+            moveAxis == RangeTargetMoveAxis.Stationary)
+            return 0f;
+
+        Vector3 placementAxis = _lineShooting.right.normalized;
+        if (moveAxis == RangeTargetMoveAxis.LocalForward)
+        {
+            float distance = Mathf.Clamp(placementDistance,
+                MinimumPlacementDistance, MaximumPlacementDistance);
+            return Mathf.Max(0f, Mathf.Min(
+                distance - MinimumPlacementDistance,
+                MaximumPlacementDistance - distance));
+        }
+
+        Vector3 lateralAxis = Vector3.Cross(Vector3.up, placementAxis).normalized;
+        if (lateralAxis.sqrMagnitude <= 0.0001f ||
+            !TryGetBoundsProjectionInterval(lateralAxis, _lineShooting.position,
+                out float minimum, out float maximum))
+            return 0f;
+        float center = (minimum + maximum) * 0.5f;
+        return Mathf.Max(0f, Mathf.Min(center - minimum, maximum - center));
+    }
+
+    public RangeTargetCtrl CreateTarget(RangeTargetEditData data)
+    {
+        ResolveSceneReferences();
+        if (!_shootingRange || !_lineShooting || !_targetPrefab) return null;
+        GameObject instance = Instantiate(_targetPrefab, _shootingRange);
+        RangeTargetCtrl target = instance.GetComponent<RangeTargetCtrl>();
+        if (!target) target = instance.AddComponent<RangeTargetCtrl>();
+        ApplyTarget(target, data);
+        return target;
+    }
+
+    public void ApplyTarget(RangeTargetCtrl target, RangeTargetEditData data)
+    {
+        if (!target || !_lineShooting) return;
+        float distance = Mathf.Clamp(data.PlacementDistance,
+            MinimumPlacementDistance, MaximumPlacementDistance);
+        Vector3 placementDirection = _lineShooting.right.normalized;
+        Vector3 basePosition = _lineShooting.position + placementDirection * distance;
+        if (_targetMovementBounds)
+        {
+            Vector3 lateralAxis = Vector3.Cross(Vector3.up, placementDirection).normalized;
+            if (lateralAxis.sqrMagnitude > 0.0001f)
+            {
+                float lateralOffset = Vector3.Dot(
+                    _targetMovementBounds.bounds.center - _lineShooting.position,
+                    lateralAxis);
+                basePosition += lateralAxis * lateralOffset;
+            }
+        }
+        Vector3 horizontalDirection = Vector3.ProjectOnPlane(placementDirection, Vector3.up);
+        Quaternion targetRotation = target.transform.rotation;
+        if (horizontalDirection.sqrMagnitude > 0.0001f)
+            targetRotation = Quaternion.LookRotation(-horizontalDirection.normalized, Vector3.up);
+        target.transform.SetPositionAndRotation(basePosition, targetRotation);
+        target.SetMovementBounds(_targetMovementBounds);
+        target.ApplyConfiguration(data.Name, data.Health, data.MoveAxis,
+            data.MoveDistance, data.MoveSpeed, data.AutoWander, data.ReverseOnObstacle,
+            data.FallAngle, data.FallDuration, data.DeathDuration, data.StandUpDuration);
+        if (!_restoringLayout) SaveLayout();
+    }
+
+    public void DeleteTarget(RangeTargetCtrl target)
+    {
+        if (!target) return;
+        SaveLayout(target);
+        Destroy(target.gameObject);
+    }
+
+    private void RestoreLayout()
+    {
+        AccountRangeData saved = AccountDataService.Current.ShootingRange;
+        if (!saved.HasSavedLayout) return;
+        ResolveSceneReferences();
+        if (!_shootingRange || !_lineShooting || !_targetPrefab) return;
+        _restoringLayout = true;
+        IReadOnlyList<RangeTargetCtrl> existing = GetTargets();
+        for (int i = 0; i < existing.Count; i++)
+        {
+            if (!existing[i]) continue;
+            existing[i].gameObject.SetActive(false);
+            Destroy(existing[i].gameObject);
+        }
+        for (int i = 0; i < saved.Targets.Count; i++) CreateTarget(saved.Targets[i]);
+        _restoringLayout = false;
+    }
+
+    private void SaveLayout(RangeTargetCtrl excluded = null)
+    {
+        if (_restoringLayout) return;
+        List<RangeTargetEditData> layout = new List<RangeTargetEditData>();
+        IReadOnlyList<RangeTargetCtrl> targets = GetTargets();
+        for (int i = 0; i < targets.Count; i++)
+        {
+            RangeTargetCtrl target = targets[i];
+            if (!target || target == excluded || !target.gameObject.activeSelf) continue;
+            layout.Add(new RangeTargetEditData
+            {
+                Name = target.DisplayName,
+                Health = target.MaximumHealth,
+                MoveAxis = target.MoveAxis,
+                MoveDistance = target.MoveDistance,
+                MoveSpeed = target.MoveSpeed,
+                AutoWander = target.AutoWander,
+                ReverseOnObstacle = target.ReverseOnObstacle,
+                PlacementDistance = GetPlacementDistance(target),
+                FallAngle = target.FallAngle,
+                FallDuration = target.FallDuration,
+                DeathDuration = target.DeathDuration,
+                StandUpDuration = target.StandUpDuration
+            });
+        }
+        AccountDataService.Current.SetRangeLayout(layout);
+    }
+
+    public string NextDefaultName()
+    {
+        HashSet<string> names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        IReadOnlyList<RangeTargetCtrl> targets = GetTargets();
+        for (int i = 0; i < targets.Count; i++) names.Add(targets[i].DisplayName);
+        int index = 1;
+        while (names.Contains("训练标靶" + index)) index++;
+        return "训练标靶" + index;
+    }
+
+    public void Close(RangeTargetManagerPanel panel)
+    {
+        Session session = FindSession(panel);
+        session?.Close();
+    }
+
+    public void NotifyPanelDestroyed(RangeTargetManagerPanel panel)
+    {
+        Session session = FindSession(panel);
+        if (session != null) FinishSession(session, false);
+    }
+
+    private Session FindSession(RangeTargetManagerPanel panel)
+    {
+        if (!panel) return null;
+        foreach (KeyValuePair<GameObject, Session> entry in _sessions)
+            if (entry.Value.Panel == panel) return entry.Value;
+        return null;
+    }
+
+    private void FinishSession(Session session, bool destroyPanel)
+    {
+        if (session == null) return;
+        if (session.Interactor) _sessions.Remove(session.Interactor);
+        session.Dispose(destroyPanel);
+    }
+
+    private void CloseAll()
+    {
+        _sessionKeys.Clear();
+        foreach (KeyValuePair<GameObject, Session> entry in _sessions)
+            _sessionKeys.Add(entry.Key);
+        for (int i = 0; i < _sessionKeys.Count; i++)
+            if (_sessions.TryGetValue(_sessionKeys[i], out Session session))
+                FinishSession(session, true);
+        _sessions.Clear();
+    }
+
+    private static bool IsLocallyControlled(GameObject interactor)
+    {
+        if (!interactor) return false;
+        PlayerControlAuthorityCtrl authority =
+            interactor.GetComponent<PlayerControlAuthorityCtrl>();
+        return !authority || authority.IsLocallyControlled;
+    }
+
+    private sealed class Session
+    {
+        private readonly RangeTargetManagerInteraction _owner;
+        private readonly GameplayModalSession _modal;
+        private bool _disposed;
+
+        public GameObject Interactor { get; }
+        public RangeTargetManagerPanel Panel { get; private set; }
+
+        public Session(RangeTargetManagerInteraction owner, GameObject interactor,
+            RangeTargetManagerPanel panel)
+        {
+            _owner = owner;
+            Interactor = interactor;
+            Panel = panel;
+            _modal = new GameplayModalSession(this, interactor);
+        }
+
+        public void Open()
+        {
+            _modal.Acquire();
+            Panel.Open(_owner);
+        }
+
+        public void Close()
+        {
+            if (_disposed) return;
+            _owner.FinishSession(this, true);
+        }
+
+        public void Dispose(bool destroyPanel)
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _modal.Release();
+            RangeTargetManagerPanel panel = Panel;
+            Panel = null;
+            if (destroyPanel && panel) UnityEngine.Object.Destroy(panel.gameObject);
+        }
+    }
+
+    private void ResolveSceneReferences()
+    {
+        if (!_shootingRange)
+        {
+            GameObject root = GameObject.Find("ShootingRange");
+            if (root) _shootingRange = root.transform;
+        }
+        if (_shootingRange && !_lineShooting) _lineShooting = FindChild(_shootingRange, "LineShooting");
+        if (_shootingRange && !_lineLimit) _lineLimit = FindChild(_shootingRange, "LineLimit");
+    }
+
+    private static Transform FindChild(Transform root, string childName)
+    {
+        Transform[] children = root.GetComponentsInChildren<Transform>(true);
+        for (int i = 0; i < children.Length; i++)
+            if (children[i].name == childName) return children[i];
+        return null;
+    }
+
+    private bool TryGetMovementBoundsInterval(out float minimum, out float maximum)
+    {
+        minimum = 0f;
+        maximum = 0f;
+        if (!_targetMovementBounds || !_targetMovementBounds.enabled || !_lineShooting)
+            return false;
+
+        if (!TryGetBoundsProjectionInterval(
+            _lineShooting.right.normalized,
+            _lineShooting.position,
+            out minimum,
+            out maximum) || maximum < 0f)
+            return false;
+        minimum = Mathf.Max(0f, minimum);
+        return maximum >= minimum;
+    }
+
+    private bool TryGetBoundsProjectionInterval(
+        Vector3 direction,
+        Vector3 origin,
+        out float minimum,
+        out float maximum)
+    {
+        minimum = 0f;
+        maximum = 0f;
+        if (!_targetMovementBounds || !_targetMovementBounds.enabled ||
+            direction.sqrMagnitude <= 0.0001f)
+            return false;
+
+        direction.Normalize();
+        Transform boundsTransform = _targetMovementBounds.transform;
+        Vector3 halfSize = _targetMovementBounds.size * 0.5f;
+        minimum = float.PositiveInfinity;
+        maximum = float.NegativeInfinity;
+        for (int x = -1; x <= 1; x += 2)
+        {
+            for (int y = -1; y <= 1; y += 2)
+            {
+                for (int z = -1; z <= 1; z += 2)
+                {
+                    Vector3 localCorner = _targetMovementBounds.center +
+                        Vector3.Scale(halfSize, new Vector3(x, y, z));
+                    Vector3 worldCorner = boundsTransform.TransformPoint(localCorner);
+                    float projection = Vector3.Dot(worldCorner - origin, direction);
+                    minimum = Mathf.Min(minimum, projection);
+                    maximum = Mathf.Max(maximum, projection);
+                }
+            }
+        }
+        return maximum >= minimum;
+    }
+}
+
+[Serializable]
+public struct RangeTargetEditData
+{
+    public string Name;
+    public float Health;
+    public RangeTargetMoveAxis MoveAxis;
+    public float MoveDistance;
+    public float MoveSpeed;
+    public bool AutoWander;
+    public bool ReverseOnObstacle;
+    public float PlacementDistance;
+    public float FallAngle;
+    public float FallDuration;
+    public float DeathDuration;
+    public float StandUpDuration;
+}

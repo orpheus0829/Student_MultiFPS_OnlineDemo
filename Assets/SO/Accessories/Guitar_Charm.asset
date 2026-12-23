@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f2bc5c976ec42604b8188bc0ad158099, type: 3}
+  m_Name: Guitar_Charm
+  m_EditorClassIdentifier: Assembly-CSharp::AccessoryDefinitionSO
+  _accessoryId: guitar
+  _displayName: "\u672A\u5B8C\u7684\u548C\u5F26"
+  _description: "\u6765\u81EA\u4E00\u4F4D\u7236\u4EB2\u7684\u624B\u827A\uFF0C\u627F\u8F7D\u7740\u4ED6\u5BF9\u517B\u5973\u7684\u611F\u60C5"
+  _prefabResourceId: character.accessory.guitar.prefab
+  _silhouetteResourceId: character.accessory.guitar.silhouette
+  _modelPosition: {x: 0, y: -0.07, z: 0}
+  _modelEulerAngles: {x: 90, y: 0, z: 0}
+  _modelScale: {x: 1, y: 1, z: 1}
+  _cordPoint: {x: 0, y: 0, z: 0}
+  _restDirection: {x: 0, y: -1, z: 0}
+  _cord:
+    _length: 0.07
+    _springFrequency: 3.5
+    _dampingRatio: 0.45
+    _gravity: {x: 0, y: -9.81, z: 0}
+    _maxSwingAngle: 22
+    _maxStretchRatio: 0.12
+    _teleportDistance: 1.5
+  _cordWidth: 0.0012
+  _cordColor: {r: 0.18, g: 0.16, b: 0.13, a: 1}
+  _cordMaterialResourceId: character.accessory.cord.material

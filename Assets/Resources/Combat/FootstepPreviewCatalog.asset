@@ -1,0 +1,31 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bede914d63e05914c9bfc1b84b6725d9, type: 3}
+  m_Name: FootstepPreviewCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::FootstepSoundCatalog
+  _soundSets:
+  - _displayName: "\u6DF7\u51DD\u571F\uFF08\u9ED8\u8BA4\uFF09"
+    _walkResourceId: audio.footstep.concrete.walk.footstep_concrete_walking_1_01
+    _sprintResourceId: audio.footstep.concrete.sprint.footstep_concrete_running_1_01
+    _crouchResourceId: audio.footstep.concrete.crouch.footstep_concrete_crouch_1_01
+  - _displayName: "\u8349\u5730"
+    _walkResourceId: audio.footstep.grass.walk.footstep_grass_walking_1_01
+    _sprintResourceId: audio.footstep.grass.sprint.footstep_grass_running_1_01
+    _crouchResourceId: audio.footstep.grass.crouch.footstep_grass_crouch_1_01
+  - _displayName: "\u788E\u77F3"
+    _walkResourceId: audio.footstep.gravel.walk.footstep_gravel_walking_1_01
+    _sprintResourceId: audio.footstep.gravel.sprint.footstep_gravel_running_1_01
+    _crouchResourceId: audio.footstep.gravel.crouch.footstep_gravel_crouch_1_01
+  - _displayName: "\u6C99\u5730"
+    _walkResourceId: audio.footstep.sand.walk.footstep_sand_walking_1_01
+    _sprintResourceId: audio.footstep.sand.sprint.footstep_sand_running_1_01
+    _crouchResourceId: audio.footstep.sand.crouch.footstep_sand_crouch_1_01

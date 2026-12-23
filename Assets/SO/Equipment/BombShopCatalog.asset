@@ -1,0 +1,199 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e5a376f6629394446b8d11ba5d0a6d0b, type: 3}
+  m_Name: BombShopCatalog
+  m_EditorClassIdentifier: Assembly-CSharp::BombShopCatalogSO
+  _items:
+  - _itemId: x18
+    _displayName: X18
+    _kind: 0
+    _column: 0
+    _resourceId: weapon.x18.data
+    _price: 400
+    _sortOrder: 0
+  - _itemId: m1911
+    _displayName: M1911
+    _kind: 0
+    _column: 0
+    _resourceId: weapon.m1911.data
+    _price: 500
+    _sortOrder: 1
+  - _itemId: dgl-50
+    _displayName: DGL50
+    _kind: 0
+    _column: 0
+    _resourceId: weapon.dgl-50.data
+    _price: 750
+    _sortOrder: 2
+  - _itemId: viper-357
+    _displayName: Viper-357
+    _kind: 0
+    _column: 0
+    _resourceId: weapon.viper-357.data
+    _price: 800
+    _sortOrder: 3
+  - _itemId: mps5
+    _displayName: MPS5
+    _kind: 1
+    _column: 1
+    _resourceId: weapon.mps5.data
+    _price: 1500
+    _sortOrder: 0
+  - _itemId: striker-v
+    _displayName: Striker-V
+    _kind: 1
+    _column: 1
+    _resourceId: weapon.striker-v.data
+    _price: 1750
+    _sortOrder: 1
+  - _itemId: kxg12
+    _displayName: KXG12
+    _kind: 1
+    _column: 1
+    _resourceId: weapon.kxg-12.data
+    _price: 2000
+    _sortOrder: 2
+  - _itemId: drake-12
+    _displayName: Drake-12
+    _kind: 1
+    _column: 1
+    _resourceId: weapon.drake-12.data
+    _price: 2100
+    _sortOrder: 3
+  - _itemId: pdw90
+    _displayName: PDW90
+    _kind: 1
+    _column: 2
+    _resourceId: weapon.pdw90.data
+    _price: 2350
+    _sortOrder: 0
+  - _itemId: mx16a4
+    _displayName: MX16A4
+    _kind: 1
+    _column: 2
+    _resourceId: weapon.mx16a4.data
+    _price: 2450
+    _sortOrder: 1
+  - _itemId: ak
+    _displayName: AK
+    _kind: 1
+    _column: 2
+    _resourceId: weapon.ak.data
+    _price: 2700
+    _sortOrder: 2
+  - _itemId: g3
+    _displayName: G3
+    _kind: 1
+    _column: 2
+    _resourceId: weapon.g3.data
+    _price: 2800
+    _sortOrder: 3
+  - _itemId: as-val
+    _displayName: AS Val
+    _kind: 1
+    _column: 3
+    _resourceId: weapon.as-val.data
+    _price: 2900
+    _sortOrder: 0
+  - _itemId: mk14-ebr
+    _displayName: Mk14 EBR
+    _kind: 1
+    _column: 3
+    _resourceId: weapon.mk14-ebr.data
+    _price: 3100
+    _sortOrder: 1
+  - _itemId: mgx5
+    _displayName: MGX5
+    _kind: 1
+    _column: 3
+    _resourceId: weapon.mgx5.data
+    _price: 3200
+    _sortOrder: 2
+  - _itemId: svd
+    _displayName: SVD
+    _kind: 1
+    _column: 3
+    _resourceId: weapon.svd.data
+    _price: 3300
+    _sortOrder: 3
+  - _itemId: kar98k
+    _displayName: Kar98k
+    _kind: 1
+    _column: 3
+    _resourceId: weapon.kar98k.data
+    _price: 3400
+    _sortOrder: 4
+  - _itemId: l96x
+    _displayName: L96X
+    _kind: 1
+    _column: 3
+    _resourceId: weapon.l96x.data
+    _price: 3900
+    _sortOrder: 5
+  - _itemId: armor
+    _displayName: "\u80F8\u7532"
+    _kind: 2
+    _column: 4
+    _resourceId: equipment.armor.data
+    _price: 650
+    _sortOrder: 0
+  - _itemId: helmet
+    _displayName: "\u5934\u76D4"
+    _kind: 3
+    _column: 4
+    _resourceId: equipment.helmet.data
+    _price: 350
+    _sortOrder: 1
+  - _itemId: flash
+    _displayName: "\u95EA\u5149\u5F39"
+    _kind: 4
+    _column: 5
+    _resourceId: weapon.throwable.flash.data
+    _price: 250
+    _sortOrder: 0
+  - _itemId: stun
+    _displayName: "\u9707\u64BC\u5F39"
+    _kind: 4
+    _column: 5
+    _resourceId: weapon.throwable.stun.data
+    _price: 300
+    _sortOrder: 1
+  - _itemId: electric-pulse
+    _displayName: "\u7535\u80FD\u5F39"
+    _kind: 4
+    _column: 5
+    _resourceId: weapon.throwable.electric_pulse.data
+    _price: 350
+    _sortOrder: 2
+  - _itemId: fragmentation
+    _displayName: "\u7834\u7247\u624B\u96F7"
+    _kind: 5
+    _column: 5
+    _resourceId: weapon.throwable.fragmentation.data
+    _price: 400
+    _sortOrder: 3
+  - _itemId: impact
+    _displayName: "\u51B2\u51FB\u624B\u96F7"
+    _kind: 5
+    _column: 5
+    _resourceId: weapon.throwable.impact.data
+    _price: 450
+    _sortOrder: 4
+  - _itemId: incendiary
+    _displayName: "\u71C3\u70E7\u74F6"
+    _kind: 5
+    _column: 5
+    _resourceId: weapon.throwable.incendiary.data
+    _price: 500
+    _sortOrder: 5
+  _armorCrateResourceId: prop.equipment.armor_crate
+  _helmetCrateResourceId: prop.equipment.helmet_crate

@@ -1,0 +1,725 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbb281ee3bf0b054c82ac2347e9e782c, type: 3}
+  m_Name: Characters
+  m_EditorClassIdentifier: Unity.Addressables.Editor::UnityEditor.AddressableAssets.Settings.AddressableAssetGroup
+  m_GroupName: Characters
+  m_GUID: ac9b4e2fc9df2fb489093b20805e0bb8
+  m_SerializeEntries:
+  - m_GUID: 03d24b75a79fced4a8001cd7377d410b
+    m_Address: weapon.kinemation.recoil.viper_357
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.recoil
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 0a8ded73ee53fb040a4ff44ea141ad0d
+    m_Address: weapon.drake_12.animator.first_person_character
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animator
+    - weapon.drake-12
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 0d4a61cfe562d984ebe1f8b0a6ad1aaa
+    m_Address: character.accessory.heart_pixel.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.accessory
+    - type.prefab
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 10e7ee5967bce464da7f94cda211e8f4
+    m_Address: character.accessory.sigma_orbs.data
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.accessory
+    - type.data
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 159b9e6bb109c9846a152c51f42df507
+    m_Address: character.glove.default.thumbnail
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.glove
+    - type.sprite
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 20fb4fc03e5d78846ac9549039634f65
+    m_Address: character.ai_player.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.character
+    - type.prefab
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 2353df21bac501e43b4f32a8171043d5
+    m_Address: weapon.kinemation.recoil.g3
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.recoil
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 241a7aff60d49104184210174f7bfa9b
+    m_Address: animation.lobby_idle.mcu_am_walllean_idle_loop_06_lookdown
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.lobby
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 244564eab3852b9498c7180b88d95cb5
+    m_Address: weapon.as_val.animator.first_person_character
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animator
+    - weapon.as-val
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 255e4092ee4698043b0eb7aa8308bfff
+    m_Address: character.glove.moto_mx.data
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.data
+    - type.glove
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 257e4a0ab9f7b0d40a14636fb591db09
+    m_Address: weapon.mk14_ebr.animator.first_person_character
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animator
+    - weapon.mk14-ebr
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 296d3877736d764439b5b91e1f52398b
+    m_Address: character.glove.thermal_knit.thumbnail
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.glove
+    - type.sprite
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 2c844a366fdbb904ba08f92aa427b572
+    m_Address: weapon.kinemation.recoil.dgl50
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.recoil
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 2d3feb3e061f1e644a599dd1596f0b84
+    m_Address: weapon.dgl_50.animator.first_person_character
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animator
+    - weapon.dgl-50
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 2db8f72139e3cc44188f878004427277
+    m_Address: animation.lobby_idle.mcu_am_walllean_trans_stand
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.lobby
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 30455ef43c1629e408172e2a70eefaa5
+    m_Address: weapon.ak.animator.first_person_character
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animator
+    - weapon.ak
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 33f68a0b0505a5843997271f2a93ed05
+    m_Address: animation.lobby_idle.mcu_am_walllean_idle_loop_03_lookleft
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.lobby
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 389e01f669ce711488adff4f68084ab9
+    m_Address: weapon.kar98k.animator.first_person_character
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animator
+    - weapon.kar98k
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 40c0597b9633b4d45be1fc1d43530612
+    m_Address: weapon.l96x.animator.first_person_character
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animator
+    - weapon.l96x
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 431173adbeceaa247aefbd223872114f
+    m_Address: character.glove.sky_white.data
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.data
+    - type.glove
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 43eda683441ae7e41903327d2d4dd1d0
+    m_Address: weapon.svd.animator.first_person_character
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animator
+    - weapon.svd
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 48feaaa4b367927479bdfb6f1c685fcd
+    m_Address: character.glove.moto_mx.material
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.glove
+    - type.material
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 498aecba751906d45a0c3fabaa2aaf8d
+    m_Address: weapon.kinemation.recoil.mk14
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.recoil
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 498b3c67ba409cf478bfe71ca5f249bf
+    m_Address: character.accessory.medallion.data
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.accessory
+    - type.data
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 4b9d0b1b8b6cc3541862224040f3defe
+    m_Address: weapon.m1911.animator.first_person_character
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animator
+    - weapon.m1911
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 512bd3eeb337ad24ca836e96bc06dc60
+    m_Address: character.glove.thermal_knit.material
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.glove
+    - type.material
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 532e45d3920780f48a66ab4631498ebe
+    m_Address: character.glove.neon_green.data
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.data
+    - type.glove
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 59c0f70beec3b564197e9fa24c18514b
+    m_Address: animation.lobby_idle.mcu_am_walllean_idle_loop_04_tapleg
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.lobby
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 5b2daaa46f0a65e40ada758ace209e79
+    m_Address: character.glove.thermal_knit.data
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.data
+    - type.glove
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 62a4e97a4fd91114ebf35a57208a0672
+    m_Address: character.glove.bluewhite.data
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.data
+    - type.glove
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 6ad61b5a3e0968341a9eee28d0396e3d
+    m_Address: weapon.pdw90.animator.first_person_character
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animator
+    - weapon.pdw90
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 6ae686f72972d1543bdc8b72dd48ea4a
+    m_Address: weapon.kinemation.recoil.mps5
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.recoil
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 6b3b2fa5bbbf5e94aa5ca137b1833e34
+    m_Address: character.glove.bluewhite.material
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.glove
+    - type.material
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 6bec316cc9ccb784d9580ebe298fe1eb
+    m_Address: weapon.viper_357.animator.first_person_character
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animator
+    - weapon.viper-357
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 6c46f633cdcdfa447b268782afd636fa
+    m_Address: weapon.kinemation.recoil.mgx5
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.recoil
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 7011a01d565d45143a613972d095f6d6
+    m_Address: character.glove.sky_white.thumbnail
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.glove
+    - type.sprite
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 76d92bbbe94b278408bc10e6d7025d6f
+    m_Address: character.belle.arms
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.character
+    - type.prefab
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 77816ff7361259249b0a848bb7570b24
+    m_Address: weapon.mgx5.animator.first_person_character
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animator
+    - weapon.mgx5
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 78e722a4b38f9d041b010b798801255e
+    m_Address: character.accessory.dice.data
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.accessory
+    - type.data
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 7afbf1e70ac54904a957479194f046f1
+    m_Address: weapon.kinemation.recoil.l96x
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.recoil
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 812fa77b7f1592a4db4455537155ad97
+    m_Address: character.ellen.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.character
+    - type.prefab
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 82e14385f13665f448bbe47b08855281
+    m_Address: weapon.kinemation.recoil.ak
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.recoil
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 873329038aee0904b9d544992804ed51
+    m_Address: weapon.g3.animator.first_person_character
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animator
+    - weapon.g3
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 88ca262daccc2af478b0fa6138581526
+    m_Address: weapon.x18.animator.first_person_character
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animator
+    - weapon.x18
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 8e94c9a9277d6584c9542a8e3000873c
+    m_Address: weapon.kinemation.recoil.kar98k
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.recoil
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 8f8028f5f91ccaf439237075161f7d68
+    m_Address: character.accessory.cord.material
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.accessory
+    - type.material
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 922d9cdca0e56b847b3d45c3cd2a9ffd
+    m_Address: weapon.kinemation.recoil.val
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.recoil
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 926616474bef3ac4986a9da26a2663fb
+    m_Address: character.accessory.c4_pocket.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.accessory
+    - type.prefab
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 92673ffc2b52cbe49b5ca835e895cc09
+    m_Address: weapon.kinemation.recoil.m1911
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.recoil
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 93d2a74a2f0effc4da9ca952c444ab19
+    m_Address: character.accessory.cross.data
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.accessory
+    - type.data
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 95be6c22eb55fc04e9bca8fd7ad198f7
+    m_Address: weapon.kinemation.recoil.svd
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.recoil
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 9952fe079fca9d741872944eca357418
+    m_Address: animation.lobby_idle.mcu_am_walllean_idle_loop_02_lookaround
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.lobby
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 9ce8145f3e6955840a0ae1cbf890b0ba
+    m_Address: weapon.kxg_12.animator.first_person_character
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animator
+    - weapon.kxg-12
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: a07cfc86fb90f6e42a69f90fec2c9b14
+    m_Address: character.glove.default.data
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.data
+    - type.glove
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: a2f6d9f27ea0484d9c1718b7e752ce62
+    m_Address: character.anbi.voice
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.character
+    - type.voice
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: a39f9f2bfb902f74491a6f256e3a2b01
+    m_Address: character.accessory.guitar.data
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.accessory
+    - type.data
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: a46ae9dc40531ad4fa08d0208447e1c9
+    m_Address: character.glove.neon_green.material
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.glove
+    - type.material
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: a51f5fed4bf954f46bfe27463b9140ac
+    m_Address: weapon.kinemation.recoil.mx16a4
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.recoil
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: a79f8efbcb571254f85c40d1db2bae79
+    m_Address: character.glove.racing_orange.thumbnail
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.glove
+    - type.sprite
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: a7cd968069402c74f889c586e403aa4c
+    m_Address: weapon.mx16a4.animator.first_person_character
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animator
+    - weapon.mx16a4
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: a8c08676a0d3fa84db7c5b6aa8f7a096
+    m_Address: character.glove.default.material
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.glove
+    - type.material
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: aa62ab141fc412f4586b0157335301d2
+    m_Address: character.belle.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.character
+    - type.prefab
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: ab0d94ee482228446b1d0d681489febb
+    m_Address: weapon.striker_v.animator.first_person_character
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animator
+    - weapon.striker-v
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: adf4164b67385304d94eb1345726e7e7
+    m_Address: ui.match.replay.portrait.ellen
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.character
+    - type.post_game
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: aef12a66f29ee254393cdb80e71eaa2b
+    m_Address: ui.match.replay.portrait.anbi
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.character
+    - type.post_game
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: b52d0422c98a32d439799c9b8da5cc03
+    m_Address: character.accessory.socket.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.accessory
+    - type.prefab
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: b665d4676b37c624aaf50782bcfdf10c
+    m_Address: animation.lobby_idle.mcu_am_walllean_idle_loop_01
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.lobby
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: b830f44c7ecb9834286fd64a26731a63
+    m_Address: character.accessory.headphone.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.accessory
+    - type.prefab
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: bdaffbbaf7444e289f221ff0bb8a1101
+    m_Address: character.ellen.voice
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.character
+    - type.voice
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: bdaffbbaf7444e289f221ff0bb8a1103
+    m_Address: character.zhuyuan.voice
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.character
+    - type.voice
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: bdaffbbaf7444e289f221ff0bb8a1104
+    m_Address: character.belle.voice
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.character
+    - type.voice
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: bdc66fe62ef904f4383f1d279a3da7aa
+    m_Address: character.accessory.dice.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.accessory
+    - type.prefab
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: be5a30b85a508f144997d7ebd68220b4
+    m_Address: character.zhuyuan.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.character
+    - type.prefab
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: bea2e68b69fa48e48a8ca7dd75972e47
+    m_Address: character.accessory.heart_pixel.data
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.accessory
+    - type.data
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: c44f170eee4bf0e40b8f2132421314c8
+    m_Address: character.zhuyuan.arms
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.character
+    - type.prefab
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: cdc309b82a6579648a20bf04496c0cb6
+    m_Address: ui.match.replay.portrait.belle
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.character
+    - type.post_game
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: ceca5d992f2f48d43b56868667dcfc8c
+    m_Address: character.glove.racing_orange.data
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.data
+    - type.glove
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: cf31dd4daa2102c4fb164ae118f6262c
+    m_Address: character.ellen.arms
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.character
+    - type.prefab
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: d5b1737d9b069cf4dbb82bcb6f48129d
+    m_Address: character.accessory.mount_settings
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.accessory
+    - type.data
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: d66916f5d9e3bf04e8cd137507d511e9
+    m_Address: character.accessory.c4_pocket.data
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.accessory
+    - type.data
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: de216bf04a7b34f46a30ec9807dcebf7
+    m_Address: character.accessory.cross.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.accessory
+    - type.prefab
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: de70d9def269c144e94d3eca9fe020f9
+    m_Address: weapon.kolibri.animator.first_person_character
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animator
+    - weapon.kolibri
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: e12f0e6fed163bc469c49b3d0228767d
+    m_Address: character.glove.racing_orange.material
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.glove
+    - type.material
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: e5826642d7422da46b3fff4ba9c184f4
+    m_Address: weapon.kinemation.recoil.x18
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.recoil
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: e5aa7967ab8b47d41a092a19856fe96b
+    m_Address: weapon.kinemation.recoil.kolibri
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.recoil
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: e64a39372f9b26549ac005a84b27869a
+    m_Address: character.accessory.medallion.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.accessory
+    - type.prefab
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: ebcd729811b8c3843b52a280533834c4
+    m_Address: character.player.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.character
+    - type.prefab
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: ec99d8692b274c546b34451130fde928
+    m_Address: ui.match.replay.portrait.zhuyuan
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.character
+    - type.post_game
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: ecc706c64491c96439e59636fbb63095
+    m_Address: character.accessory.guitar.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.accessory
+    - type.prefab
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: ed2f7b861025383489d4039809a6c725
+    m_Address: character.accessory.sigma_orbs.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.accessory
+    - type.prefab
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: ee9a66c8b10374a469952db01e4962dd
+    m_Address: character.glove.bluewhite.thumbnail
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.glove
+    - type.sprite
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: f13a4b4d866e9714c82742bddebe3bc0
+    m_Address: character.accessory.headphone.data
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.accessory
+    - type.data
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: f1485d3044299174f8786647d77d0943
+    m_Address: character.glove.sky_white.material
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.glove
+    - type.material
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: f509c187f49996641a3a6e1cacdf1366
+    m_Address: character.glove.neon_green.thumbnail
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.glove
+    - type.sprite
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: f9f7a274348619e4488d962b77fd0b5c
+    m_Address: weapon.mps5.animator.first_person_character
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animator
+    - weapon.mps5
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: fd1f40b74ab8a7a4eb65ec01ce2b7400
+    m_Address: weapon.kinemation.recoil.striker_v
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.recoil
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: ff953e2adcaf46540ac891559f21bf74
+    m_Address: character.glove.moto_mx.thumbnail
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.glove
+    - type.sprite
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: ffdb152eda02565429ca3224afa8113c
+    m_Address: weapon.kinemation.recoil.kxg12
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.recoil
+    FlaggedDuringContentUpdateRestriction: 0
+  m_ReadOnly: 0
+  m_Settings: {fileID: 11400000, guid: 06debe68969ca7c418c169a0a1ed168b, type: 2}
+  m_SchemaSet:
+    m_Schemas:
+    - {fileID: 11400000, guid: b7cba5ae314f3b14ab9ac551925d9936, type: 2}
+    - {fileID: 11400000, guid: f174a13a1961fb24ca791362f0373b5b, type: 2}
+    m_SchemaDisplayOrder:
+    - Characters_ContentUpdateGroupSchema
+    - Characters_BundledAssetGroupSchema
+  m_IncludeInBuild: 1
+  m_IncludeInBuildMigrated: 1

@@ -1,0 +1,67 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!1 &1381832048761027371
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 179128884122794462}
+  - component: {fileID: 1942660574578620649}
+  m_Layer: 0
+  m_Name: PlayerSpawnZone
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!4 &179128884122794462
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1381832048761027371}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!114 &1942660574578620649
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1381832048761027371}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: b0cc436e2d154710b6a8e0a924736f29, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerSpawnZone
+  _mode: 0
+  _controlMode: 1
+  _size: {x: 9, y: 3, z: 9}
+  _groundMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  _groundOffset: 0.15
+  _matchSlotOffset: 0
+  _team: -1
+  _spawnProtectionVisualPrefab: {fileID: 8678120791335233455, guid: f6307db3dacc18a4bac4a08961c7b7f0, type: 3}
+  _aiPrefabResourceId: character.ai_player.prefab
+  _aiCount: 4
+  _aiDefinitions:
+  - _model: 0
+    _difficulty: 1
+  - _model: 0
+    _difficulty: 1
+  - _model: 0
+    _difficulty: 1
+  - _model: 0
+    _difficulty: 1

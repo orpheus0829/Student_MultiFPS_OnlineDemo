@@ -1,0 +1,650 @@
+using System;
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UI;
+
+[DisallowMultipleComponent]
+public sealed class MatchSetupTabletView : MonoBehaviour
+{
+    private const int BanditTeam = 0;
+    private const int PoliceTeam = 1;
+
+    private enum Page
+    {
+        Mode,
+        Map,
+        Team
+    }
+
+    [Header("公共平板")]
+    [SerializeField] private TabletPresentation _presentation;
+    [SerializeField] private TMP_Text _title;
+    [SerializeField] private Button _cancelButton;
+
+    [Header("模式页")]
+    [SerializeField] private GameObject _modePage;
+    [SerializeField] private MatchSetupModeButton[] _modeButtons =
+        Array.Empty<MatchSetupModeButton>();
+
+    [Header("地图页")]
+    [SerializeField] private GameObject _mapPage;
+    [SerializeField] private RectTransform _mapContent;
+    [SerializeField] private MatchSetupMapCard _mapCardPrefab;
+
+    [Header("队伍页")]
+    [SerializeField] private GameObject _teamPage;
+    [SerializeField] private GameObject _blueColumn;
+    [SerializeField] private TMP_Text _blueColumnTitle;
+    [SerializeField] private RectTransform _blueContent;
+    [SerializeField] private GameObject _redColumn;
+    [SerializeField] private TMP_Text _redColumnTitle;
+    [SerializeField] private RectTransform _redContent;
+    [SerializeField] private MatchSetupRosterItemView _rosterItemPrefab;
+    [SerializeField] private Sprite _playerSilhouette;
+    [SerializeField] private Button _startButton;
+    [SerializeField] private Button _fillAiButton;
+    [SerializeField] private Button _removeAllAiButton;
+    [SerializeField] private Toggle _thirdPersonToggle;
+
+    [Header("上下文菜单")]
+    [SerializeField] private RectTransform _contextMenu;
+    [SerializeField] private Button _joinButton;
+    [SerializeField] private Button _addAiButton;
+    [SerializeField] private Button _deleteButton;
+    [SerializeField] private Button _swapButton;
+
+    [Header("AI 窗口")]
+    [SerializeField] private GameObject _aiModal;
+    [SerializeField] private TMP_Dropdown _modelDropdown;
+    [SerializeField] private TMP_Dropdown _difficultyDropdown;
+    [SerializeField] private Button _aiConfirmButton;
+    [SerializeField] private Button _aiCancelButton;
+
+    [Header("颜色")]
+    [SerializeField] private Color _bluePlayerColor = new Color32(44, 157, 255, 255);
+    [SerializeField] private Color _redPlayerColor = new Color32(255, 79, 75, 255);
+    [SerializeField] private Color _bluePlusColor = new Color32(151, 204, 239, 255);
+    [SerializeField] private Color _redPlusColor = new Color32(239, 169, 169, 255);
+
+    private readonly List<MatchSetupMapCard> _mapCards = new List<MatchSetupMapCard>();
+    private readonly List<MatchSetupRosterItemView> _rosterItems =
+        new List<MatchSetupRosterItemView>();
+    private readonly List<ModeDefinitionSO> _modes = new List<ModeDefinitionSO>();
+    private MatchSetupInteraction _interaction;
+    private MatchSetupService _service;
+    private MapCatalogSO _mapCatalog;
+    private MatchSetupRosterItemView _contextItem;
+    private int _aiTargetTeam;
+    private bool _fillAi;
+    private bool _handlesLocalInput = true;
+    private Page _page;
+
+    public string CurrentPageName { get { return _page.ToString(); } }
+
+    private void Awake()
+    {
+        _cancelButton?.onClick.AddListener(GoBack);
+        _startButton?.onClick.AddListener(StartPreparation);
+        _fillAiButton?.onClick.AddListener(OpenFillAiModal);
+        _removeAllAiButton?.onClick.AddListener(RemoveAllAI);
+        _thirdPersonToggle?.onValueChanged.AddListener(SetAllowThirdPerson);
+        _joinButton?.onClick.AddListener(JoinContextTeam);
+        _addAiButton?.onClick.AddListener(OpenContextAiModal);
+        _deleteButton?.onClick.AddListener(DeleteContextAI);
+        _swapButton?.onClick.AddListener(ExchangeContextTeam);
+        _aiConfirmButton?.onClick.AddListener(ConfirmAI);
+        _aiCancelButton?.onClick.AddListener(CloseAiModal);
+        if (_presentation)
+        {
+            _presentation.Closed += HandlePresentationClosed;
+        }
+        SetContextVisible(false);
+        if (_aiModal)
+        {
+            _aiModal.SetActive(false);
+        }
+    }
+
+    private void Update()
+    {
+        if (_presentation && _presentation.IsTransitioning)
+        {
+            return;
+        }
+        CloseContextMenuFromOutsideClick();
+        if (_handlesLocalInput && InputMgr.instance &&
+            InputMgr.instance.WasPressedThisFrame(GJInputAction.Settings))
+        {
+            GoBack();
+        }
+    }
+
+    private void OnDestroy()
+    {
+        if (_presentation)
+        {
+            _presentation.Closed -= HandlePresentationClosed;
+        }
+        if (_service != null)
+        {
+            _service.Changed -= RefreshTeamPage;
+        }
+        _thirdPersonToggle?.onValueChanged.RemoveListener(SetAllowThirdPerson);
+    }
+
+    public void Configure(
+        MatchSetupInteraction interaction,
+        MatchSetupService service,
+        MapCatalogSO mapCatalog,
+        IEnumerable<ModeDefinitionSO> modes,
+        bool handlesLocalInput = true)
+    {
+        _interaction = interaction;
+        _handlesLocalInput = handlesLocalInput;
+        if (_service != null)
+        {
+            _service.Changed -= RefreshTeamPage;
+        }
+        _service = service;
+        _mapCatalog = mapCatalog;
+        _modes.Clear();
+        if (modes != null)
+        {
+            foreach (ModeDefinitionSO mode in modes)
+            {
+                if (mode)
+                {
+                    _modes.Add(mode);
+                }
+            }
+        }
+        if (_service != null)
+        {
+            _service.Changed += RefreshTeamPage;
+        }
+        BindModes();
+        ShowPage(Page.Mode);
+    }
+
+    public void Open()
+    {
+        ShowPage(Page.Mode);
+        _presentation?.Open(true, false);
+    }
+
+    public void RequestClose()
+    {
+        CloseAiModal();
+        SetContextVisible(false);
+        if (_presentation)
+        {
+            _presentation.Close(false);
+        }
+        else
+        {
+            HandlePresentationClosed();
+        }
+    }
+
+    private void BindModes()
+    {
+        for (int i = 0; i < _modeButtons.Length; i++)
+        {
+            MatchSetupModeButton button = _modeButtons[i];
+            if (!button)
+            {
+                continue;
+            }
+            button.Selected -= SelectMode;
+            button.Selected += SelectMode;
+            button.Bind(i < _modes.Count ? _modes[i] : null);
+        }
+    }
+
+    private void SelectMode(ModeDefinitionSO mode)
+    {
+        if (_service == null || !_service.Begin(mode))
+        {
+            return;
+        }
+        BuildMapCards();
+        TransitionTo(Page.Map);
+    }
+
+    private void BuildMapCards()
+    {
+        ClearMapCards();
+        if (!_mapContent || !_mapCardPrefab || !_mapCatalog ||
+            _service == null || !_service.Draft.Mode)
+        {
+            return;
+        }
+        IReadOnlyList<MapDefinitionSO> maps = _mapCatalog.Maps;
+        for (int i = 0; i < maps.Count; i++)
+        {
+            MapDefinitionSO map = maps[i];
+            if (!map || !map.IsLobbySelectable ||
+                !map.SupportsMode(_service.Draft.Mode.Kind))
+            {
+                continue;
+            }
+            MatchSetupMapCard card = Instantiate(_mapCardPrefab, _mapContent);
+            card.gameObject.SetActive(false);
+            card.Bind(map);
+            card.Selected += SelectMap;
+            card.gameObject.SetActive(true);
+            _mapCards.Add(card);
+        }
+    }
+
+    private void SelectMap(MatchSetupMapCard card)
+    {
+        if (!card || _service == null || !_service.SelectMap(card.Map))
+        {
+            return;
+        }
+        TransitionTo(Page.Team, RefreshTeamPage);
+    }
+
+    private void RefreshTeamPage()
+    {
+        if (_page != Page.Team || _service == null || !_service.Draft.Mode)
+        {
+            return;
+        }
+        ClearRosterItems();
+        SetContextVisible(false);
+        ModeDefinitionSO mode = _service.Draft.Mode;
+        bool solo = mode.Kind == ModeKind.Solo;
+        if (_blueColumn)
+        {
+            _blueColumn.SetActive(!solo);
+        }
+        if (_redColumn)
+        {
+            _redColumn.SetActive(true);
+        }
+        if (_blueColumnTitle)
+        {
+            _blueColumnTitle.text = "蓝队 · 警察";
+        }
+        if (_redColumnTitle)
+        {
+            _redColumnTitle.text = solo ? "参与列表" : "红队 · 匪徒";
+        }
+        if (_thirdPersonToggle)
+        {
+            _thirdPersonToggle.SetIsOnWithoutNotify(_service.Draft.AllowThirdPerson);
+        }
+        RectTransform soloContent = _redContent;
+        IReadOnlyList<MatchSetupDraft.Slot> slots = _service.Draft.Slots;
+        for (int i = 0; i < slots.Count; i++)
+        {
+            MatchSetupDraft.Slot slot = slots[i];
+            RectTransform parent = solo
+                ? soloContent
+                : slot.Team == PoliceTeam ? _blueContent : _redContent;
+            if (!parent)
+            {
+                continue;
+            }
+            MatchSetupRosterItemView item = Instantiate(_rosterItemPrefab, parent);
+            item.gameObject.SetActive(false);
+            Color color = solo
+                ? (slot.IsLocalPlayer ? _bluePlayerColor : _redPlayerColor)
+                : slot.Team == PoliceTeam ? _bluePlayerColor : _redPlayerColor;
+            item.BindPlayer(slot, color, _playerSilhouette, solo);
+            item.Selected += SelectRosterItem;
+            item.gameObject.SetActive(true);
+            _rosterItems.Add(item);
+        }
+        if (solo)
+        {
+            AddPlusItem(0, _redContent, _redPlusColor);
+        }
+        else
+        {
+            AddPlusItem(PoliceTeam, _blueContent, _bluePlusColor);
+            AddPlusItem(BanditTeam, _redContent, _redPlusColor);
+        }
+    }
+
+    private void AddPlusItem(int team, RectTransform parent, Color color)
+    {
+        if (!parent || !_rosterItemPrefab || _service == null ||
+            !_service.Draft.Mode)
+        {
+            return;
+        }
+        int capacity = _service.Draft.Mode.Kind == ModeKind.Solo
+            ? _service.Draft.Mode.TeamCount * _service.Draft.Mode.TeamSize
+            : _service.Draft.Mode.TeamSize;
+        int count = 0;
+        for (int i = 0; i < _service.Draft.Slots.Count; i++)
+        {
+            if (_service.Draft.Mode.Kind == ModeKind.Solo ||
+                _service.Draft.Slots[i].Team == team)
+            {
+                count++;
+            }
+        }
+        if (count >= capacity)
+        {
+            return;
+        }
+        MatchSetupRosterItemView plus = Instantiate(_rosterItemPrefab, parent);
+        plus.gameObject.SetActive(false);
+        plus.BindPlus(team, color);
+        plus.Selected += SelectRosterItem;
+        plus.gameObject.SetActive(true);
+        _rosterItems.Add(plus);
+    }
+
+    private void SelectRosterItem(MatchSetupRosterItemView item, Vector2 screenPosition)
+    {
+        if (!item || _service == null ||
+            (_presentation && _presentation.IsTransitioning))
+        {
+            return;
+        }
+        _contextItem = item;
+        PositionContextMenu(screenPosition);
+        bool plus = item.IsPlus;
+        bool ai = !plus && item.Slot != null && item.Slot.IsAI;
+        if (_joinButton)
+        {
+            _joinButton.gameObject.SetActive(plus &&
+                _service.Draft.Mode.Kind != ModeKind.Solo);
+        }
+        if (_addAiButton)
+        {
+            _addAiButton.gameObject.SetActive(plus);
+        }
+        if (_deleteButton)
+        {
+            _deleteButton.gameObject.SetActive(ai);
+        }
+        if (_swapButton)
+        {
+            _swapButton.gameObject.SetActive(
+                !plus &&
+                item.Slot != null &&
+                !item.Slot.IsLocalPlayer);
+        }
+        SetContextVisible(true);
+    }
+
+    private void PositionContextMenu(Vector2 screenPosition)
+    {
+        if (!_contextMenu)
+        {
+            return;
+        }
+        RectTransform parent = _contextMenu.parent as RectTransform;
+        Canvas canvas = _contextMenu.GetComponentInParent<Canvas>();
+        Camera eventCamera = canvas && canvas.renderMode != RenderMode.ScreenSpaceOverlay
+            ? canvas.worldCamera
+            : null;
+        if (parent && RectTransformUtility.ScreenPointToLocalPointInRectangle(
+            parent,
+            screenPosition,
+            eventCamera,
+            out Vector2 local))
+        {
+            _contextMenu.anchoredPosition = local;
+        }
+    }
+
+    private void JoinContextTeam()
+    {
+        if (_contextItem == null || !_contextItem.IsPlus || _service == null)
+        {
+            return;
+        }
+        _service.JoinTeam(_interaction.LocalParticipantId, _contextItem.Team);
+        SetContextVisible(false);
+    }
+
+    private void OpenContextAiModal()
+    {
+        if (_contextItem == null || !_contextItem.IsPlus)
+        {
+            return;
+        }
+        _aiTargetTeam = _contextItem.Team;
+        _fillAi = false;
+        SetContextVisible(false);
+        if (_aiModal)
+        {
+            _aiModal.SetActive(true);
+        }
+    }
+
+    private void OpenFillAiModal()
+    {
+        _fillAi = true;
+        SetContextVisible(false);
+        if (_aiModal)
+        {
+            _aiModal.SetActive(true);
+        }
+    }
+
+    private void ConfirmAI()
+    {
+        if (_service == null)
+        {
+            return;
+        }
+        AICharacterModel model = (AICharacterModel)Mathf.Clamp(
+            _modelDropdown ? _modelDropdown.value : 0,
+            0,
+            Enum.GetValues(typeof(AICharacterModel)).Length - 1);
+        AIDifficulty difficulty = (AIDifficulty)Mathf.Clamp(
+            _difficultyDropdown ? _difficultyDropdown.value : 1,
+            (int)AIDifficulty.Easy,
+            (int)AIDifficulty.Hard);
+        if (_fillAi)
+        {
+            _service.FillAI(model, difficulty);
+        }
+        else
+        {
+            _service.AddAI(_aiTargetTeam, model, difficulty);
+        }
+        CloseAiModal();
+    }
+
+    private void CloseAiModal()
+    {
+        if (_aiModal)
+        {
+            _aiModal.SetActive(false);
+        }
+    }
+
+    private void DeleteContextAI()
+    {
+        if (_contextItem != null && _contextItem.Slot != null)
+        {
+            _service?.RemoveAI(_contextItem.Slot.ParticipantId);
+        }
+        SetContextVisible(false);
+    }
+
+    private void ExchangeContextTeam()
+    {
+        if (_contextItem == null || _contextItem.Slot == null)
+        {
+            return;
+        }
+
+        _service?.SwapWithLocalPlayer(_contextItem.Slot.ParticipantId);
+        SetContextVisible(false);
+    }
+
+    private void CloseContextMenuFromOutsideClick()
+    {
+        if (!_contextMenu || !_contextMenu.gameObject.activeSelf ||
+            Mouse.current == null ||
+            !Mouse.current.leftButton.wasPressedThisFrame &&
+            !Mouse.current.rightButton.wasPressedThisFrame)
+        {
+            return;
+        }
+
+        Canvas canvas = _contextMenu.GetComponentInParent<Canvas>();
+        Camera eventCamera = canvas && canvas.renderMode != RenderMode.ScreenSpaceOverlay
+            ? canvas.worldCamera
+            : null;
+        if (!RectTransformUtility.RectangleContainsScreenPoint(
+            _contextMenu,
+            Mouse.current.position.ReadValue(),
+            eventCamera))
+        {
+            SetContextVisible(false);
+        }
+    }
+
+    private void RemoveAllAI()
+    {
+        _service?.RemoveAllAI();
+    }
+
+    private void SetAllowThirdPerson(bool allowed)
+    {
+        _service?.SetAllowThirdPerson(allowed);
+    }
+
+    private void StartPreparation()
+    {
+        MatchConfig config = _service?.BuildConfig();
+        if (config == null)
+        {
+            return;
+        }
+        if (_interaction && _interaction.BeginPreparation(config))
+        {
+            RequestClose();
+        }
+    }
+
+    private void GoBack()
+    {
+        if (_presentation && _presentation.IsTransitioning)
+        {
+            return;
+        }
+        if (_aiModal && _aiModal.activeSelf)
+        {
+            CloseAiModal();
+            return;
+        }
+        if (_contextMenu && _contextMenu.gameObject.activeSelf)
+        {
+            SetContextVisible(false);
+            return;
+        }
+        if (_page == Page.Team)
+        {
+            ShowPage(Page.Map);
+        }
+        else if (_page == Page.Map)
+        {
+            ShowPage(Page.Mode);
+        }
+        else
+        {
+            RequestClose();
+        }
+    }
+
+    private void ShowPage(Page page)
+    {
+        _page = page;
+        if (_modePage)
+        {
+            _modePage.SetActive(page == Page.Mode);
+        }
+        if (_mapPage)
+        {
+            _mapPage.SetActive(page == Page.Map);
+        }
+        if (_teamPage)
+        {
+            _teamPage.SetActive(page == Page.Team);
+        }
+        SetContextVisible(false);
+        CloseAiModal();
+        SetTitle(page == Page.Mode
+            ? "请选择游戏模式"
+            : page == Page.Map ? "请选择游戏地图" : "请选择队伍");
+    }
+
+    private void TransitionTo(Page page, Action afterTransition = null)
+    {
+        if (_presentation)
+        {
+            _presentation.PlayLoadingTransition(() =>
+            {
+                ShowPage(page);
+                afterTransition?.Invoke();
+            });
+            return;
+        }
+
+        ShowPage(page);
+        afterTransition?.Invoke();
+    }
+
+    private void SetTitle(string value)
+    {
+        if (_title)
+        {
+            _title.text = value;
+        }
+    }
+
+    private void SetContextVisible(bool visible)
+    {
+        if (_contextMenu)
+        {
+            _contextMenu.gameObject.SetActive(visible);
+        }
+        if (!visible)
+        {
+            _contextItem = null;
+        }
+    }
+
+    private void ClearMapCards()
+    {
+        for (int i = 0; i < _mapCards.Count; i++)
+        {
+            if (_mapCards[i])
+            {
+                Destroy(_mapCards[i].gameObject);
+            }
+        }
+        _mapCards.Clear();
+    }
+
+    private void ClearRosterItems()
+    {
+        for (int i = 0; i < _rosterItems.Count; i++)
+        {
+            if (_rosterItems[i])
+            {
+                Destroy(_rosterItems[i].gameObject);
+            }
+        }
+        _rosterItems.Clear();
+    }
+
+    private void HandlePresentationClosed()
+    {
+        _interaction?.NotifyPanelClosed(this);
+    }
+}

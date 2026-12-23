@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f2bc5c976ec42604b8188bc0ad158099, type: 3}
+  m_Name: Dice_Charm
+  m_EditorClassIdentifier: Assembly-CSharp::AccessoryDefinitionSO
+  _accessoryId: dice
+  _displayName: "\u516D\u9762\u597D\u8FD0"
+  _description: "\u628A\u597D\u8FD0\u7559\u5728\u67AA\u8FB9\uFF0C\u4E0B\u4E00\u6B21\u63B7\u51FA\u7684\u7B54\u6848\u7531\u4F60\u51B3\u5B9A\u3002"
+  _prefabResourceId: character.accessory.dice.prefab
+  _silhouetteResourceId: character.accessory.dice.silhouette
+  _modelPosition: {x: -0.007, y: -0.04504988, z: -0.006}
+  _modelEulerAngles: {x: 0, y: 0, z: 0}
+  _modelScale: {x: 1, y: 1, z: 1}
+  _cordPoint: {x: 0.007, y: 0.00004987925, z: 0.006}
+  _restDirection: {x: 0, y: -1, z: 0}
+  _cord:
+    _length: 0.045
+    _gravity: {x: 0, y: -9.81, z: 0}
+    _teleportDistance: 1.5
+  _cordWidth: 0.0012
+  _cordColor: {r: 0.18, g: 0.16, b: 0.13, a: 1}
+  _cordMaterialResourceId: character.accessory.cord.material
+  _socketPrefabResourceId: character.accessory.socket.prefab
+  _socketDiameter: 0.006
+  _cordExitLength: 0.012

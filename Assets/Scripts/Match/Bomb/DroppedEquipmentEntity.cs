@@ -1,0 +1,888 @@
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+[Serializable]
+public sealed class DroppedWeaponSimulationState
+{
+    public string ObjectId;
+    public bool IsThrowable;
+    public string WeaponResourceId;
+    public int MagazineAmmo;
+    public int ReserveAmmo;
+    public string ThrowableResourceId;
+    public ThrowableCategory ThrowableCategory;
+    public int ThrowableCapacity;
+    public Vector3 Position;
+    public Quaternion Rotation;
+    public Vector3 Scale;
+    public Vector3 Velocity;
+    public Vector3 AngularVelocity;
+    public float RemainingLifetime;
+    public bool IsKinematic;
+    public bool IsSleeping;
+}
+
+[DisallowMultipleComponent]
+public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
+{
+    public const float DefaultLifetimeSeconds = 15f;
+
+    private static readonly List<DroppedEquipmentEntity> All =
+        new List<DroppedEquipmentEntity>();
+    [SerializeField] private string _weaponResourceId;
+    [SerializeField] private int _magazineAmmo;
+    [SerializeField] private int _reserveAmmo;
+    [SerializeField] private bool _isThrowable;
+    [SerializeField] private string _throwableResourceId;
+    [SerializeField] private ThrowableCategory _throwableCategory;
+    [SerializeField, Min(0)] private int _throwableCapacity;
+    [SerializeField, Min(1f), InspectorName("自动清理秒数")]
+    private float _lifetimeSeconds = DefaultLifetimeSeconds;
+    private bool _isBeingPickedUp;
+    private bool _isBeingDetonated;
+    private WeaponCategory? _category;
+    private Vector3 _pendingVelocity;
+    private float _expiresAt;
+    private ResourceMgr _resources;
+    private bool _resourceInstance;
+
+    public string WeaponResourceId { get { return _weaponResourceId; } }
+    public int MagazineAmmo { get { return _magazineAmmo; } }
+    public int ReserveAmmo { get { return _reserveAmmo; } }
+    public bool IsWeapon { get { return !_isThrowable; } }
+    public bool IsThrowable { get { return _isThrowable; } }
+    public string ThrowableResourceId { get { return _throwableResourceId; } }
+
+    public static bool HasPendingDetonations(Scene scene)
+    {
+        for (int i = 0; i < All.Count; i++)
+        {
+            DroppedEquipmentEntity entity = All[i];
+            if (entity && entity._isBeingDetonated && GameplaySimulation.GetScene(entity) == scene) return true;
+        }
+        return false;
+    }
+
+    public bool ReceiveImpact(Vector3 direction, float impulse, Vector3 hitPoint)
+    {
+        if (!isActiveAndEnabled) return false;
+        if (_isThrowable)
+        {
+            BeginPickupDetonation();
+            return true;
+        }
+        if (impulse <= 0f || !TryGetComponent(out Rigidbody body)) return false;
+        if (!IsFiniteVector(direction) || !IsFiniteVector(hitPoint) || !IsFinite(impulse)) return false;
+        impulse = Mathf.Clamp(impulse, 0f, MaxDroppedImpulse);
+        if (direction.sqrMagnitude < 0.0001f) direction = Vector3.up;
+        body.isKinematic = false;
+        body.AddForceAtPosition(direction.normalized * impulse, hitPoint, ForceMode.Impulse);
+        body.AddTorque(Vector3.Cross(hitPoint - transform.position, direction.normalized) * impulse,
+            ForceMode.Impulse);
+        body.WakeUp();
+        return true;
+    }
+
+    public static void ApplyAreaImpact(
+        Vector3 origin, float radius, float impulse, bool affectWeapons, Transform source = null)
+    {
+        if (radius <= 0f) return;
+        DroppedEquipmentEntity[] snapshot = All.ToArray();
+        for (int index = snapshot.Length - 1; index >= 0; index--)
+        {
+            DroppedEquipmentEntity entity = snapshot[index];
+            if (!entity || !entity.isActiveAndEnabled || !entity._isThrowable && !affectWeapons) continue;
+            if (source ? !GameplaySimulation.SameWorld(entity, source) : GameplaySimulation.IsReplay(entity)) continue;
+            Collider collider = entity.GetComponent<Collider>();
+            Vector3 hitPoint = collider ? collider.ClosestPoint(origin) : entity.transform.position;
+            Vector3 offset = hitPoint - origin;
+            float distance = offset.magnitude;
+            if (distance > radius || !ThrowableEffectBase.HasClearImpactPath(
+                origin, hitPoint, entity.transform, source)) continue;
+            float falloff = 1f - Mathf.Clamp01(distance / radius);
+            entity.ReceiveImpact(offset.sqrMagnitude > 0.0001f ? offset : Vector3.up,
+                Mathf.Max(0.01f, impulse * falloff), hitPoint);
+        }
+        ThrowableEffectBase.ApplyAreaImpact(origin, radius, source);
+    }
+
+    private void BeginPickupDetonation()
+    {
+        if (_isBeingDetonated || _isBeingPickedUp || !isActiveAndEnabled) return;
+        GameplaySimulationContext simulation = GameplaySimulation.GetContext(this);
+        if (simulation != null && !simulation.UsesLegacyTiming &&
+            !GameplaySimulation.BeginStep(this, nameof(BeginPickupDetonation))) return;
+        _isBeingDetonated = true;
+        _ = DetonatePickupAsync(simulation);
+    }
+
+    private async Task DetonatePickupAsync(GameplaySimulationContext simulation)
+    {
+        ResourceMgr resources = ResourceMgr.instance;
+        ThrowableWeaponDefinitionSO definition = null;
+        GameObject projectile = null;
+        string resourceId = _throwableResourceId;
+        bool timed = simulation != null && !simulation.UsesLegacyTiming;
+        try
+        {
+            Task<ThrowableWeaponDefinitionSO> load = resources.LoadAsync<ThrowableWeaponDefinitionSO>(resourceId);
+            definition = timed ? await GameplaySimulation.AwaitAsync(this, load, "pickup.detonate.definition",
+                abandoned =>
+                {
+                    if (resources && abandoned) resources.Release<ThrowableWeaponDefinitionSO>(resourceId);
+                }) : await load;
+            if (!this || !isActiveAndEnabled || !definition || string.IsNullOrWhiteSpace(definition.ProjectilePrefabResourceId)) return;
+            Task<GameObject> spawn = resources.InstantiateAsync(definition.ProjectilePrefabResourceId,
+                GameplaySimulation.GetPreparationRoot(this));
+            projectile = timed ? await GameplaySimulation.AwaitAsync(this, spawn, "pickup.detonate.projectile",
+                abandoned =>
+                {
+                    if (resources && abandoned) resources.ReleaseInstance(abandoned);
+                }) : await spawn;
+            if (!this || !isActiveAndEnabled || !projectile || GameplaySimulation.GetContext(this) != simulation ||
+                !projectile.TryGetComponent(out ThrowableEffectBase effect)) return;
+
+            projectile.SetActive(false);
+            projectile.transform.SetParent(null, false);
+            projectile.transform.SetPositionAndRotation(transform.position, transform.rotation);
+            GameplaySimulation.RegisterSpawn(this, projectile, "pickup.throwable");
+            projectile.SetActive(true);
+            effect.Launch(definition, null, Vector3.zero);
+            Remove();
+            effect.DetonateFromImpact();
+            projectile = null;
+        }
+        catch (Exception exception)
+        {
+            if (!(exception is OperationCanceledException))
+                Debug.LogWarning("可拾取投掷物受击引爆失败：" + exception.Message, this);
+        }
+        finally
+        {
+            if (projectile && resources) resources.ReleaseInstance(projectile);
+            if (definition && resources) resources.Release<ThrowableWeaponDefinitionSO>(resourceId);
+            if (this) _isBeingDetonated = false;
+        }
+    }
+
+    public void SetLifetimeSeconds(float lifetimeSeconds)
+    {
+        _lifetimeSeconds = Mathf.Max(1f, lifetimeSeconds);
+        _expiresAt = GameplaySimulation.UnscaledTime(this) + _lifetimeSeconds;
+    }
+
+    public static List<DroppedWeaponSimulationState> CaptureSimulationStates(
+        GameplaySimulationContext simulation)
+    {
+        List<DroppedWeaponSimulationState> result = new List<DroppedWeaponSimulationState>();
+        for (int i = 0; i < All.Count; i++)
+        {
+            DroppedEquipmentEntity entity = All[i];
+            if (!entity || !entity.isActiveAndEnabled ||
+                GameplaySimulation.GetContext(entity) != simulation) continue;
+            Rigidbody body = entity.GetComponent<Rigidbody>();
+            result.Add(new DroppedWeaponSimulationState
+            {
+                ObjectId = simulation.GetObjectId(entity.gameObject),
+                IsThrowable = entity._isThrowable,
+                WeaponResourceId = entity._weaponResourceId,
+                MagazineAmmo = entity._magazineAmmo,
+                ReserveAmmo = entity._reserveAmmo,
+                ThrowableResourceId = entity._throwableResourceId,
+                ThrowableCategory = entity._throwableCategory,
+                ThrowableCapacity = entity._throwableCapacity,
+                Position = entity.transform.position,
+                Rotation = entity.transform.rotation,
+                Scale = entity.transform.localScale,
+                Velocity = body ? body.linearVelocity : Vector3.zero,
+                AngularVelocity = body ? body.angularVelocity : Vector3.zero,
+                IsKinematic = body && body.isKinematic,
+                IsSleeping = body && body.IsSleeping(),
+                RemainingLifetime = Mathf.Max(0f, entity._expiresAt - simulation.UnscaledTime)
+            });
+        }
+        return result;
+    }
+
+    public static DroppedEquipmentEntity RestoreSimulationState(
+        DroppedWeaponSimulationState state, GameplaySimulationContext simulation, GameObject modelPrefab)
+    {
+        if (state == null || simulation == null || string.IsNullOrWhiteSpace(state.ObjectId))
+            throw new ArgumentException("掉落武器快照缺少身份。");
+        DroppedEquipmentEntity entity;
+        if (state.IsThrowable)
+        {
+            entity = ConfigureExistingModel(
+                modelPrefab, "掉落投掷物", state.Position, state.Rotation, Vector3.zero,
+                0.35f, true, state.ThrowableResourceId, state.ThrowableCategory,
+                state.ThrowableCapacity, 1f, null, false, false,
+                null, simulation, state.ObjectId);
+            if (entity) entity._throwableResourceId = state.ThrowableResourceId;
+        }
+        else
+        {
+            entity = CreateFromModel(modelPrefab, state.WeaponResourceId,
+                state.MagazineAmmo, state.ReserveAmmo, state.Position, state.Rotation,
+                Vector3.zero, false, null, simulation, state.ObjectId);
+        }
+        if (!entity) throw new InvalidOperationException("无法恢复掉落装备：" +
+            (state.IsThrowable ? state.ThrowableResourceId : state.WeaponResourceId));
+        entity.transform.localScale = state.Scale;
+        entity.Publish();
+        entity._expiresAt = simulation.UnscaledTime + state.RemainingLifetime;
+        Rigidbody body = entity.GetComponent<Rigidbody>();
+        body.isKinematic = state.IsKinematic;
+        if (!body.isKinematic)
+        {
+            body.linearVelocity = state.Velocity;
+            body.angularVelocity = state.AngularVelocity;
+            if (state.IsSleeping) body.Sleep();
+            else body.WakeUp();
+        }
+        return entity;
+    }
+
+    private void OnEnable()
+    {
+        if (!All.Contains(this)) All.Add(this);
+        IgnorePlayerCollisions(gameObject);
+        GameplaySimulationContext simulation = GameplaySimulation.GetContext(this);
+        float lifetime = simulation != null && simulation.IsReplay
+            ? simulation.DroppedWeaponLifetimeSeconds : _lifetimeSeconds;
+        _expiresAt = GameplaySimulation.UnscaledTime(this) + lifetime;
+    }
+
+    private void Update()
+    {
+        if (_isBeingDetonated || GameplaySimulation.UnscaledTime(this) < _expiresAt) return;
+        GameplaySimulationContext simulation = GameplaySimulation.GetContext(this);
+        if (simulation != null && simulation.UsesLegacyTiming &&
+            !GameplaySimulation.BeginStep(this, nameof(Update))) return;
+        RemoveExpired();
+    }
+
+    private void OnDisable()
+    {
+        All.Remove(this);
+    }
+
+    private void RemoveExpired()
+    {
+        GameplaySimulationContext simulation = GameplaySimulation.GetContext(this);
+        if (simulation != null && !simulation.UsesLegacyTiming &&
+            !GameplaySimulation.BeginStep(this, nameof(RemoveExpired))) return;
+        Remove();
+    }
+
+    private void Remove()
+    {
+        if (!this) return;
+        gameObject.SetActive(false);
+        if (_resourceInstance && _resources) _resources.ReleaseInstance(gameObject);
+        else Destroy(gameObject);
+    }
+
+    public static void ClearAll()
+    {
+        for (int i = All.Count - 1; i >= 0; i--)
+        {
+            if (All[i] && !GameplaySimulation.IsReplay(All[i]))
+            {
+                DroppedEquipmentEntity entity = All[i];
+                All.RemoveAt(i);
+                entity.Remove();
+            }
+        }
+    }
+
+    public static void ClearInScene(UnityEngine.SceneManagement.Scene scene)
+    {
+        if (!scene.IsValid())
+        {
+            return;
+        }
+        for (int i = All.Count - 1; i >= 0; i--)
+        {
+            DroppedEquipmentEntity entity = All[i];
+            if (!entity || GameplaySimulation.GetScene(entity) != scene)
+            {
+                continue;
+            }
+            All.RemoveAt(i);
+            entity.Remove();
+        }
+    }
+
+    public bool CanInteract(GameObject interactor)
+    {
+        if (_isBeingPickedUp || _isBeingDetonated || !interactor || interactor.scene != gameObject.scene) return false;
+        if (_isThrowable)
+        {
+            return interactor.TryGetComponent(out PlayerThrowableCtrl throwable) &&
+                throwable.CanPickUpThrowable(
+                    _throwableResourceId, _throwableCategory, _throwableCapacity);
+        }
+        if (!interactor.TryGetComponent(out PlayerWeaponWorldInteractionCtrl interactionCtrl)) return false;
+        ResourceMgr resources = ResourceMgr.instance;
+        if (!_category.HasValue && resources &&
+            resources.TryGetLoaded(_weaponResourceId, out WeaponDefinitionSO definition) && definition)
+            _category = definition.Basic.Category;
+        return _category.HasValue ? interactionCtrl.CanPickUpWeapon(_category.Value) :
+            !interactionCtrl.IsBusy && !interactionCtrl.IsWeaponPickupLocked;
+    }
+
+    public async void Interact(GameObject interactor)
+    {
+        if (!CanInteract(interactor))
+        {
+            return;
+        }
+
+        _isBeingPickedUp = true;
+        bool acquired;
+        try
+        {
+            PlayerEquipmentGrantCtrl grant =
+                PlayerEquipmentGrantCtrl.GetOrAdd(interactor);
+            acquired = await GameplaySimulation.AwaitAsync(
+                this,
+                !_isThrowable
+                    ? grant ? grant.GrantWeaponPickupAsync(
+                        _weaponResourceId, _magazineAmmo, _reserveAmmo) : Task.FromResult(false)
+                    : grant ? grant.GrantThrowablePickupAsync(_throwableResourceId) : Task.FromResult(false),
+                "dropped_equipment.pickup");
+        }
+        catch (OperationCanceledException)
+        {
+            if (this) _isBeingPickedUp = false;
+            return;
+        }
+        if (!this)
+        {
+            return;
+        }
+
+        if (acquired)
+        {
+            Remove();
+            return;
+        }
+
+        _isBeingPickedUp = false;
+    }
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStaticState()
+    {
+        All.Clear();
+    }
+
+    public static DroppedEquipmentEntity Create(
+        PlayerWeaponViewCtrl sourceView,
+        string weaponResourceId,
+        int magazineAmmo,
+        int reserveAmmo,
+        Vector3 position,
+        Vector3 impulse)
+    {
+        if (!sourceView || !sourceView.ThirdPersonWeapon ||
+            string.IsNullOrWhiteSpace(weaponResourceId))
+        {
+            return null;
+        }
+
+        return CreateFromModel(sourceView.ThirdPersonWeapon, weaponResourceId,
+            magazineAmmo, reserveAmmo, position,
+            sourceView.ThirdPersonWeapon.transform.rotation, impulse);
+    }
+
+    public static DroppedEquipmentEntity CreateFromModel(
+        GameObject sourceModel,
+        string weaponResourceId,
+        int magazineAmmo,
+        int reserveAmmo,
+        Vector3 position,
+        Quaternion rotation,
+        Vector3 impulse,
+        WeaponCategory? category = null,
+        float lifetimeSeconds = DefaultLifetimeSeconds)
+    {
+        DroppedEquipmentEntity entity = CreateFromModel(sourceModel, weaponResourceId, magazineAmmo,
+            reserveAmmo, position, rotation, impulse, true,
+            lifetimeSeconds: lifetimeSeconds);
+        if (entity) entity._category = category;
+        return entity;
+    }
+
+    private static DroppedEquipmentEntity CreateFromModel(
+        GameObject sourceModel,
+        string weaponResourceId,
+        int magazineAmmo,
+        int reserveAmmo,
+        Vector3 position,
+        Quaternion rotation,
+        Vector3 impulse,
+        bool publishImmediately,
+        Component owner = null,
+        GameplaySimulationContext restoringContext = null,
+        string restoredId = null,
+        bool snapToGround = false,
+        float lifetimeSeconds = DefaultLifetimeSeconds)
+    {
+        if (!sourceModel || string.IsNullOrWhiteSpace(weaponResourceId)) return null;
+        GameObject dropped = Instantiate(sourceModel, position, rotation);
+        dropped.SetActive(false);
+        DroppedEquipmentEntity entity = ConfigureExistingModel(
+            dropped, "掉落武器", position, rotation, impulse, 2f,
+            false, string.Empty, default, 0, 1f, null, false,
+            snapToGround, owner ? owner : sourceModel.transform, restoringContext, restoredId,
+            lifetimeSeconds);
+        if (entity)
+        {
+            entity._weaponResourceId = weaponResourceId;
+            entity._magazineAmmo = Mathf.Max(0, magazineAmmo);
+            entity._reserveAmmo = Mathf.Max(0, reserveAmmo);
+            if (publishImmediately) entity.Publish();
+        }
+        return entity;
+    }
+
+    public static async Task<DroppedEquipmentEntity> CreateThrowableFromResourceAsync(
+        string resourceId,
+        ThrowableWeaponDefinitionSO definition,
+        Component owner,
+        Vector3 position,
+        Quaternion rotation,
+        bool publishImmediately = true,
+        float lifetimeSeconds = DefaultLifetimeSeconds)
+    {
+        ResourceMgr resources = ResourceMgr.instance;
+        if (!resources || !owner || !definition || string.IsNullOrWhiteSpace(resourceId) ||
+            string.IsNullOrWhiteSpace(definition.ModelResourceId)) return null;
+
+        GameObject dropped = null;
+        try
+        {
+            dropped = await resources.InstantiateAsync(
+                definition.ModelResourceId, position, rotation);
+            if (!dropped || !owner || !owner.gameObject.activeInHierarchy)
+            {
+                if (dropped) resources.ReleaseInstance(dropped);
+                return null;
+            }
+            dropped.SetActive(false);
+            SceneManager.MoveGameObjectToScene(dropped, owner.gameObject.scene);
+            DroppedEquipmentEntity entity = ConfigureExistingModel(
+                dropped, "掉落投掷物", position, rotation, Vector3.zero, 0.35f,
+                true, resourceId, definition.Category, definition.CarryCount,
+                definition.ModelScale, resources, true, true, owner,
+                lifetimeSeconds: lifetimeSeconds);
+            if (!entity)
+            {
+                return null;
+            }
+            return !publishImmediately || entity.Publish() ? entity : null;
+        }
+        catch (Exception exception)
+        {
+            if (dropped) resources.ReleaseInstance(dropped);
+            Debug.LogWarning("创建投掷物拾取实体失败：" + exception.Message, owner);
+            return null;
+        }
+    }
+
+    private static DroppedEquipmentEntity ConfigureExistingModel(
+        GameObject dropped,
+        string displayName,
+        Vector3 position,
+        Quaternion rotation,
+        Vector3 impulse,
+        float mass,
+        bool isThrowable,
+        string throwableResourceId,
+        ThrowableCategory throwableCategory,
+        int throwableCapacity,
+        float modelScale,
+        ResourceMgr resources,
+        bool resourceInstance,
+        bool snapToGround,
+        Component owner = null,
+        GameplaySimulationContext restoringContext = null,
+        string restoredId = null,
+        float lifetimeSeconds = DefaultLifetimeSeconds)
+    {
+        if (!dropped) return null;
+        dropped.SetActive(false);
+        dropped.name = displayName;
+        dropped.transform.SetParent(null, true);
+        dropped.transform.localScale *= Mathf.Max(0.01f, modelScale);
+        dropped.transform.SetPositionAndRotation(position, rotation);
+        if (restoringContext != null)
+        {
+            SceneManager.MoveGameObjectToScene(dropped, restoringContext.Scene);
+            restoringContext.RegisterObject(restoredId, dropped);
+        }
+        else if (owner)
+        {
+            GameplaySimulation.RegisterSpawn(owner, dropped, "dropped_equipment");
+        }
+
+        WeaponBoneVisibilityCtrl[] visibilityControls =
+            dropped.GetComponentsInChildren<WeaponBoneVisibilityCtrl>(true);
+        for (int i = 0; i < visibilityControls.Length; i++)
+            visibilityControls[i].HideConfiguredBonesNow();
+        MonoBehaviour[] behaviours = dropped.GetComponentsInChildren<MonoBehaviour>(true);
+        for (int i = 0; i < behaviours.Length; i++)
+            if (behaviours[i]) behaviours[i].enabled = false;
+        Collider[] existingColliders = dropped.GetComponentsInChildren<Collider>(true);
+        for (int i = 0; i < existingColliders.Length; i++)
+            if (existingColliders[i]) existingColliders[i].enabled = false;
+
+        Renderer[] renderers = dropped.GetComponentsInChildren<Renderer>(true);
+        Bounds bounds = default;
+        bool hasModelBounds = false;
+        for (int i = 0; i < renderers.Length; i++)
+        {
+            Renderer renderer = renderers[i];
+            if (!renderer || !renderer.enabled) continue;
+            EncapsulateRendererBounds(dropped.transform, renderer, ref bounds, ref hasModelBounds);
+        }
+        if (!hasModelBounds)
+        {
+            if (resourceInstance && resources) resources.ReleaseInstance(dropped);
+            else Destroy(dropped);
+            return null;
+        }
+
+        BoxCollider collider = dropped.AddComponent<BoxCollider>();
+        if (!IsFiniteVector(bounds.center) || !IsFiniteVector(bounds.size) ||
+            bounds.size.x < 0f || bounds.size.y < 0f || bounds.size.z < 0f)
+        {
+            Debug.LogWarning("掉落物模型包围盒无效，已改用默认碰撞盒：" + displayName);
+            bounds = new Bounds(Vector3.zero, new Vector3(0.5f, 0.2f, 0.25f));
+        }
+        else if (bounds.size.x > MaxDroppedBoundsSize || bounds.size.y > MaxDroppedBoundsSize ||
+            bounds.size.z > MaxDroppedBoundsSize)
+        {
+            Debug.LogWarning("掉落物模型包围盒异常过大(" + bounds.size.x.ToString("F2") + "," +
+                bounds.size.y.ToString("F2") + "," + bounds.size.z.ToString("F2") + ")，已裁剪：" + displayName);
+            bounds.size = new Vector3(
+                Mathf.Min(bounds.size.x, MaxDroppedBoundsSize),
+                Mathf.Min(bounds.size.y, MaxDroppedBoundsSize),
+                Mathf.Min(bounds.size.z, MaxDroppedBoundsSize));
+        }
+        collider.center = bounds.center;
+        Vector3 lossyScale = dropped.transform.lossyScale;
+        collider.size = new Vector3(
+            Mathf.Max(0.08f / Mathf.Max(0.0001f, Mathf.Abs(lossyScale.x)), bounds.size.x),
+            Mathf.Max(0.08f / Mathf.Max(0.0001f, Mathf.Abs(lossyScale.y)), bounds.size.y),
+            Mathf.Max(0.08f / Mathf.Max(0.0001f, Mathf.Abs(lossyScale.z)), bounds.size.z));
+        Rigidbody body = dropped.AddComponent<Rigidbody>();
+        body.mass = IsFinite(mass) ? Mathf.Clamp(mass, 0.05f, 20f) : 1f;
+        body.useGravity = true;
+        body.collisionDetectionMode = CollisionDetectionMode.ContinuousDynamic;
+        body.interpolation = RigidbodyInterpolation.Interpolate;
+        body.maxAngularVelocity = 30f;
+        if (!IsFiniteVector(impulse))
+        {
+            impulse = Vector3.zero;
+        }
+        else if (impulse.sqrMagnitude > MaxDroppedImpulse * MaxDroppedImpulse)
+        {
+            impulse = impulse.normalized * MaxDroppedImpulse;
+        }
+
+        DroppedEquipmentEntity entity = dropped.AddComponent<DroppedEquipmentEntity>();
+        entity._isThrowable = isThrowable;
+        entity._throwableResourceId = throwableResourceId;
+        entity._throwableCategory = throwableCategory;
+        entity._throwableCapacity = throwableCapacity;
+        entity._pendingVelocity = impulse;
+        entity._resources = resources;
+        entity._resourceInstance = resourceInstance;
+        entity._lifetimeSeconds = Mathf.Max(1f, lifetimeSeconds);
+        WorldInteractable interactable = dropped.AddComponent<WorldInteractable>();
+        interactable.Configure("拾取", GJInputAction.Interact, entity, 3.2f);
+        IgnorePlayerCollisions(dropped);
+        if (snapToGround && owner) PlaceOnGround(dropped.transform, collider, owner);
+        return entity;
+    }
+
+    private static void PlaceOnGround(Transform dropped, Collider droppedCollider, Component owner)
+    {
+        CharacterController characterController = owner.GetComponent<CharacterController>();
+        float feetHeight = characterController
+            ? characterController.bounds.min.y + characterController.skinWidth
+            : owner.transform.position.y;
+        Vector3 origin = new Vector3(dropped.position.x, feetHeight + 0.25f, dropped.position.z);
+        RaycastHit[] hits = Physics.RaycastAll(
+            origin, Vector3.down, 2f, Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore);
+        RaycastHit nearest = default;
+        float nearestDistance = float.PositiveInfinity;
+        for (int i = 0; i < hits.Length; i++)
+        {
+            Collider hitCollider = hits[i].collider;
+            if (!hitCollider || hitCollider.transform == dropped ||
+                hitCollider.transform.IsChildOf(dropped) ||
+                hitCollider.transform == owner.transform ||
+                hitCollider.transform.IsChildOf(owner.transform) ||
+                hits[i].distance >= nearestDistance) continue;
+            nearest = hits[i];
+            nearestDistance = hits[i].distance;
+        }
+        if (!nearest.collider) return;
+        BoxCollider boxCollider = droppedCollider as BoxCollider;
+        if (!boxCollider) return;
+        Vector3 scaledHalfSize = Vector3.Scale(
+            boxCollider.size,
+            new Vector3(
+                Mathf.Abs(dropped.lossyScale.x),
+                Mathf.Abs(dropped.lossyScale.y),
+                Mathf.Abs(dropped.lossyScale.z))) * 0.5f;
+        Vector3 centerOffset = dropped.TransformPoint(boxCollider.center) - dropped.position;
+        float worldHalfHeight =
+            Mathf.Abs(dropped.right.y) * scaledHalfSize.x +
+            Mathf.Abs(dropped.up.y) * scaledHalfSize.y +
+            Mathf.Abs(dropped.forward.y) * scaledHalfSize.z;
+        float colliderBottomOffset = centerOffset.y - worldHalfHeight;
+        Vector3 position = dropped.position;
+        position.y = nearest.point.y - colliderBottomOffset + 0.025f;
+        dropped.position = position;
+    }
+
+    public bool Publish()
+    {
+        if (!this) return false;
+        GameplaySimulationContext simulation = GameplaySimulation.GetContext(this);
+        if (simulation != null && !simulation.IsPlayable && !simulation.IsBootstrapping)
+        {
+            return false;
+        }
+        if (!gameObject.activeSelf)
+        {
+            gameObject.SetActive(true);
+            if (TryGetComponent(out Rigidbody body))
+            {
+                if (!IsFiniteVector(_pendingVelocity))
+                {
+                    _pendingVelocity = Vector3.zero;
+                }
+                else if (_pendingVelocity.sqrMagnitude > MaxDroppedImpulse * MaxDroppedImpulse)
+                {
+                    _pendingVelocity = _pendingVelocity.normalized * MaxDroppedImpulse;
+                }
+                body.AddForce(_pendingVelocity, ForceMode.VelocityChange);
+            }
+            _pendingVelocity = Vector3.zero;
+        }
+        return true;
+    }
+
+    private const float MaxDroppedBoundsSize = 2f;
+    private const float MaxDroppedImpulse = 60f;
+
+    private static bool IsFinite(float value)
+    {
+        return !float.IsNaN(value) && !float.IsInfinity(value);
+    }
+
+    private static bool IsFiniteVector(Vector3 value)
+    {
+        return IsFinite(value.x) && IsFinite(value.y) && IsFinite(value.z);
+    }
+
+    public void DiscardPrepared()
+    {
+        if (gameObject.activeSelf) gameObject.SetActive(false);
+        Remove();
+    }
+
+    private static void EncapsulateRendererBounds(
+        Transform root,
+        Renderer renderer,
+        ref Bounds combined,
+        ref bool hasBounds)
+    {
+        Bounds worldBounds = renderer.bounds;
+        Vector3 center = worldBounds.center;
+        Vector3 extents = worldBounds.extents;
+        for (int x = -1; x <= 1; x += 2)
+        {
+            for (int y = -1; y <= 1; y += 2)
+            {
+                for (int z = -1; z <= 1; z += 2)
+                {
+                    Vector3 worldPoint = center + Vector3.Scale(
+                        extents, new Vector3(x, y, z));
+                    Vector3 rootPoint = root.InverseTransformPoint(worldPoint);
+                    if (!hasBounds)
+                    {
+                        combined = new Bounds(rootPoint, Vector3.zero);
+                        hasBounds = true;
+                    }
+                    else
+                    {
+                        combined.Encapsulate(rootPoint);
+                    }
+                }
+            }
+        }
+    }
+
+    public static void IgnorePlayerCollisions(GameObject droppedWeapon)
+    {
+        if (!droppedWeapon)
+        {
+            return;
+        }
+
+        Collider[] weaponColliders = droppedWeapon.GetComponentsInChildren<Collider>(true);
+        IReadOnlyList<CharacterHealth> actors = CharacterHealth.Actors;
+        for (int actorIndex = 0; actorIndex < actors.Count; actorIndex++)
+        {
+            CharacterHealth health = actors[actorIndex];
+            if (!health || health.gameObject.scene != droppedWeapon.scene)
+            {
+                continue;
+            }
+
+            Collider[] characterColliders = health.GetComponentsInChildren<Collider>(true);
+            for (int weaponIndex = 0; weaponIndex < weaponColliders.Length; weaponIndex++)
+            {
+                Collider weaponCollider = weaponColliders[weaponIndex];
+                if (!weaponCollider)
+                {
+                    continue;
+                }
+
+                for (int characterIndex = 0;
+                    characterIndex < characterColliders.Length;
+                    characterIndex++)
+                {
+                    Collider characterCollider = characterColliders[characterIndex];
+                    if (characterCollider)
+                    {
+                        Physics.IgnoreCollision(weaponCollider, characterCollider, true);
+                    }
+                }
+            }
+        }
+    }
+
+    private static bool IsWeaponModelRenderer(Renderer renderer, Transform root)
+    {
+        if (!renderer || !renderer.enabled)
+        {
+            return false;
+        }
+        for (Transform current = renderer.transform; current && current != root; current = current.parent)
+        {
+            if (!current.gameObject.activeSelf) return false;
+        }
+
+        return renderer is MeshRenderer || renderer is SkinnedMeshRenderer;
+    }
+
+    public static Task<DroppedEquipmentEntity> CreateFromResourceAsync(
+        string weaponResourceId,
+        int magazineAmmo,
+        int reserveAmmo,
+        WorldDropPlacement placement,
+        bool publishImmediately = true,
+        float lifetimeSeconds = DefaultLifetimeSeconds)
+    {
+        return CreateFromResourceAsync(weaponResourceId, magazineAmmo, reserveAmmo,
+            placement, publishImmediately, null, lifetimeSeconds);
+    }
+
+    public static async Task<DroppedEquipmentEntity> CreateFromResourceAsync(
+        string weaponResourceId,
+        int magazineAmmo,
+        int reserveAmmo,
+        Vector3 position,
+        Quaternion rotation,
+        Vector3 impulse,
+        float lifetimeSeconds = DefaultLifetimeSeconds)
+    {
+        return await CreateFromResourceAsync(weaponResourceId, magazineAmmo,
+            reserveAmmo, WorldDropPlacement.Throw(position, rotation,
+                Vector3.zero, impulse), true, lifetimeSeconds);
+    }
+
+    public static async Task<DroppedEquipmentEntity> CreateFromResourceAsync(
+        string weaponResourceId,
+        int magazineAmmo,
+        int reserveAmmo,
+        WorldDropPlacement placement,
+        bool publishImmediately,
+        Component owner,
+        float lifetimeSeconds = DefaultLifetimeSeconds)
+    {
+        if (string.IsNullOrWhiteSpace(weaponResourceId))
+        {
+            return null;
+        }
+
+        ResourceMgr resources = ResourceMgr.instance;
+        WeaponDefinitionSO weaponData = null;
+        GameObject modelPrefab = null;
+        string modelResourceId = string.Empty;
+        try
+        {
+            weaponData = await GameplaySimulation.AwaitAsync(owner,
+                resources.LoadAsync<WeaponDefinitionSO>(weaponResourceId), "dropped_weapon.data",
+                abandoned =>
+                {
+                    if (abandoned) resources.Release<WeaponDefinitionSO>(weaponResourceId);
+                });
+            if (!weaponData)
+            {
+                return null;
+            }
+
+            modelResourceId = weaponData.Resources.WorldModelPrefabResourceId;
+            modelPrefab = await GameplaySimulation.AwaitAsync(owner,
+                resources.LoadAsync<GameObject>(modelResourceId), "dropped_weapon.model",
+                abandoned =>
+                {
+                    if (abandoned) resources.Release<GameObject>(modelResourceId);
+                });
+            if (!modelPrefab)
+            {
+                return null;
+            }
+
+            Quaternion modelRotation = placement.Rotation * weaponData.Ik.WeaponRotationOffset;
+            DroppedEquipmentEntity entity = CreateFromModel(
+                modelPrefab,
+                weaponResourceId,
+                magazineAmmo,
+                reserveAmmo,
+                placement.Position,
+                modelRotation,
+                placement.Velocity,
+                publishImmediately,
+                owner,
+                snapToGround: placement.Mode == WorldDropMode.Place,
+                lifetimeSeconds: lifetimeSeconds);
+            if (entity) entity._category = weaponData.Basic.Category;
+            return entity;
+        }
+        finally
+        {
+            if (modelPrefab && !string.IsNullOrWhiteSpace(modelResourceId))
+            {
+                resources.Release<GameObject>(modelResourceId);
+            }
+            if (weaponData)
+            {
+                resources.Release<WeaponDefinitionSO>(weaponResourceId);
+            }
+        }
+    }
+}
+
+

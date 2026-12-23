@@ -1,0 +1,4 @@
+<!-- UNITY CODE ASSIST INSTRUCTIONS START -->
+- Project name: GunDemo
+- Unity version: Unity 6000.3.23f1
+<!-- UNITY CODE ASSIST INSTRUCTIONS END -->

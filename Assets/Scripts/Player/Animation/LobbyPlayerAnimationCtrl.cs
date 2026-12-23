@@ -1,0 +1,107 @@
+using UnityEngine;
+
+public sealed class LobbyPlayerAnimationCtrl : MonoBehaviour
+{
+    [SerializeField] private LobbyPlayerMoveCtrl _moveCtrl;
+    [SerializeField] private Animator _animator;
+    private static readonly int MoveX = Animator.StringToHash("MoveX");
+    private static readonly int MoveY = Animator.StringToHash("MoveY");
+    private static readonly int Speed = Animator.StringToHash("Speed");
+    private static readonly int Sprinting = Animator.StringToHash("Sprinting");
+    private bool _wasMoving;
+    private bool _wasSprinting;
+    private Vector2 _lastMoveDirection;
+    private float _idleVariantTimer;
+    private float _idleVariantEndTime;
+
+    public Animator CurrentAnimator => _animator;
+
+    public void SetAnimator(Animator animator)
+    {
+        _animator = animator;
+        _wasMoving = false;
+        _wasSprinting = false;
+        _lastMoveDirection = Vector2.zero;
+        _idleVariantTimer = 0f;
+        _idleVariantEndTime = 0f;
+    }
+
+    private void Awake()
+    {
+        if (!_moveCtrl) TryGetComponent(out _moveCtrl);
+        if (!_animator) _animator = GetComponentInChildren<Animator>(true);
+    }
+
+    private void Update()
+    {
+        if (!_moveCtrl || !_animator) return;
+        Vector3 localVelocity = _moveCtrl.LocalVelocity;
+        Vector2 input = new Vector2(localVelocity.x, localVelocity.z);
+        if (input.sqrMagnitude > 0.0001f) input /= Mathf.Max(_moveCtrl.Speed, 0.001f);
+        input = Vector2.ClampMagnitude(input, 1f);
+        bool isMoving = _moveCtrl.Speed > 0.15f && input.sqrMagnitude > 0.01f;
+        bool isSprinting = _moveCtrl.IsSprinting;
+        _animator.SetFloat(MoveX, input.x, 0.12f, Time.deltaTime);
+        _animator.SetFloat(MoveY, input.y, 0.12f, Time.deltaTime);
+        _animator.SetFloat(Speed, _moveCtrl.Speed, 0.12f, Time.deltaTime);
+        _animator.SetBool(Sprinting, isSprinting);
+
+        if (isMoving && !_wasMoving)
+        {
+            CrossFadeMotion(isSprinting ? "RunStart" : "WalkStart");
+        }
+        else if (isMoving && isSprinting != _wasSprinting)
+        {
+            CrossFadeMotion(isSprinting ? "RunStart" : "WalkStart");
+        }
+        else if (!isMoving && _wasMoving)
+        {
+            CrossFadeMotion(_wasSprinting ? "RunStop" : "WalkStop");
+        }
+        else if (isMoving && _lastMoveDirection.sqrMagnitude > 0.01f &&
+                 Vector2.Dot(_lastMoveDirection.normalized, input.normalized) < 0.35f)
+        {
+            CrossFadeMotion(isSprinting ? "RunPivot" : "WalkPivot");
+        }
+
+        if (!isMoving)
+        {
+            UpdateIdleVariant();
+        }
+        else
+        {
+            _idleVariantTimer = 0f;
+            _idleVariantEndTime = 0f;
+        }
+
+        _wasMoving = isMoving;
+        _wasSprinting = isSprinting;
+        if (input.sqrMagnitude > 0.01f) _lastMoveDirection = input;
+    }
+
+    private void UpdateIdleVariant()
+    {
+        AnimatorStateInfo state = _animator.GetCurrentAnimatorStateInfo(0);
+        if (state.IsName("Idle_LookLeft") || state.IsName("Idle_LookHands") ||
+            state.IsName("Idle_LookFeet") || state.IsName("Idle_Waiting") ||
+            state.IsName("Idle_LookingBack"))
+        {
+            if (state.normalizedTime >= 0.95f) CrossFadeMotion("Idle");
+            return;
+        }
+
+        _idleVariantTimer += Time.deltaTime;
+        if (_idleVariantTimer < 8f || Time.time < _idleVariantEndTime) return;
+        _idleVariantTimer = 0f;
+        string[] variants = { "Idle_LookLeft", "Idle_LookHands", "Idle_LookFeet", "Idle_Waiting", "Idle_LookingBack" };
+        string stateName = variants[Random.Range(0, variants.Length)];
+        CrossFadeMotion(stateName);
+        _idleVariantEndTime = Time.time + 3f;
+    }
+
+    private void CrossFadeMotion(string stateName)
+    {
+        int hash = Animator.StringToHash(stateName);
+        if (_animator.HasState(0, hash)) _animator.CrossFadeInFixedTime(hash, 0.32f);
+    }
+}

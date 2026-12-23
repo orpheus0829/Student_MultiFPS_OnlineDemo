@@ -1,0 +1,50 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 75d786f236d0b53458ca0cbccb799798, type: 3}
+  m_Name: FlashDevice
+  m_EditorClassIdentifier: Assembly-CSharp::FlashDeviceDefinitionSO
+  _basic:
+    _weaponId: weapon.throwable.flash
+    _weaponName: "\u95EA\u5149\u5F39"
+    _category: 10
+    _tags: 0
+    _iconResourceId: 
+    _silhouetteResourceId: ui.throwable.flash.silhouette
+    _ragdollImpulse: 45
+  _category: 0
+  _effectType: 2
+  _carryCount: 2
+  _modelResourceId: weapon.throwable.flash.model
+  _projectilePrefabResourceId: weapon.throwable.flash.prefab
+  _warningIconResourceId: ui.throwable.flash.warning
+  _fuseDuration: 1.5
+  _damage: 0
+  _effectRadius: 30
+  _statusDuration: 1.5
+  _elasticity: 0.08
+  _audio:
+    _effectSoundResourceIds: []
+    _audioBus: 2
+    _pitchRange: {x: 1, y: 1}
+    _volumeRange: {x: 1, y: 1}
+    _minAudibleDistance: 2
+    _maxAudibleDistance: 48
+  _burstLightIntensity: 26
+  _burstLightRange: 6
+  _burstLightDuration: 0.075
+  _burstLightColor: {r: 1, g: 1, b: 1, a: 1}
+  _firstPersonGripPosition: {x: -0.05, y: 0.06, z: 0}
+  _firstPersonGripRotation: {x: 0, y: 0, z: -102.26}
+  _thirdPersonGripPosition: {x: 0, y: 0, z: 0}
+  _thirdPersonGripRotation: {x: 0, y: 0, z: 0}
+  _modelScale: 0.29
+  _whiteHoldDuration: 0.12

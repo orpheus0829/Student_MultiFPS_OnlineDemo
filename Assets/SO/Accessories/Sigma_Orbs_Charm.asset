@@ -1,0 +1,34 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f2bc5c976ec42604b8188bc0ad158099, type: 3}
+  m_Name: Sigma_Orbs_Charm
+  m_EditorClassIdentifier: Assembly-CSharp::AccessoryDefinitionSO
+  _accessoryId: sigma_orbs
+  _displayName: "\u53CC\u661F\u8F68\u9053"
+  _description: "\u4E24\u9897\u5C0F\u5C0F\u661F\u4F53\u5F7C\u6B64\u73AF\u7ED5\uFF0C\u628A\u4E0D\u5B89\u5206\u7684\u5F15\u529B\u6536\u8FDB\u638C\u5FC3\u3002"
+  _prefabResourceId: character.accessory.sigma_orbs.prefab
+  _silhouetteResourceId: character.accessory.sigma_orbs.silhouette
+  _modelPosition: {x: -0.017, y: -0.06345133, z: 0.004}
+  _modelEulerAngles: {x: 0, y: 0, z: 0}
+  _modelScale: {x: 1, y: 1, z: 1}
+  _cordPoint: {x: 0.017, y: 0.018451324, z: -0.004}
+  _restDirection: {x: 0, y: -1, z: 0}
+  _cord:
+    _length: 0.045
+    _gravity: {x: 0, y: -9.81, z: 0}
+    _teleportDistance: 1.5
+  _cordWidth: 0.0012
+  _cordColor: {r: 0.18, g: 0.16, b: 0.13, a: 1}
+  _cordMaterialResourceId: character.accessory.cord.material
+  _socketPrefabResourceId: character.accessory.socket.prefab
+  _socketDiameter: 0.006
+  _cordExitLength: 0.012

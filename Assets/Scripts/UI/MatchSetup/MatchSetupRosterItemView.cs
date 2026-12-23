@@ -1,0 +1,150 @@
+using System;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+[DisallowMultipleComponent]
+public sealed class MatchSetupRosterItemView : MonoBehaviour, IPointerClickHandler
+{
+    [SerializeField] private Graphic _background;
+    [SerializeField] private Image _avatar;
+    [SerializeField] private TMP_Text _playerName;
+    [SerializeField] private TMP_Text _aiLabel;
+    [SerializeField] private TMP_Text _difficultyLabel;
+    [SerializeField] private TMP_Text _plus;
+
+    private MatchSetupDraft.Slot _slot;
+    private int _team;
+    private bool _isPlus;
+
+    public event Action<MatchSetupRosterItemView, Vector2> Selected;
+    public MatchSetupDraft.Slot Slot { get { return _slot; } }
+    public int Team { get { return _team; } }
+    public bool IsPlus { get { return _isPlus; } }
+
+    public void BindPlayer(
+        MatchSetupDraft.Slot slot,
+        Color color,
+        Sprite avatar,
+        bool solo)
+    {
+        _slot = slot;
+        _team = slot != null ? slot.Team : 0;
+        _isPlus = false;
+        if (_background)
+        {
+            _background.color = color;
+        }
+        if (_avatar)
+        {
+            _avatar.gameObject.SetActive(true);
+            _avatar.sprite = avatar;
+            _avatar.enabled = avatar;
+            _avatar.color = Color.black;
+        }
+        if (_plus)
+        {
+            _plus.gameObject.SetActive(false);
+        }
+        if (_playerName)
+        {
+            _playerName.gameObject.SetActive(true);
+            _playerName.text = slot != null && slot.IsAI
+                ? GetAiNumber(slot.DisplayName)
+                : GetPlayerName(slot);
+        }
+        if (_aiLabel)
+        {
+            bool isAI = slot != null && slot.IsAI;
+            _aiLabel.gameObject.SetActive(isAI);
+            if (isAI)
+            {
+                _aiLabel.text = "AI玩家";
+            }
+        }
+        if (_difficultyLabel)
+        {
+            bool isAI = slot != null && slot.IsAI;
+            _difficultyLabel.gameObject.SetActive(isAI);
+            if (isAI)
+            {
+                _difficultyLabel.text = GetDifficultyLabel(slot.Difficulty);
+            }
+        }
+    }
+
+    public void BindPlus(int team, Color color)
+    {
+        _slot = null;
+        _team = team;
+        _isPlus = true;
+        if (_background)
+        {
+            _background.color = color;
+        }
+        if (_avatar)
+        {
+            _avatar.gameObject.SetActive(false);
+        }
+        if (_playerName)
+        {
+            _playerName.gameObject.SetActive(false);
+        }
+        if (_aiLabel)
+        {
+            _aiLabel.gameObject.SetActive(false);
+        }
+        if (_difficultyLabel)
+        {
+            _difficultyLabel.gameObject.SetActive(false);
+        }
+        if (_plus)
+        {
+            _plus.gameObject.SetActive(true);
+            _plus.text = "+";
+        }
+    }
+
+    public void OnPointerClick(PointerEventData eventData)
+    {
+        if (eventData.button == PointerEventData.InputButton.Left ||
+            eventData.button == PointerEventData.InputButton.Right)
+        {
+            Selected?.Invoke(this, eventData.position);
+        }
+    }
+
+    private static string GetPlayerName(MatchSetupDraft.Slot slot)
+    {
+        if (slot == null || string.IsNullOrWhiteSpace(slot.DisplayName))
+        {
+            return "玩家";
+        }
+        return slot.DisplayName;
+    }
+
+    private static string GetAiNumber(string displayName)
+    {
+        const string Prefix = "AI玩家";
+        if (string.IsNullOrWhiteSpace(displayName) ||
+            !displayName.StartsWith(Prefix, StringComparison.Ordinal))
+        {
+            return string.Empty;
+        }
+        return displayName.Substring(Prefix.Length);
+    }
+
+    private static string GetDifficultyLabel(AIDifficulty difficulty)
+    {
+        switch (difficulty)
+        {
+            case AIDifficulty.Easy:
+                return "[简单]";
+            case AIDifficulty.Hard:
+                return "[困难]";
+            default:
+                return "[普通]";
+        }
+    }
+}

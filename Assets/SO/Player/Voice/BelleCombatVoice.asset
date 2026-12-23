@@ -1,0 +1,58 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 69487c63fa4b45f8a42984a15952e814, type: 3}
+  m_Name: BelleCombatVoice
+  m_EditorClassIdentifier: Assembly-CSharp::CombatVoiceSO
+  _characterModelId: character.belle
+  _hearingDistance: 24
+  _textDuration: 2.2
+  _automaticCooldown: 6
+  _streakWindow: 15
+  _groups:
+  - _cue: 0
+    _chance: 0.18
+    _lines:
+    - _subtitle: "\u7B49\u7B49\uFF0C\u6211\u6362\u5F39\uFF01"
+      _audioResourceId: 
+    - _subtitle: "\u9A6C\u4E0A\u6362\u597D\uFF0C\u518D\u6765\uFF01"
+      _audioResourceId: 
+  - _cue: 1
+    _chance: 0.12
+    _lines:
+    - _subtitle: "\u54CE\u54DF\uFF01\u5148\u8EB2\u4E00\u4E0B\uFF01"
+      _audioResourceId: 
+    - _subtitle: "\u8FD9\u8FB9\u6709\u70B9\u5371\u9669\uFF0C\u5FEB\u6362\u4E2A\u4F4D\u7F6E\uFF01"
+      _audioResourceId: 
+  - _cue: 2
+    _chance: 0.25
+    _lines:
+    - _subtitle: "\u597D\u8036\uFF0C\u641E\u5B9A\u4E00\u4E2A\uFF01"
+      _audioResourceId: 
+    - _subtitle: "\u5E72\u6389\u4E00\u4E2A\uFF0C\u7EE7\u7EED\uFF01"
+      _audioResourceId: 
+  - _cue: 3
+    _chance: 0.65
+    _lines:
+    - _subtitle: "\u4E09\u8FDE\uFF1F\u4ECA\u5929\u72B6\u6001\u771F\u4E0D\u9519\uFF01"
+      _audioResourceId: 
+    - _subtitle: "\u72B6\u6001\u6765\u4E86\uFF0C\u518D\u63A5\u518D\u5389\uFF01"
+      _audioResourceId: 
+  - _cue: 4
+    _chance: 0.25
+    _lines:
+    - _subtitle: "\u6211\u56DE\u6765\u4E86\uFF0C\u8FD9\u6B21\u627E\u56DE\u8282\u594F\uFF01"
+      _audioResourceId: 
+  - _cue: 5
+    _chance: 1
+    _lines:
+    - _subtitle: "\u54CE\u5440\uFF01\u5BF9\u4E0D\u8D77\uFF01"
+      _audioResourceId: 

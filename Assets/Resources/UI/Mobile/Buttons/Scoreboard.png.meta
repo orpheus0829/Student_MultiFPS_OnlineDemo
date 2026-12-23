@@ -1,0 +1,27 @@
+fileFormatVersion: 2
+guid: cda8de609ad84c46a26c1c6b1627e9c4
+TextureImporter:
+  serializedVersion: 12
+  mipmaps: 0
+  enableMipMap: 0
+  sRGBTexture: 1
+  textureType: 0
+  textureShape: 1
+  alphaSource: 1
+  alphaIsTransparency: 1
+  nPOTScale: 0
+  spriteMode: 0
+  filterMode: 1
+  maxTextureSize: 2048
+  textureCompression: 1
+  compressionQuality: 50
+  platformSettings: []
+  spriteSheet:
+    serializedVersion: 2
+    sprites: []
+    outline: []
+  nameFileIdTable: {}
+  userData:
+  assetBundleName:
+  assetBundleVariant:
+

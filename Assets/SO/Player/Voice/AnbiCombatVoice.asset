@@ -1,0 +1,58 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 69487c63fa4b45f8a42984a15952e814, type: 3}
+  m_Name: AnbiCombatVoice
+  m_EditorClassIdentifier: Assembly-CSharp::CombatVoiceSO
+  _characterModelId: character.anbi
+  _hearingDistance: 24
+  _textDuration: 2.2
+  _automaticCooldown: 6
+  _streakWindow: 15
+  _groups:
+  - _cue: 0
+    _chance: 0.18
+    _lines:
+    - _subtitle: "\u6362\u5F39\u4E2D\u3002"
+      _audioResourceId: 
+    - _subtitle: "\u6362\u5F39\uFF0C\u9A6C\u4E0A\u6062\u590D\u706B\u529B\u3002"
+      _audioResourceId: 
+  - _cue: 1
+    _chance: 0.12
+    _lines:
+    - _subtitle: "\u53D7\u4F24\uFF0C\u8C03\u6574\u4F4D\u7F6E\u3002"
+      _audioResourceId: 
+    - _subtitle: "\u53D7\u4F24\u4E86\uFF0C\u6211\u8FD8\u80FD\u884C\u52A8\u3002"
+      _audioResourceId: 
+  - _cue: 2
+    _chance: 0.25
+    _lines:
+    - _subtitle: "\u76EE\u6807\u5DF2\u6E05\u9664\u3002"
+      _audioResourceId: 
+    - _subtitle: "\u4E00\u4E2A\uFF0C\u7EE7\u7EED\u3002"
+      _audioResourceId: 
+  - _cue: 3
+    _chance: 0.65
+    _lines:
+    - _subtitle: "\u4E09\u4E2A\u76EE\u6807\uFF0C\u5168\u90E8\u89E3\u51B3\u3002"
+      _audioResourceId: 
+    - _subtitle: "\u8FD9\u4E00\u8F6E\u5F88\u987A\u5229\u3002"
+      _audioResourceId: 
+  - _cue: 4
+    _chance: 0.25
+    _lines:
+    - _subtitle: "\u6211\u56DE\u6765\u4E86\uFF0C\u7EE7\u7EED\u884C\u52A8\u3002"
+      _audioResourceId: 
+  - _cue: 5
+    _chance: 1
+    _lines:
+    - _subtitle: "\u62B1\u6B49\uFF0C\u6211\u7684\u95EE\u9898"
+      _audioResourceId: 

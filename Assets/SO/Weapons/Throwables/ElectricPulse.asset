@@ -1,0 +1,56 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 873f34aba4d9b584da1f119ed84fe5d1, type: 3}
+  m_Name: ElectricPulse
+  m_EditorClassIdentifier: Assembly-CSharp::ElectricPulseDefinitionSO
+  _basic:
+    _weaponId: weapon.throwable.electric_pulse
+    _weaponName: "\u7535\u80FD\u5F39"
+    _category: 10
+    _tags: 0
+    _iconResourceId: 
+    _silhouetteResourceId: ui.throwable.electric_pulse.silhouette
+    _ragdollImpulse: 45
+  _category: 0
+  _effectType: 4
+  _carryCount: 2
+  _modelResourceId: weapon.throwable.electric_pulse.model
+  _projectilePrefabResourceId: weapon.throwable.electric_pulse.prefab
+  _warningIconResourceId: ui.throwable.electric_pulse.warning
+  _fuseDuration: 1.3
+  _damage: 0
+  _effectRadius: 6
+  _statusDuration: 0
+  _elasticity: 0.08
+  _audio:
+    _effectSoundResourceIds: []
+    _audioBus: 2
+    _pitchRange: {x: 1, y: 1}
+    _volumeRange: {x: 1, y: 1}
+    _minAudibleDistance: 2
+    _maxAudibleDistance: 42
+  _burstLightIntensity: 18
+  _burstLightRange: 5
+  _burstLightDuration: 0.08
+  _burstLightColor: {r: 1, g: 1, b: 1, a: 1}
+  _firstPersonGripPosition: {x: -0.05, y: 0.06, z: 0}
+  _firstPersonGripRotation: {x: 0, y: 0, z: -102.26}
+  _thirdPersonGripPosition: {x: 0, y: 0, z: 0}
+  _thirdPersonGripRotation: {x: 0, y: 0, z: 0}
+  _modelScale: 0.35
+  _pulseRadius: 6
+  _visualDuration: 0.8
+  _visualPrefabResourceId: effect.throwable.electric_pulse.visual
+  _visualExpandSpeed: 60
+  _visualRadiusMultiplier: 1.08
+  _visualShrinkDuration: 1
+  _visualShrinkAcceleration: 30

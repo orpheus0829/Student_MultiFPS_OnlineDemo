@@ -1,0 +1,791 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbb281ee3bf0b054c82ac2347e9e782c, type: 3}
+  m_Name: Local_Common
+  m_EditorClassIdentifier: Unity.Addressables.Editor::UnityEditor.AddressableAssets.Settings.AddressableAssetGroup
+  m_GroupName: Local_Common
+  m_GUID: 49fd055beb77b8241a4321033ae725fb
+  m_SerializeEntries:
+  - m_GUID: 02c69b7c77c040e4baf2e8f4760231d4
+    m_Address: audio.feedback.kill
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - audio.feedback
+    - type.audio
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 050fa488ecae5384dbb302605b3f0016
+    m_Address: ui.match.map.battlefield3.preview
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.map
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 095da633f0de5604982f194115ca95b2
+    m_Address: ui.signal.icon.enemy
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.signal
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 09a31621f89daf440b99d6316706429d
+    m_Address: audio.footstep.gravel.sprint.footstep_gravel_running_1_01
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - audio.footstep
+    - type.audio
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 0a420480777676e4d92ff6fec64067fd
+    m_Address: ui.match.map.battlefield2.preview
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.map
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 0d45f02d28e374649962ada236f2301e
+    m_Address: animation.player.crouch.strafe.crouch_walkrtstop_ru_new
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 0d85ba6d1bd410d4692654af883eb5b5
+    m_Address: animation.player.crouch.original.crouch_walkfwdloop
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 159adfd31aedd234b8a8f68dc54d2a1c
+    m_Address: ui.match.mode.tdm.logo
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.match
+    - type.texture
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 18cd0a4815981e34ca1574152c0d90da
+    m_Address: equipment.armor.data
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.data
+    - type.equipment
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 1a71de8ef37300d4c994640d80f4830b
+    m_Address: animation.player.crouch.original.crouch2idle
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 1a7ffa343b0a8fb4dab68b07389824d8
+    m_Address: animation.player.crouch.original.crouch_idle
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 20389b87487caa649b3930e37815f0ce
+    m_Address: signal.catalog
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.data
+    - type.signal
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 208583254473254409610b698a0f1760
+    m_Address: animation.player.crouch.original.crouch_walkfwdstart90_r
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 24f44dffac096d048b20a058ef7743e5
+    m_Address: ui.signal.icon.attack
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.signal
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 27dfe51a1d82a1d42a14d3f44892d41d
+    m_Address: animation.player.crouch.strafe.crouch_turn90r_new
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 28eb68de453f3854495f5cda47b55def
+    m_Address: ui.scene_loading.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.prefab
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 2b84cad80a5c671489d054fbc860c42a
+    m_Address: ui.name_change.tablet
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.prefab
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 2da8e22488a7e37499a0cc22c1902313
+    m_Address: ui.match.replay.portrait_catalog
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.data
+    - type.post_game
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 2ff9a4f4e55a31e41887d86d5847b7df
+    m_Address: animation.player.crouch.walk.left
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 3075a122bbacd0940b53e75704be5987
+    m_Address: audio.footstep.grass.sprint.footstep_grass_running_1_01
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - audio.footstep
+    - type.audio
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 30b7fb7b1f948bb42ba2163d058ee8c0
+    m_Address: ui.profile.menu
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.prefab
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 31fac8aa8dc397241bfda584381a3e6e
+    m_Address: gameplay.bomb_shop.stage
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - mode.bomb
+    - type.prefab
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 336e931a009aa6e42bec51a497620483
+    m_Address: animation.player.crouch.walk.backward
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 33f861360a79cb44cbd364f7d1460406
+    m_Address: animation.player.crouch.enter
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 341d62b32b60648449ea88e767fc4278
+    m_Address: ui.signal.icon.location
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.signal
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 378b52a14d2980243abac1f0dc461a25
+    m_Address: animation.player.crouch.strafe.crouch_walkrtstop_lu_new
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 3952cd97a392d9d4f83ad39a3762b38b
+    m_Address: ui.match.map.battlefield1.preview
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.map
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 3d8425b27470dbd46b07a8588d2e459f
+    m_Address: animation.player.crouch.strafe.crouch_walkrt135_new
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 44539841f3aafd84894ee0a1dd30f918
+    m_Address: prop.bomb.prefab
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.match
+    - type.prefab
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 47ab7e300ff35834594b9ca344ae434d
+    m_Address: ui.bomb_shop.tablet
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - mode.bomb
+    - type.prefab
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 4b1386ab3a405d543a51b47d0c81e03b
+    m_Address: animation.lobby.timeline.idle
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.lobby
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 4e0b305e8c1ede348b72edb2b11c2097
+    m_Address: animation.player.crouch.strafe.crouch_walklt135_new
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 4f59dc36f61b61f479e4e166ed13eafd
+    m_Address: animation.player.crouch.strafe.crouch_walkbwdstart_new
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 50cbcb7f626e1d34184ec2713ca317aa
+    m_Address: prop.equipment.helmet_crate
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.equipment
+    - type.prefab
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 567803237787cd042bbb91abdb9065ca
+    m_Address: ui.signal.icon.weapon
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.signal
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 57a96aff753ddc144b2db83270f1e83a
+    m_Address: animation.player.crouch.walk.forward
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 58f945ea5d702c140bac0b529d6b8e72
+    m_Address: animation.player.crouch.original.crouch_walkfwdstart90_l
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 5ba7503b4232aac46bdb3aadb70b05dc
+    m_Address: animation.player.crouch.strafe.crouch_walkltstop_lu_new
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 5c81ebb7135a17e41b917e9e4777077c
+    m_Address: ui.weapon_charm.tablet
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.prefab
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 619b9ed0558cd414093778cd791c0f3e
+    m_Address: audio.feedback.hit
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - audio.feedback
+    - type.audio
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 6385ad474c704034c990ff9efe85b644
+    m_Address: ui.signal.icon.bomb
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.signal
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 66d66fdf5eccfbf42ae66010b3e2fd51
+    m_Address: animation.player.crouch.strafe.crouch_walkbwdstop_lu_new
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 67bab16c3efcde848a730d4eb62d7a8d
+    m_Address: ui.match.mode.solo.logo
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.match
+    - type.texture
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 6a3da22d881bd0e48a0bc8c6addac7df
+    m_Address: equipment.helmet.data
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.data
+    - type.equipment
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 6a7542c3e574e984ba1e53aeb141a6bc
+    m_Address: animation.player.crouch.walk.right
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 6b638bbc38c6f73479b1bcf7ca777a6f
+    m_Address: scene.lobby
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.lobby
+    - type.match
+    - type.scene
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 6e6900a4636249b4d833cc54d24a062b
+    m_Address: ui.match.map.battlefield5.preview
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.map
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 6ea0133d34d8b5e4a8877aee4d95f136
+    m_Address: animation.player.crouch.strafe.crouchloop_new
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 6fccdf65cbbac604493ed4c363deb8be
+    m_Address: animation.player.crouch.strafe.crouch_walkfwdstart_new
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 7106ef609be12404398795e0f00ccbfc
+    m_Address: ui.death_damage.blood_drop_sprite_asset
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.match
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 734950ea81f42e246b8771002b38245e
+    m_Address: ui.match.mode.bomb.logo
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.match
+    - type.texture
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 73756309b1db83f468efea4a7faf2f15
+    m_Address: audio.footstep.gravel.crouch.footstep_gravel_crouch_1_01
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - audio.footstep
+    - type.audio
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 73de3058007a1004a8921b0578117bb3
+    m_Address: animation.player.crouch.original.crouch_walkfwdstart180_l
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 741e22fe08b8e0c46b0dbc1187abd1ef
+    m_Address: ui.signal.view
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.prefab
+    - type.signal
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 76af746091cbce044ac95d541ee5c6df
+    m_Address: audio.footstep.grass.walk.footstep_grass_walking_1_01
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - audio.footstep
+    - type.audio
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 795ff95e1ad30674bb4fcfa7f04d1c9e
+    m_Address: animation.player.crouch.original.crouch_walkfwdstart180_r
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 7e496e57aff0d104283cf92cc44ec9c7
+    m_Address: animation.player.crouch.strafe.crouch_walkfwdstop_ru_new
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 82648d1e5c2cda144a9e35143a284dc7
+    m_Address: audio.settings
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.audio
+    - type.data
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 8507d7b244318934f8f1e9762e206b74
+    m_Address: scene.battlefield3
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.match
+    - type.scene
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 854f9e5b31cf8c34caafd88f66d36043
+    m_Address: scene.battlefield1
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.match
+    - type.scene
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 85df9a79163aec5499e5191e9f435877
+    m_Address: animation.player.crouch.strafe.crouch_walklt45_new
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 9242a34edc4b75c489779d38efc81678
+    m_Address: animation.player.crouch.original.crouch_walkfwdstop_ru
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 948dfcab3abb7e14dad4355698962e25
+    m_Address: ui.settings.pause_menu
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.prefab
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 94f5e21a5c77fec48bba2e090e1742ca
+    m_Address: animation.lobby.timeline.enter
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.lobby
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 966360554a2a60c47a7adaf07edf756e
+    m_Address: animation.player.crouch.strafe.crouch_walkltstart_new
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 966892890d6cbc2409cefaa660f6aa97
+    m_Address: audio.footstep.sand.sprint.footstep_sand_running_1_01
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - audio.footstep
+    - type.audio
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 96f77f673d2f56144b20da8f21761dc0
+    m_Address: audio.footstep.catalog
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.data
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 97ee5f63adf8c994caf9b8d87633fe0a
+    m_Address: player.data
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.data
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 983392ce8c1c30a4ba82cbbc6087f607
+    m_Address: audio.footstep.concrete.walk.footstep_concrete_walking_1_01
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - audio.footstep
+    - type.audio
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 985aeaf86ec0f6345b69442e5734e707
+    m_Address: ui.signal.icon.unknown
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.signal
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 98909269c6f2430f9ef3649fb117f1a1
+    m_Address: match.highlight.heat.data
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.data
+    - type.match
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 99c9720ab356a0642a771bea13969a05
+    m_Address: scene.example
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.scene
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 9b8e97d310b3567418f133f0196e93fd
+    m_Address: animation.player.crouch.idle
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 9c507ab7a2e3d5044aefbaabcff02cd7
+    m_Address: ui.interaction.key.square
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.interaction
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: a2744dbf28f189547b269b2119fdb441
+    m_Address: animation.player.crouch.strafe.crouch_turn90l_new
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: a3982fd4a21b60c48ab7fb2f4fd1a82e
+    m_Address: audio.footstep.grass.crouch.footstep_grass_crouch_1_01
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - audio.footstep
+    - type.audio
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: a4055a0429a107745bf89994534a7663
+    m_Address: animation.player.crouch.original.crouch_walkfwdstop_lu
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: ad73125d08c23e648a6cb374d00dc71c
+    m_Address: ui.bomb_shop.decor.host_note
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - mode.bomb
+    - type.shop
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: add54be21975dc94894024621030aa51
+    m_Address: audio.footstep.sand.walk.footstep_sand_walking_1_01
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - audio.footstep
+    - type.audio
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: b8888888888888888888888888888888
+    m_Address: weapon.catalog
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.data
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: bb27452815615324c83049e1808dc773
+    m_Address: animation.player.crouch.strafe.crouch2idle_new
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: bd2c027072b016a42ae1d7b1fb14a1a1
+    m_Address: animation.player.crouch.strafe.crouch_walkrt45_new
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: bfad4aa9d68ca64429709c166ecb5701
+    m_Address: ui.lobby.shortcut.charm
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.sprite
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: c3f16089043b6644bada895cba90d40f
+    m_Address: audio.feedback.headshot-kill
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - audio.feedback
+    - type.audio
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: c796fa75a68f5a2448c907f55f43787f
+    m_Address: animation.player.crouch.strafe.crouch_walkbwdstop_ru_new
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: c84f79d1f2ef1a647b7b1834dabe4537
+    m_Address: audio.footstep.gravel.walk.footstep_gravel_walking_1_01
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - audio.footstep
+    - type.audio
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: cabc19f37b9fadb479d8d436d875e4e1
+    m_Address: animation.player.crouch.original.idle2crouch
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: ce761e57cab39f44590ad28b2abbeffa
+    m_Address: prop.equipment.armor_crate
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.equipment
+    - type.prefab
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: d4b6025326fa00746a85ea88ade8d040
+    m_Address: animation.player.crouch.strafe.idle2crouch_new
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: d7031ca55e0e19142a860d3d72dab122
+    m_Address: economy.bomb.shop_catalog
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.data
+    - type.match
+    - type.shop
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: d7a7ba78e92e2014b89249edd5d4f843
+    m_Address: animation.player.crouch.exit
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: d7d1b260ce5b4c748ab5cfe50489d289
+    m_Address: audio.footstep.sand.crouch.footstep_sand_crouch_1_01
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - audio.footstep
+    - type.audio
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: daaf82cbdb86a5c41b0648088ae505a1
+    m_Address: ui.match.map.battlefield4.preview
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.map
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: db671717969128d48a947b05e106793a
+    m_Address: scene.battlefield2
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.match
+    - type.scene
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: dbc642940ebd925409b7a2c11c0cadde
+    m_Address: audio.combat-feedback.data
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - audio.feedback
+    - type.audio
+    - type.data
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: dd6b020e4b299444ca494bb6b48ceb44
+    m_Address: animation.player.crouch.strafe.crouch_walkltstop_ru_new
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: e3595761445ccc4428c71f210df02483
+    m_Address: match.post_game.stage
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.match
+    - type.prefab
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: e3d5c83f7ed8e34498597b864d9c4c6f
+    m_Address: ui.signal.icon.defend
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.signal
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: e474d56d59463f141ae8cdd35d9786d7
+    m_Address: scene.battlefield5
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.match
+    - type.scene
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: ea373ad9e16793441ac79f6dbe7d6973
+    m_Address: match.history.settings
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.data
+    - type.match
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: f05d842b699d9ed428668f3fec592baf
+    m_Address: ui.match.post_game.nameplate
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.match
+    - type.prefab
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: f171b91b731411d4195563426961df34
+    m_Address: animation.player.crouch.strafe.crouch_walkrtstart_new
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: f559e91b14192b94dab9b6b5fc17c71b
+    m_Address: animation.player.crouch.strafe.crouch_walkfwdstop_lu_new
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: f898395f68b699d4c89d233b902db0e8
+    m_Address: animation.player.crouch.original.crouch_walkfwdstart
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.animation
+    - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: f8a1a003b0f704a4ea806059488925ba
+    m_Address: audio.footstep.concrete.sprint.footstep_concrete_running_1_01
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - audio.footstep
+    - type.audio
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: fd3f5604fe65e7d4cb18dd36f31ca1ad
+    m_Address: scene.battlefield4
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.match
+    - type.scene
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: fe3a84d53ca191e458093a1705dec666
+    m_Address: audio.footstep.concrete.crouch.footstep_concrete_crouch_1_01
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - audio.footstep
+    - type.audio
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: fec7dc79197a7f24985cb1ba6b21d7b8
+    m_Address: profile.avatar.catalog
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.data
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
+  m_ReadOnly: 0
+  m_Settings: {fileID: 11400000, guid: 06debe68969ca7c418c169a0a1ed168b, type: 2}
+  m_SchemaSet:
+    m_Schemas:
+    - {fileID: 11400000, guid: eed44b1ff7ea2e04a9068d4f95ea9495, type: 2}
+    - {fileID: 11400000, guid: 4661f7c4f1a398b49a730ea27e17f710, type: 2}
+    m_SchemaDisplayOrder:
+    - Local_Common_ContentUpdateGroupSchema
+    - Local_Common_BundledAssetGroupSchema
+  m_IncludeInBuild: 1
+  m_IncludeInBuildMigrated: 1

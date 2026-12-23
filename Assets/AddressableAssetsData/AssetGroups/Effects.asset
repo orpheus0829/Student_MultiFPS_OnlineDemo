@@ -1,0 +1,168 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbb281ee3bf0b054c82ac2347e9e782c, type: 3}
+  m_Name: Effects
+  m_EditorClassIdentifier: Unity.Addressables.Editor::UnityEditor.AddressableAssets.Settings.AddressableAssetGroup
+  m_GroupName: Effects
+  m_GUID: 685299d282a41b04db8044e124843fdc
+  m_SerializeEntries:
+  - m_GUID: 135d2dc6898fa804cb4c8b516b3587fe
+    m_Address: effect.impact.texture.brick
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - effect.impact
+    - type.effect
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 3247f9d73944ed34290284730ee81142
+    m_Address: effect.impact.blood_mist
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - effect.impact
+    - type.effect
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 3d87367b90fa34745b657f6807a323b2
+    m_Address: effect.throwable.electric_pulse.visual
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - effect.throwable
+    - type.effect
+    - type.prefab
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 77790bc3f765be74096f0b66c7970fdf
+    m_Address: effect.impact.texture.metal
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - effect.impact
+    - type.effect
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 83cbc92a9bae4a54eafe2d05e15fe57f
+    m_Address: effect.impact.texture.dirt
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - effect.impact
+    - type.effect
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 89608fa0394dd264793f98280d5716ad
+    m_Address: effect.impact.texture.glass
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - effect.impact
+    - type.effect
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 8bae39b8fb81e7843a6c76c78c6976ec
+    m_Address: effect.throwable.incendiary.flame
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - effect.throwable
+    - type.effect
+    - type.prefab
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: a02f6e23965e7244fb0bf984913d9717
+    m_Address: material.throwable.trajectory_preview
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - effect.throwable
+    - type.material
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: c3fdfdf2665dd3c438576be367e7844c
+    m_Address: effect.impact.texture.wood
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - effect.impact
+    - type.effect
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: ce249aaba124403448a807c5c6eb92be
+    m_Address: effect.weapon.muzzle_flash
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - effect.weapon
+    - type.effect
+    - weapon.ak
+    - weapon.as-val
+    - weapon.dgl-50
+    - weapon.drake-12
+    - weapon.g3
+    - weapon.kar98k
+    - weapon.kolibri
+    - weapon.kxg-12
+    - weapon.l96x
+    - weapon.m1911
+    - weapon.mgx5
+    - weapon.mk14-ebr
+    - weapon.mps5
+    - weapon.mx16a4
+    - weapon.pdw90
+    - weapon.striker-v
+    - weapon.svd
+    - weapon.viper-357
+    - weapon.x18
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: e11fa1986e1cd804e997c2ec240d4c2f
+    m_Address: material.combat.death_killer_outline
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - effect.combat
+    - type.material
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: f1dc4df701f37324c98ea16f41770afc
+    m_Address: effect.weapon.bullet_tracer
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - effect.projectile
+    - effect.weapon
+    - type.effect
+    - weapon.ak
+    - weapon.as-val
+    - weapon.dgl-50
+    - weapon.drake-12
+    - weapon.g3
+    - weapon.kar98k
+    - weapon.kolibri
+    - weapon.kxg-12
+    - weapon.l96x
+    - weapon.m1911
+    - weapon.melee-fist
+    - weapon.mgx5
+    - weapon.mk14-ebr
+    - weapon.mps5
+    - weapon.mx16a4
+    - weapon.pdw90
+    - weapon.striker-v
+    - weapon.svd
+    - weapon.viper-357
+    - weapon.x18
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: f2a8ce770f9745047ae3b51ac03e8497
+    m_Address: effect.impact.texture.concrete
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - effect.impact
+    - type.effect
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: f50c3d4fe93865f46a91ef57b3aa1b39
+    m_Address: effect.impact.decal
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - effect.impact
+    - type.effect
+    FlaggedDuringContentUpdateRestriction: 0
+  m_ReadOnly: 0
+  m_Settings: {fileID: 11400000, guid: 06debe68969ca7c418c169a0a1ed168b, type: 2}
+  m_SchemaSet:
+    m_Schemas:
+    - {fileID: 11400000, guid: 49abe9a3d66efa146b255229f93529de, type: 2}
+    - {fileID: 11400000, guid: 8e63ec1146af7ee46b48e8d8d94b5593, type: 2}
+    m_SchemaDisplayOrder:
+    - Effects_ContentUpdateGroupSchema
+    - Effects_BundledAssetGroupSchema
+  m_IncludeInBuild: 1
+  m_IncludeInBuildMigrated: 1

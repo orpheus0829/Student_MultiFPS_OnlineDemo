@@ -1,0 +1,43 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 1aba18d28de6f2645bc4d3db5b8b1804, type: 3}
+  m_Name: PlayerData
+  m_EditorClassIdentifier: Assembly-CSharp::PlayerDataSO
+  _moveSpeed: 5
+  _sprintSpeed: 8
+  _crouchSpeed: 2.5
+  _crouchHeightScale: 0.58
+  _crouchCameraDrop: 0.38
+  _crouchTransitionDuration: 0.22
+  _jumpHeight: 1.2
+  _gravity: -25
+  _groundedForce: -2
+  _vaultDistance: 0.9
+  _vaultLowHeight: 0.45
+  _vaultHighHeight: 1.4
+  _vaultLandingForwardOffset: 0.2
+  _vaultMaxSurfaceAngle: 45
+  _vaultClearancePadding: 0.03
+  _vaultMask:
+    serializedVersion: 2
+    m_Bits: 4294967295
+  _lookSensitivity: 0.1
+  _minPitch: -85
+  _maxPitch: 85
+  _respawnDelay: 10
+  _throwForce: 18
+  _throwArcAngle: 35
+  _firstPersonThrowableHoldTime: 0.315
+  _thirdPersonThrowableHoldTime: 0.315
+  _throwableWarningUiDistance: 20
+  _healthRecoveryDelay: 5
+  _healthRecoveryDuration: 6

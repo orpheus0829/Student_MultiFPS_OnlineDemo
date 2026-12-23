@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: f2bc5c976ec42604b8188bc0ad158099, type: 3}
+  m_Name: Headphone_Charm
+  m_EditorClassIdentifier: Assembly-CSharp::AccessoryDefinitionSO
+  _accessoryId: headphone
+  _displayName: "\u79C1\u4EBA\u9891\u6BB5"
+  _description: "\u8C03\u5230\u81EA\u5DF1\u7684\u9891\u7387\uFF0C\u5E26\u7740\u559C\u6B22\u7684\u8282\u594F\u51FA\u53D1\u3002"
+  _prefabResourceId: character.accessory.headphone.prefab
+  _silhouetteResourceId: character.accessory.headphone.silhouette
+  _modelPosition: {x: 0, y: -0.07, z: 0}
+  _modelEulerAngles: {x: 90, y: 0, z: 0}
+  _modelScale: {x: 1, y: 1, z: 1}
+  _cordPoint: {x: 0, y: 0, z: 0}
+  _restDirection: {x: 0, y: -1, z: 0}
+  _cord:
+    _length: 0.07
+    _springFrequency: 3.5
+    _dampingRatio: 0.45
+    _gravity: {x: 0, y: -9.81, z: 0}
+    _maxSwingAngle: 22
+    _maxStretchRatio: 0.12
+    _teleportDistance: 1.5
+  _cordWidth: 0.0012
+  _cordColor: {r: 0.18, g: 0.16, b: 0.13, a: 1}
+  _cordMaterialResourceId: character.accessory.cord.material
