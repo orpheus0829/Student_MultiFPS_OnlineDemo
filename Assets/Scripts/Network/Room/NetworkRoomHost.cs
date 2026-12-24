@@ -13,6 +13,7 @@ public sealed class NetworkRoomHost : IDisposable
     private readonly string _hostParticipantId = "host";
     private readonly string _hostDisplayName;
     private readonly string _hostModelId;
+    private readonly string _appVersion;
     private string _roomName = string.Empty;
     private ushort _nextKey = 1;
     private int _nextParticipantNumber = 1;
@@ -47,6 +48,7 @@ public sealed class NetworkRoomHost : IDisposable
     {
         _hostDisplayName = string.IsNullOrWhiteSpace(hostDisplayName) ? "房主" : hostDisplayName.Trim();
         _hostModelId = hostModelId ?? string.Empty;
+        _appVersion = Application.version ?? string.Empty;
     }
 
     public bool Start(string roomName, int port)
@@ -345,7 +347,7 @@ public sealed class NetworkRoomHost : IDisposable
             return;
         }
         if (hello.ProtocolVersion != NetConstants.ProtocolVersion ||
-            !string.Equals(hello.AppVersion, Application.version, StringComparison.Ordinal))
+            !string.Equals(hello.AppVersion, _appVersion, StringComparison.Ordinal))
         {
             RejectConnection(connection, NetRejectReason.VersionMismatch);
             return;
