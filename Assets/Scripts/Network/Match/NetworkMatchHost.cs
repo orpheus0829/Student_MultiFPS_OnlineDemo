@@ -11,6 +11,8 @@ public sealed class NetworkMatchHost : MonoBehaviour
     private NetworkMgr _manager;
     private NetEntityRegistry _registry;
     private NetworkPossessionAuthority _possession;
+    private readonly Dictionary<string, uint> _inputSequences =
+        new Dictionary<string, uint>();
     private uint _sequence;
     private float _nextSnapshot;
 
@@ -23,6 +25,7 @@ public sealed class NetworkMatchHost : MonoBehaviour
             return;
         }
         _manager.HostUdpPacketReceived += HandleHostUdpPacket;
+        _manager.StateChanged += HandleStateChanged;
     }
 
     private void OnDisable()
@@ -32,6 +35,7 @@ public sealed class NetworkMatchHost : MonoBehaviour
             return;
         }
         _manager.HostUdpPacketReceived -= HandleHostUdpPacket;
+        _manager.StateChanged -= HandleStateChanged;
         _manager = null;
     }
 
@@ -172,10 +176,22 @@ public sealed class NetworkMatchHost : MonoBehaviour
         {
             return;
         }
+        if (!_inputSequences.TryGetValue(participant.ParticipantId,
+            out uint applied))
+        {
+            applied = 0;
+        }
+        uint commandSequence = batch.BaseSequence;
         for (int i = 0; i < batch.Commands.Count; i++)
         {
             NetInputCommand command = batch.Commands[i];
-            if (!IsAllowedAction(command.Action))
+            bool fresh = commandSequence > applied;
+            if (fresh)
+            {
+                applied = commandSequence;
+            }
+            commandSequence++;
+            if (!fresh || !IsAllowedAction(command.Action))
             {
                 continue;
             }
@@ -183,6 +199,15 @@ public sealed class NetworkMatchHost : MonoBehaviour
                 (GJInputAction)command.Action,
                 (PlayerInputPhase)command.Phase,
                 command.Value));
+        }
+        _inputSequences[participant.ParticipantId] = applied;
+    }
+
+    private void HandleStateChanged(NetworkState previous, NetworkState current)
+    {
+        if (previous != current)
+        {
+            _inputSequences.Clear();
         }
     }
 

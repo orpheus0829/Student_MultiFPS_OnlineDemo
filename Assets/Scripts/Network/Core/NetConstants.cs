@@ -30,6 +30,9 @@ public static class NetConstants
     public const float DiscoveryEntryTimeout = 3f;
     public const float RoomListRefreshInterval = 2f;
     public const float InterpolationDelay = 0.1f;
+    public const float ExtrapolationLimit = 0.25f;
+    public const int InputRedundancyCommands = 12;
+    public const int SnapshotBufferSize = 16;
     public const float LoadingMinimumDuration = 1.2f;
 
     public const byte UdpMagic0 = 0x46;

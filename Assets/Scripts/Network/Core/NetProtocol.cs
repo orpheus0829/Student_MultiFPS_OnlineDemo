@@ -229,12 +229,25 @@ public readonly struct NetInputCommand
 public sealed class NetInputBatchMessage
 {
     public uint Sequence { get; }
+    public uint BaseSequence { get; }
     public byte Slot { get; }
     public IReadOnlyList<NetInputCommand> Commands { get; }
 
     public NetInputBatchMessage(uint sequence, byte slot, IEnumerable<NetInputCommand> commands)
     {
         Sequence = sequence;
+        BaseSequence = sequence;
+        Slot = slot;
+        Commands = commands != null
+            ? new List<NetInputCommand>(commands)
+            : new List<NetInputCommand>();
+    }
+
+    public NetInputBatchMessage(uint sequence, byte slot,
+        IEnumerable<NetInputCommand> commands, uint baseSequence)
+    {
+        Sequence = sequence;
+        BaseSequence = baseSequence;
         Slot = slot;
         Commands = commands != null
             ? new List<NetInputCommand>(commands)
@@ -1012,6 +1025,7 @@ public static class NetProtocol
             writer.WriteByte(command.Phase);
             writer.WriteVector2(command.Value);
         }
+        writer.WriteUInt32(message.BaseSequence);
         return writer.ToArray();
     }
 
@@ -1046,7 +1060,16 @@ public static class NetProtocol
             }
             commands.Add(new NetInputCommand(action, phase, value));
         }
-        message = new NetInputBatchMessage(sequence, slot, commands);
+        uint baseSequence = sequence;
+        if (!reader.Failed && reader.Remaining >= 4)
+        {
+            baseSequence = reader.ReadUInt32();
+        }
+        if (reader.Failed)
+        {
+            return false;
+        }
+        message = new NetInputBatchMessage(sequence, slot, commands, baseSequence);
         return true;
     }
 

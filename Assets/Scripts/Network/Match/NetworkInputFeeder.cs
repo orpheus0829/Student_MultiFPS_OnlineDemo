@@ -1,13 +1,22 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
 [DisallowMultipleComponent]
 public sealed class NetworkInputFeeder : MonoBehaviour
 {
+    private struct SentCommand
+    {
+        public uint Sequence;
+        public NetInputCommand Command;
+    }
+
     private NetworkMgr _manager;
     private PlayerInputCtrl _input;
     private readonly List<NetInputCommand> _commands = new List<NetInputCommand>();
+    private readonly List<SentCommand> _history = new List<SentCommand>();
     private uint _sequence;
+    private uint _commandSequence;
     private byte _slot;
     private int _possessedSlot = -1;
     private float _nextSend;
@@ -16,6 +25,8 @@ public sealed class NetworkInputFeeder : MonoBehaviour
     {
         _possessedSlot = slot;
         _slot = 0;
+        _history.Clear();
+        _commands.Clear();
     }
 
     private void OnEnable()
@@ -53,13 +64,7 @@ public sealed class NetworkInputFeeder : MonoBehaviour
             return;
         }
         _nextSend = Time.unscaledTime + NetConstants.InputSendInterval;
-        _slot = _possessedSlot >= 0
-            ? (byte)_possessedSlot
-            : (_slot == 0 ? FindLocalSlot() : _slot);
-        NetInputBatchMessage batch = new NetInputBatchMessage(++_sequence, _slot, _commands);
-        _manager.SendUdpToHost(NetMessageId.InputState,
-            NetProtocol.EncodeInputBatch(batch));
-        _commands.Clear();
+        SendPending();
     }
 
     private void TryAttachInput()
@@ -84,8 +89,65 @@ public sealed class NetworkInputFeeder : MonoBehaviour
             _input = null;
         }
         _commands.Clear();
+        _history.Clear();
         _slot = 0;
         _possessedSlot = -1;
+    }
+
+    private void SendPending()
+    {
+        _slot = _possessedSlot >= 0
+            ? (byte)_possessedSlot
+            : (_slot == 0 ? FindLocalSlot() : _slot);
+        List<NetInputCommand> payload = new List<NetInputCommand>();
+        int redundant = Math.Min(_history.Count,
+            NetConstants.InputRedundancyCommands);
+        uint baseSequence = 0;
+        for (int i = _history.Count - redundant; i < _history.Count; i++)
+        {
+            if (payload.Count == 0)
+            {
+                baseSequence = _history[i].Sequence;
+            }
+            payload.Add(_history[i].Command);
+        }
+        int added = Math.Min(_commands.Count, 64 - payload.Count);
+        for (int i = 0; i < added; i++)
+        {
+            uint sequence = ++_commandSequence;
+            if (payload.Count == 0)
+            {
+                baseSequence = sequence;
+            }
+            SentCommand sent = new SentCommand
+            {
+                Sequence = sequence,
+                Command = _commands[i]
+            };
+            payload.Add(sent.Command);
+            _history.Add(sent);
+        }
+        if (added < _commands.Count)
+        {
+            _commands.RemoveRange(0, added);
+        }
+        else
+        {
+            _commands.Clear();
+        }
+        if (_history.Count > NetConstants.InputRedundancyCommands)
+        {
+            _history.RemoveRange(0,
+                _history.Count - NetConstants.InputRedundancyCommands);
+        }
+        if (payload.Count == 0)
+        {
+            return;
+        }
+        NetInputBatchMessage batch = new NetInputBatchMessage(
+            ++_sequence, _slot, payload, baseSequence);
+        _manager.SendUdpToHost(NetMessageId.InputState,
+            NetProtocol.EncodeInputBatch(batch));
     }
 
     private void HandleCommand(PlayerInputCommand command)

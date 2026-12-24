@@ -4,23 +4,31 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public sealed class NetworkInterpolator : MonoBehaviour
 {
-    private struct Target
+    private struct Sample
     {
+        public float Time;
         public Vector3 Position;
         public Quaternion Rotation;
+    }
+
+    private sealed class Track
+    {
+        public readonly List<Sample> Samples = new List<Sample>();
+        public Vector3 LatestPosition;
+        public Quaternion LatestRotation;
         public bool HasValue;
     }
 
     private const float SmoothRate = 14f;
     private const float SnapDistance = 6f;
+    private const float MaxExtrapolationSpeed = 30f;
 
-    private readonly Dictionary<int, Target> _targets = new Dictionary<int, Target>();
+    private readonly Dictionary<int, Track> _tracks = new Dictionary<int, Track>();
     private NetEntityRegistry _registry;
     private NetworkMgr _manager;
-    private GameObject _localPlayer;
     private int _localSlot = -1;
 
-    public int TrackedCount { get { return _targets.Count; } }
+    public int TrackedCount { get { return _tracks.Count; } }
 
     private void OnEnable()
     {
@@ -59,57 +67,136 @@ public sealed class NetworkInterpolator : MonoBehaviour
             }
         }
         float rate = 1f - Mathf.Exp(-SmoothRate * Time.unscaledDeltaTime);
-        List<int> keys = new List<int>(_targets.Keys);
+        float renderTime = Time.unscaledTime - NetConstants.InterpolationDelay;
+        List<int> keys = new List<int>(_tracks.Keys);
         for (int i = 0; i < keys.Count; i++)
         {
             int slot = keys[i];
-            Target target = _targets[slot];
-            if (!target.HasValue || !_registry.TryGet(slot, out GameObject actor) || !actor)
+            Track track = _tracks[slot];
+            if (!track.HasValue || !_registry.TryGet(slot, out GameObject actor) || !actor)
             {
                 continue;
             }
             Transform transform = actor.transform;
             bool local = slot == _localSlot;
-            if ((transform.position - target.Position).sqrMagnitude > SnapDistance * SnapDistance)
+            Vector3 position;
+            Quaternion rotation;
+            if (local)
+            {
+                position = track.LatestPosition;
+                rotation = track.LatestRotation;
+            }
+            else
+            {
+                Evaluate(track, renderTime, out position, out rotation);
+            }
+            if ((transform.position - position).sqrMagnitude > SnapDistance * SnapDistance)
             {
                 if (local)
                 {
-                    transform.position = target.Position;
+                    transform.position = position;
                 }
                 else
                 {
-                    transform.SetPositionAndRotation(target.Position, target.Rotation);
+                    transform.SetPositionAndRotation(position, rotation);
                 }
                 continue;
             }
-            transform.position = Vector3.Lerp(transform.position, target.Position, rate);
+            transform.position = Vector3.Lerp(transform.position, position, rate);
             if (!local)
             {
-                transform.rotation = Quaternion.Slerp(transform.rotation, target.Rotation, rate);
+                transform.rotation = Quaternion.Slerp(transform.rotation, rotation, rate);
             }
         }
     }
 
+    private static void Evaluate(Track track, float renderTime,
+        out Vector3 position, out Quaternion rotation)
+    {
+        List<Sample> samples = track.Samples;
+        if (samples.Count == 0)
+        {
+            position = track.LatestPosition;
+            rotation = track.LatestRotation;
+            return;
+        }
+        if (renderTime <= samples[0].Time)
+        {
+            position = samples[0].Position;
+            rotation = samples[0].Rotation;
+            return;
+        }
+        int last = samples.Count - 1;
+        if (renderTime >= samples[last].Time)
+        {
+            position = samples[last].Position;
+            rotation = samples[last].Rotation;
+            if (last > 0)
+            {
+                float delta = samples[last].Time - samples[last - 1].Time;
+                if (delta > 0.0001f)
+                {
+                    Vector3 velocity = (samples[last].Position -
+                        samples[last - 1].Position) / delta;
+                    velocity = Vector3.ClampMagnitude(velocity, MaxExtrapolationSpeed);
+                    float duration = Mathf.Min(
+                        renderTime - samples[last].Time,
+                        NetConstants.ExtrapolationLimit);
+                    position += velocity * duration;
+                }
+            }
+            return;
+        }
+        for (int i = 0; i < last; i++)
+        {
+            Sample from = samples[i];
+            Sample to = samples[i + 1];
+            if (renderTime > to.Time)
+            {
+                continue;
+            }
+            float duration = to.Time - from.Time;
+            float t = duration > 0.0001f
+                ? Mathf.Clamp01((renderTime - from.Time) / duration) : 1f;
+            position = Vector3.Lerp(from.Position, to.Position, t);
+            rotation = Quaternion.Slerp(from.Rotation, to.Rotation, t);
+            return;
+        }
+        position = samples[last].Position;
+        rotation = samples[last].Rotation;
+    }
+
     public void SetTarget(byte slot, Vector3 position, ushort yaw)
     {
-        Target target = new Target
+        if (!_tracks.TryGetValue(slot, out Track track))
         {
+            track = new Track();
+            _tracks[slot] = track;
+        }
+        Sample sample = new Sample
+        {
+            Time = Time.unscaledTime,
             Position = position,
-            Rotation = Quaternion.Euler(0f, NetProtocol.DequantizeYaw(yaw), 0f),
-            HasValue = true
+            Rotation = Quaternion.Euler(0f, NetProtocol.DequantizeYaw(yaw), 0f)
         };
-        _targets[slot] = target;
+        track.Samples.Add(sample);
+        if (track.Samples.Count > NetConstants.SnapshotBufferSize)
+        {
+            track.Samples.RemoveAt(0);
+        }
+        track.LatestPosition = sample.Position;
+        track.LatestRotation = sample.Rotation;
+        track.HasValue = true;
     }
 
     public void RemoveTarget(byte slot)
     {
-        _targets.Remove(slot);
+        _tracks.Remove(slot);
     }
 
     public void Clear()
     {
-        _targets.Clear();
-        _localPlayer = null;
+        _tracks.Clear();
         _localSlot = -1;
     }
 

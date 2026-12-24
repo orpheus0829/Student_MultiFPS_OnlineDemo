@@ -1227,6 +1227,35 @@ namespace GunDemo.Tests
         }
 
         [Test]
+        public void InputBatchRoundTripsBaseSequence()
+        {
+            Type commandType = RuntimeType("NetInputCommand");
+            Array commands = Array.CreateInstance(commandType, 2);
+            commands.SetValue(New("NetInputCommand", (byte)0, (byte)1, Vector2.zero), 0);
+            commands.SetValue(New("NetInputCommand", (byte)4, (byte)0, Vector2.zero), 1);
+            object batch = New("NetInputBatchMessage",
+                (uint)17, (byte)3, commands, (uint)42);
+            byte[] payload = (byte[])Static("NetProtocol", "EncodeInputBatch", batch);
+            object[] args = { payload, 0, payload.Length, null };
+            Assert.That(Static("NetProtocol", "TryDecodeInputBatch", args), Is.True);
+            Assert.That(Get(args[3], "BaseSequence"), Is.EqualTo((uint)42));
+            Assert.That(Get(args[3], "Sequence"), Is.EqualTo((uint)17));
+            byte[] legacy = (byte[])payload.Clone();
+            Array.Resize(ref legacy, payload.Length - 4);
+            object[] legacyArgs = { legacy, 0, legacy.Length, null };
+            Assert.That(Static("NetProtocol", "TryDecodeInputBatch", legacyArgs), Is.True);
+            Assert.That(Get(legacyArgs[3], "BaseSequence"), Is.EqualTo((uint)17));
+            Assert.That((int)RuntimeType("NetConstants").GetField("InputRedundancyCommands",
+                BindingFlags.Public | BindingFlags.Static).GetValue(null),
+                Is.GreaterThan(0));
+            Assert.That((int)RuntimeType("NetConstants").GetField("SnapshotBufferSize",
+                BindingFlags.Public | BindingFlags.Static).GetValue(null),
+                Is.GreaterThan(0));
+            Assert.That(RuntimeType("NetworkMatchHost").GetField("_inputSequences",
+                BindingFlags.NonPublic | BindingFlags.Instance), Is.Not.Null);
+        }
+
+        [Test]
         public void BombEventAndEconomyUpdateRoundTrip()
         {
             object bombEvent = New("NetBombEventMessage",
