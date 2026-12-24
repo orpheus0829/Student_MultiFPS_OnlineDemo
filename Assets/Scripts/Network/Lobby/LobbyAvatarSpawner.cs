@@ -7,12 +7,14 @@ using UnityEngine.SceneManagement;
 public sealed class LobbyAvatarSpawner : MonoBehaviour
 {
     public const string RemoteAvatarResourceId = "character.lobby_remote_player";
+    public const string CombatAvatarResourceId = "character.player.prefab";
     private const string LobbySceneName = "Lobby";
     private const string AvatarNamePrefix = "RoomAvatar_";
 
     private readonly Dictionary<string, GameObject> _avatars = new Dictionary<string, GameObject>();
     private readonly Dictionary<string, string> _avatarNames = new Dictionary<string, string>();
     private readonly Dictionary<string, string> _avatarModels = new Dictionary<string, string>();
+    private readonly Dictionary<string, byte> _avatarModes = new Dictionary<string, byte>();
     private readonly Dictionary<string, string> _pending = new Dictionary<string, string>();
     private readonly List<string> _scratch = new List<string>();
     private NetworkMgr _manager;
@@ -84,6 +86,16 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
         _avatars.Clear();
         _avatarNames.Clear();
         _avatarModels.Clear();
+        _avatarModes.Clear();
+    }
+
+    private byte ResolveMode(string participantId)
+    {
+        if (_relay != null && _relay.TryGetMotion(participantId, out NetLobbyPosition motion))
+        {
+            return motion.Mode;
+        }
+        return (byte)LobbyCombatModeInteraction.ActiveMode;
     }
 
     private void SyncRoster()
@@ -103,14 +115,28 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
             {
                 continue;
             }
+            byte desiredMode = ResolveMode(entry.ParticipantId);
             if (_avatars.TryGetValue(entry.ParticipantId, out GameObject avatar) && avatar)
             {
-                UpdateAvatar(entry, avatar);
+                byte currentMode;
+                if (_avatarModes.TryGetValue(entry.ParticipantId, out currentMode) &&
+                    currentMode != desiredMode)
+                {
+                    RemoveAvatar(entry.ParticipantId);
+                    if (!_pending.ContainsKey(entry.ParticipantId))
+                    {
+                        SpawnAvatar(entry, desiredMode);
+                    }
+                }
+                else
+                {
+                    UpdateAvatar(entry, avatar);
+                }
                 continue;
             }
             if (!_pending.ContainsKey(entry.ParticipantId))
             {
-                SpawnAvatar(entry);
+                SpawnAvatar(entry, desiredMode);
             }
         }
 
@@ -147,18 +173,19 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
         }
     }
 
-    private async void SpawnAvatar(NetParticipantEntry entry)
+    private async void SpawnAvatar(NetParticipantEntry entry, byte mode)
     {
         string participantId = entry.ParticipantId;
         _pending[participantId] = entry.ModelId ?? string.Empty;
+        string resourceId = mode == 1 ? CombatAvatarResourceId : RemoteAvatarResourceId;
         GameObject instance = null;
         try
         {
-            instance = await ResourceMgr.instance.InstantiateAsync(RemoteAvatarResourceId);
+            instance = await ResourceMgr.instance.InstantiateAsync(resourceId);
         }
         catch (Exception exception)
         {
-            Debug.LogWarning("[Net] 生成大厅远端角色失败：" + exception.Message, this);
+            Debug.LogWarning("[Net] 生成远端角色失败：" + exception.Message, this);
         }
         if (!_pending.Remove(participantId))
         {
@@ -179,14 +206,55 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
         }
 
         instance.name = AvatarNamePrefix + participantId;
-        ConfigureAvatar(instance, entry);
+        ConfigureAvatar(instance, entry, mode);
         _avatars[participantId] = instance;
         _avatarNames[participantId] = entry.DisplayName ?? string.Empty;
         _avatarModels[participantId] = entry.ModelId ?? string.Empty;
+        _avatarModes[participantId] = mode;
         AvatarSpawned?.Invoke(participantId, instance);
     }
 
-    private void ConfigureAvatar(GameObject instance, NetParticipantEntry entry)
+    private static void DisableComponent<T>(GameObject instance) where T : Behaviour
+    {
+        T component = instance.GetComponent<T>();
+        if (component)
+        {
+            component.enabled = false;
+            Destroy(component);
+        }
+    }
+
+    private static Animator ResolveBodyAnimator(GameObject instance)
+    {
+        PlayerCharacterModelCtrl combatModels = instance.GetComponent<PlayerCharacterModelCtrl>();
+        if (combatModels && combatModels.CurrentBodyAnimator)
+        {
+            return combatModels.CurrentBodyAnimator;
+        }
+        LobbyCharacterModelCtrl lobbyModels = instance.GetComponent<LobbyCharacterModelCtrl>();
+        if (lobbyModels && lobbyModels.CurrentBodyAnimator)
+        {
+            return lobbyModels.CurrentBodyAnimator;
+        }
+        return instance.GetComponentInChildren<Animator>(true);
+    }
+
+    private static void AttachRemoteAnimation(GameObject instance)
+    {
+        LobbyPlayerAnimationCtrl animation = instance.GetComponent<LobbyPlayerAnimationCtrl>();
+        if (!animation)
+        {
+            animation = instance.AddComponent<LobbyPlayerAnimationCtrl>();
+        }
+        animation.RemoteDriven = true;
+        Animator body = ResolveBodyAnimator(instance);
+        if (body)
+        {
+            animation.SetAnimator(body);
+        }
+    }
+
+    private void ConfigureAvatar(GameObject instance, NetParticipantEntry entry, byte mode)
     {
         if (instance.TryGetComponent(out LobbyPlayerInputCtrl input))
         {
@@ -211,6 +279,19 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
                 cameras[i].gameObject.SetActive(false);
             }
         }
+        if (mode == 1)
+        {
+            DisableComponent<AIPlayerCtrl>(instance);
+            DisableComponent<PlayerActionCtrl>(instance);
+            DisableComponent<PlayerMoveCtrl>(instance);
+            DisableComponent<PlayerAimCtrl>(instance);
+            DisableComponent<WeaponCombatCtrl>(instance);
+            DisableComponent<WeaponActionCtrl>(instance);
+            DisableComponent<PlayerThrowableCtrl>(instance);
+            DisableComponent<PlayerInteractionCtrl>(instance);
+            DisableComponent<PlayerAnimationCtrl>(instance);
+            DisableComponent<FirstPersonCameraCtrl>(instance);
+        }
         if (instance.TryGetComponent(out CharacterController controller))
         {
             controller.enabled = false;
@@ -219,6 +300,11 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
         if (instance.TryGetComponent(out PlayerControlAuthorityCtrl authority))
         {
             authority.SetAuthority(PlayerControlAuthority.RemotePlayer);
+        }
+        PlayerControlAuthorityApplier applier = instance.GetComponent<PlayerControlAuthorityApplier>();
+        if (applier)
+        {
+            applier.ApplyAuthority();
         }
         CapsuleCollider body = instance.GetComponent<CapsuleCollider>();
         if (!body)
@@ -243,23 +329,35 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
         {
             info.SetPlayerName(entry.DisplayName);
         }
+        AttachRemoteAnimation(instance);
         PlaceAtSpawnPoint(entry.ParticipantId, instance);
-        ApplyModel(instance, entry.ModelId);
+        ApplyModel(instance, entry.ModelId, mode);
     }
 
-    private async void ApplyModel(GameObject avatar, string modelId)
+    private async void ApplyModel(GameObject avatar, string modelId, byte mode)
     {
         if (!avatar || string.IsNullOrWhiteSpace(modelId))
         {
             return;
         }
-        if (!avatar.TryGetComponent(out LobbyCharacterModelCtrl modelCtrl))
-        {
-            return;
-        }
         try
         {
-            await modelCtrl.SwitchModelAsync(modelId);
+            if (mode == 1)
+            {
+                PlayerCharacterModelCtrl combatModel = avatar.GetComponent<PlayerCharacterModelCtrl>();
+                if (combatModel)
+                {
+                    await combatModel.SwitchModelAsync(modelId);
+                    AttachRemoteAnimation(avatar);
+                    return;
+                }
+            }
+            LobbyCharacterModelCtrl lobbyModel = avatar.GetComponent<LobbyCharacterModelCtrl>();
+            if (lobbyModel)
+            {
+                await lobbyModel.SwitchModelAsync(modelId);
+                AttachRemoteAnimation(avatar);
+            }
         }
         catch (Exception exception)
         {
@@ -282,7 +380,12 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
             !string.Equals(modelId, entry.ModelId, StringComparison.Ordinal))
         {
             _avatarModels[entry.ParticipantId] = entry.ModelId ?? string.Empty;
-            ApplyModel(avatar, entry.ModelId);
+            byte mode;
+            if (!_avatarModes.TryGetValue(entry.ParticipantId, out mode))
+            {
+                mode = ResolveMode(entry.ParticipantId);
+            }
+            ApplyModel(avatar, entry.ModelId, mode);
         }
     }
 
@@ -320,6 +423,7 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
         _avatars.Remove(participantId);
         _avatarNames.Remove(participantId);
         _avatarModels.Remove(participantId);
+        _avatarModes.Remove(participantId);
         if (!avatar)
         {
             return;

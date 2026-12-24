@@ -155,12 +155,33 @@ public readonly struct NetLobbyPosition
     public string ParticipantId { get; }
     public Vector3 Position { get; }
     public ushort Yaw { get; }
+    public byte Mode { get; }
+    public float MoveX { get; }
+    public float MoveY { get; }
+    public float Speed { get; }
+    public bool Sprinting { get; }
+    public bool Teleport { get; }
 
-    public NetLobbyPosition(string participantId, Vector3 position, ushort yaw)
+    public NetLobbyPosition(
+        string participantId,
+        Vector3 position,
+        ushort yaw,
+        byte mode = 0,
+        float moveX = 0f,
+        float moveY = 0f,
+        float speed = 0f,
+        bool sprinting = false,
+        bool teleport = false)
     {
         ParticipantId = participantId ?? string.Empty;
         Position = position;
         Yaw = yaw;
+        Mode = mode;
+        MoveX = moveX;
+        MoveY = moveY;
+        Speed = speed;
+        Sprinting = sprinting;
+        Teleport = teleport;
     }
 }
 
@@ -828,11 +849,87 @@ public static class NetProtocol
         return value / 65535f * 360f;
     }
 
-    public static byte[] EncodeLobbyPosition(Vector3 position, ushort yaw)
+    private static sbyte QuantizeAxis(float value)
     {
-        NetWriter writer = new NetWriter(16);
+        return (sbyte)Mathf.RoundToInt(Mathf.Clamp(value, -1f, 1f) * 127f);
+    }
+
+    private static float DequantizeAxis(byte value)
+    {
+        return unchecked((sbyte)value) / 127f;
+    }
+
+    private static byte QuantizeLobbySpeed(float value)
+    {
+        return (byte)Mathf.RoundToInt(Mathf.Clamp(value, 0f, 12.75f) / 12.75f * 255f);
+    }
+
+    private static float DequantizeLobbySpeed(byte value)
+    {
+        return value / 255f * 12.75f;
+    }
+
+    private static void WriteLobbyPoseExtension(
+        NetWriter writer,
+        byte mode,
+        float moveX,
+        float moveY,
+        float speed,
+        bool sprinting,
+        bool teleport)
+    {
+        writer.WriteByte(mode);
+        writer.WriteByte(unchecked((byte)QuantizeAxis(moveX)));
+        writer.WriteByte(unchecked((byte)QuantizeAxis(moveY)));
+        writer.WriteByte(QuantizeLobbySpeed(speed));
+        byte flags = 0;
+        if (sprinting) flags |= 1;
+        if (teleport) flags |= 2;
+        writer.WriteByte(flags);
+    }
+
+    private static void ReadLobbyPoseExtension(
+        NetReader reader,
+        out byte mode,
+        out float moveX,
+        out float moveY,
+        out float speed,
+        out bool sprinting,
+        out bool teleport)
+    {
+        if (reader.Remaining >= 5)
+        {
+            mode = reader.ReadByte();
+            moveX = DequantizeAxis(reader.ReadByte());
+            moveY = DequantizeAxis(reader.ReadByte());
+            speed = DequantizeLobbySpeed(reader.ReadByte());
+            byte flags = reader.ReadByte();
+            sprinting = (flags & 1) != 0;
+            teleport = (flags & 2) != 0;
+            return;
+        }
+        mode = 0;
+        moveX = 0f;
+        moveY = 0f;
+        speed = 0f;
+        sprinting = false;
+        teleport = false;
+    }
+
+    public static byte[] EncodeLobbyPosition(
+        Vector3 position,
+        ushort yaw,
+        byte mode = 0,
+        float moveX = 0f,
+        float moveY = 0f,
+        float speed = 0f,
+        bool sprinting = false,
+        bool teleport = false)
+    {
+        NetWriter writer = new NetWriter(24);
         writer.WriteVector3(position);
         writer.WriteUInt16(yaw);
+        WriteLobbyPoseExtension(writer, mode, moveX, moveY, speed, sprinting, teleport);
         return writer.ToArray();
     }
 
@@ -843,8 +940,37 @@ public static class NetProtocol
         out Vector3 position,
         out ushort yaw)
     {
+        byte mode;
+        float moveX;
+        float moveY;
+        float speed;
+        bool sprinting;
+        bool teleport;
+        return TryDecodeLobbyPosition(data, offset, length, out position, out yaw,
+            out mode, out moveX, out moveY, out speed, out sprinting, out teleport);
+    }
+
+    public static bool TryDecodeLobbyPosition(
+        byte[] data,
+        int offset,
+        int length,
+        out Vector3 position,
+        out ushort yaw,
+        out byte mode,
+        out float moveX,
+        out float moveY,
+        out float speed,
+        out bool sprinting,
+        out bool teleport)
+    {
         position = Vector3.zero;
         yaw = 0;
+        mode = 0;
+        moveX = 0f;
+        moveY = 0f;
+        speed = 0f;
+        sprinting = false;
+        teleport = false;
         if (data == null || length < 14)
         {
             return false;
@@ -852,6 +978,11 @@ public static class NetProtocol
         NetReader reader = new NetReader(data, offset, length);
         position = reader.ReadVector3();
         yaw = reader.ReadUInt16();
+        if (!reader.Failed)
+        {
+            ReadLobbyPoseExtension(reader, out mode, out moveX, out moveY,
+                out speed, out sprinting, out teleport);
+        }
         return !reader.Failed;
     }
 
@@ -870,6 +1001,8 @@ public static class NetProtocol
             writer.WriteString(Limit(entry.ParticipantId, NetConstants.MaxNameLength + 8));
             writer.WriteVector3(entry.Position);
             writer.WriteUInt16(entry.Yaw);
+            WriteLobbyPoseExtension(writer, entry.Mode, entry.MoveX, entry.MoveY,
+                entry.Speed, entry.Sprinting, entry.Teleport);
         }
         return writer.ToArray();
     }
@@ -897,7 +1030,20 @@ public static class NetProtocol
             {
                 return false;
             }
-            parsed.Add(new NetLobbyPosition(participantId, position, yaw));
+            byte mode;
+            float moveX;
+            float moveY;
+            float speed;
+            bool sprinting;
+            bool teleport;
+            ReadLobbyPoseExtension(reader, out mode, out moveX, out moveY,
+                out speed, out sprinting, out teleport);
+            if (reader.Failed)
+            {
+                return false;
+            }
+            parsed.Add(new NetLobbyPosition(participantId, position, yaw,
+                mode, moveX, moveY, speed, sprinting, teleport));
         }
         entries = parsed;
         return !reader.Failed;

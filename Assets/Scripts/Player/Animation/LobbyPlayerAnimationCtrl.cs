@@ -11,10 +11,22 @@ public sealed class LobbyPlayerAnimationCtrl : MonoBehaviour
     private bool _wasMoving;
     private bool _wasSprinting;
     private Vector2 _lastMoveDirection;
+    private Vector2 _remoteInput;
+    private float _remoteSpeed;
+    private bool _remoteSprinting;
     private float _idleVariantTimer;
     private float _idleVariantEndTime;
 
     public Animator CurrentAnimator => _animator;
+
+    public bool RemoteDriven { get; set; }
+
+    public void ApplyRemoteMotion(Vector2 input, float speed, bool sprinting)
+    {
+        _remoteInput = Vector2.ClampMagnitude(input, 1f);
+        _remoteSpeed = Mathf.Clamp(speed, 0f, 12.75f);
+        _remoteSprinting = sprinting;
+    }
 
     public void SetAnimator(Animator animator)
     {
@@ -34,16 +46,30 @@ public sealed class LobbyPlayerAnimationCtrl : MonoBehaviour
 
     private void Update()
     {
-        if (!_moveCtrl || !_animator) return;
-        Vector3 localVelocity = _moveCtrl.LocalVelocity;
-        Vector2 input = new Vector2(localVelocity.x, localVelocity.z);
-        if (input.sqrMagnitude > 0.0001f) input /= Mathf.Max(_moveCtrl.Speed, 0.001f);
-        input = Vector2.ClampMagnitude(input, 1f);
-        bool isMoving = _moveCtrl.Speed > 0.15f && input.sqrMagnitude > 0.01f;
-        bool isSprinting = _moveCtrl.IsSprinting;
+        if (!_animator) return;
+        Vector2 input;
+        float speed;
+        bool isSprinting;
+        if (RemoteDriven)
+        {
+            input = _remoteInput;
+            speed = _remoteSpeed;
+            isSprinting = _remoteSprinting;
+        }
+        else
+        {
+            if (!_moveCtrl) return;
+            Vector3 localVelocity = _moveCtrl.LocalVelocity;
+            input = new Vector2(localVelocity.x, localVelocity.z);
+            if (input.sqrMagnitude > 0.0001f) input /= Mathf.Max(_moveCtrl.Speed, 0.001f);
+            input = Vector2.ClampMagnitude(input, 1f);
+            speed = _moveCtrl.Speed;
+            isSprinting = _moveCtrl.IsSprinting;
+        }
+        bool isMoving = speed > 0.15f && input.sqrMagnitude > 0.01f;
         _animator.SetFloat(MoveX, input.x, 0.12f, Time.deltaTime);
         _animator.SetFloat(MoveY, input.y, 0.12f, Time.deltaTime);
-        _animator.SetFloat(Speed, _moveCtrl.Speed, 0.12f, Time.deltaTime);
+        _animator.SetFloat(Speed, speed, 0.12f, Time.deltaTime);
         _animator.SetBool(Sprinting, isSprinting);
 
         if (isMoving && !_wasMoving)

@@ -20,6 +20,10 @@ public sealed class LobbyMovementRelay : MonoBehaviour
     private LobbyAvatarSpawner _spawner;
     private float _sendTimer;
     private float _broadcastTimer;
+    private byte _lastLocalMode;
+    private Vector3 _lastLocalPosition;
+    private bool _hasLastLocalPosition;
+    private readonly Dictionary<string, byte> _avatarModes = new Dictionary<string, byte>();
     private bool _subscribed;
 
     public int TrackedCount { get { return _targets.Count; } }
@@ -38,7 +42,7 @@ public sealed class LobbyMovementRelay : MonoBehaviour
     private void OnDisable()
     {
         Unsubscribe();
-        _targets.Clear();
+        ClearTargets();
     }
 
     private void Subscribe()
@@ -71,7 +75,7 @@ public sealed class LobbyMovementRelay : MonoBehaviour
     {
         if (current != NetworkState.Hosting && current != NetworkState.Lobby)
         {
-            _targets.Clear();
+            ClearTargets();
         }
     }
 
@@ -97,9 +101,21 @@ public sealed class LobbyMovementRelay : MonoBehaviour
         return true;
     }
 
+    public bool TryGetMotion(string participantId, out NetLobbyPosition entry)
+    {
+        entry = default(NetLobbyPosition);
+        if (string.IsNullOrEmpty(participantId))
+        {
+            return false;
+        }
+        return _targets.TryGetValue(participantId, out entry);
+    }
+
     public void ClearTargets()
     {
         _targets.Clear();
+        _avatarModes.Clear();
+        _hasLastLocalPosition = false;
     }
 
     private void Update()
@@ -113,9 +129,9 @@ public sealed class LobbyMovementRelay : MonoBehaviour
             SceneManager.GetActiveScene().name == LobbySceneName;
         if (!active)
         {
-            if (_targets.Count > 0)
+            if (_targets.Count > 0 || _avatarModes.Count > 0)
             {
-                _targets.Clear();
+                ClearTargets();
             }
             return;
         }
@@ -143,23 +159,35 @@ public sealed class LobbyMovementRelay : MonoBehaviour
             return;
         }
         _sendTimer = 0f;
-        if (!TryGetLocalPose(out Vector3 position, out float yaw))
+        if (!TryGetLocalPose(out Vector3 position, out float yaw,
+                out byte mode, out Vector2 moveInput, out float speed, out bool sprinting))
         {
             return;
         }
-        byte[] payload = NetProtocol.EncodeLobbyPosition(position, NetProtocol.QuantizeYaw(yaw));
+        bool teleport = ConsumeLocalTeleport(position, mode);
+        byte[] payload = NetProtocol.EncodeLobbyPosition(
+            position, NetProtocol.QuantizeYaw(yaw), mode,
+            moveInput.x, moveInput.y, speed, sprinting, teleport);
         _manager.SendUdpToHost(NetMessageId.LobbyPos, payload);
     }
 
     private void TickHost(float deltaTime)
     {
         string hostId = _manager.HostParticipantId ?? string.Empty;
-        if (TryGetLocalPose(out Vector3 localPosition, out float localYaw))
+        if (TryGetLocalPose(out Vector3 localPosition, out float localYaw,
+                out byte mode, out Vector2 moveInput, out float speed, out bool sprinting))
         {
+            bool teleport = ConsumeLocalTeleport(localPosition, mode);
             _targets[hostId] = new NetLobbyPosition(
                 hostId,
                 localPosition,
-                NetProtocol.QuantizeYaw(localYaw));
+                NetProtocol.QuantizeYaw(localYaw),
+                mode,
+                moveInput.x,
+                moveInput.y,
+                speed,
+                sprinting,
+                teleport);
         }
         _broadcastTimer += deltaTime;
         if (_broadcastTimer < MinHostBroadcastInterval)
@@ -180,6 +208,16 @@ public sealed class LobbyMovementRelay : MonoBehaviour
         _manager.BroadcastUdp(NetMessageId.LobbyPos, payload);
     }
 
+    private bool ConsumeLocalTeleport(Vector3 position, byte mode)
+    {
+        bool teleport = mode != _lastLocalMode ||
+            (_hasLastLocalPosition && Vector3.Distance(position, _lastLocalPosition) > MaxJumpDistance);
+        _lastLocalMode = mode;
+        _lastLocalPosition = position;
+        _hasLastLocalPosition = true;
+        return teleport;
+    }
+
     private void HandleHostUdp(NetworkParticipant participant, NetUdpPacket packet)
     {
         if (packet.Type != NetMessageId.LobbyPos || participant == null)
@@ -187,7 +225,9 @@ public sealed class LobbyMovementRelay : MonoBehaviour
             return;
         }
         if (!NetProtocol.TryDecodeLobbyPosition(packet.Payload, 0, packet.Payload.Length,
-                out Vector3 position, out ushort yaw))
+                out Vector3 position, out ushort yaw, out byte mode,
+                out float moveX, out float moveY, out float speed,
+                out bool sprinting, out bool teleport))
         {
             return;
         }
@@ -196,12 +236,15 @@ public sealed class LobbyMovementRelay : MonoBehaviour
             return;
         }
         string participantId = participant.ParticipantId;
-        if (_targets.TryGetValue(participantId, out NetLobbyPosition previous) &&
+        if (!teleport &&
+            _targets.TryGetValue(participantId, out NetLobbyPosition previous) &&
+            previous.Mode == mode &&
             Vector3.Distance(previous.Position, position) > MaxJumpDistance)
         {
             return;
         }
-        _targets[participantId] = new NetLobbyPosition(participantId, position, yaw);
+        _targets[participantId] = new NetLobbyPosition(
+            participantId, position, yaw, mode, moveX, moveY, speed, sprinting, teleport);
     }
 
     private void HandleClientUdp(NetUdpPacket packet)
@@ -246,26 +289,49 @@ public sealed class LobbyMovementRelay : MonoBehaviour
             {
                 continue;
             }
-            Vector3 targetPosition = pair.Value.Position;
-            float targetYaw = NetProtocol.DequantizeYaw(pair.Value.Yaw);
+            NetLobbyPosition entry = pair.Value;
+            bool modeChanged = _avatarModes.TryGetValue(pair.Key, out byte previousMode) &&
+                previousMode != entry.Mode;
+            _avatarModes[pair.Key] = entry.Mode;
+            Vector3 targetPosition = entry.Position;
+            float targetYaw = NetProtocol.DequantizeYaw(entry.Yaw);
             Vector3 currentPosition = avatar.transform.position;
-            if (Vector3.SqrMagnitude(targetPosition - currentPosition) > SnapDistance * SnapDistance)
+            if (entry.Teleport || modeChanged ||
+                Vector3.SqrMagnitude(targetPosition - currentPosition) > SnapDistance * SnapDistance)
             {
                 avatar.transform.position = targetPosition;
+                avatar.transform.rotation = Quaternion.Euler(0f, targetYaw, 0f);
             }
             else
             {
                 avatar.transform.position = Vector3.Lerp(currentPosition, targetPosition, alpha);
+                Quaternion targetRotation = Quaternion.Euler(0f, targetYaw, 0f);
+                avatar.transform.rotation = Quaternion.Slerp(avatar.transform.rotation, targetRotation, alpha);
             }
-            Quaternion targetRotation = Quaternion.Euler(0f, targetYaw, 0f);
-            avatar.transform.rotation = Quaternion.Slerp(avatar.transform.rotation, targetRotation, alpha);
+            LobbyPlayerAnimationCtrl animation = avatar.GetComponent<LobbyPlayerAnimationCtrl>();
+            if (animation)
+            {
+                animation.RemoteDriven = true;
+                animation.ApplyRemoteMotion(new Vector2(entry.MoveX, entry.MoveY),
+                    entry.Speed, entry.Sprinting);
+            }
         }
     }
 
-    private static bool TryGetLocalPose(out Vector3 position, out float yaw)
+    private static bool TryGetLocalPose(
+        out Vector3 position,
+        out float yaw,
+        out byte mode,
+        out Vector2 moveInput,
+        out float speed,
+        out bool sprinting)
     {
         position = Vector3.zero;
         yaw = 0f;
+        mode = (byte)LobbyCombatModeInteraction.ActiveMode;
+        moveInput = Vector2.zero;
+        speed = 0f;
+        sprinting = false;
         if (!RoomPlayerIdentity.TryGetLocal(out RoomPlayerIdentity local) || !local)
         {
             return false;
@@ -273,6 +339,36 @@ public sealed class LobbyMovementRelay : MonoBehaviour
         Transform transform = local.transform;
         position = transform.position;
         yaw = transform.eulerAngles.y;
+        GameObject player = local.gameObject;
+        LobbyPlayerMoveCtrl lobbyMove = player.GetComponent<LobbyPlayerMoveCtrl>();
+        if (lobbyMove)
+        {
+            Vector3 localVelocity = lobbyMove.LocalVelocity;
+            moveInput = new Vector2(localVelocity.x, localVelocity.z);
+            speed = lobbyMove.Speed;
+            sprinting = lobbyMove.IsSprinting;
+            if (speed > 0.001f && moveInput.sqrMagnitude > 0.00001f)
+            {
+                moveInput /= speed;
+            }
+            moveInput = Vector2.ClampMagnitude(moveInput, 1f);
+        }
+        else
+        {
+            PlayerMoveCtrl combatMove = player.GetComponent<PlayerMoveCtrl>();
+            if (combatMove)
+            {
+                Vector3 localVelocity = combatMove.LocalVelocity;
+                moveInput = new Vector2(localVelocity.x, localVelocity.z);
+                speed = new Vector2(localVelocity.x, localVelocity.z).magnitude;
+                sprinting = combatMove.IsSprinting;
+                if (speed > 0.001f && moveInput.sqrMagnitude > 0.00001f)
+                {
+                    moveInput /= speed;
+                }
+                moveInput = Vector2.ClampMagnitude(moveInput, 1f);
+            }
+        }
         return IsSanePosition(position);
     }
 
