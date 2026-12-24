@@ -164,7 +164,7 @@ public sealed class NetworkMatchEvents : MonoBehaviour
     private void HandleStateChanged(NetworkState previous, NetworkState current)
     {
         if (current == NetworkState.Offline || current == NetworkState.Disconnected ||
-            current == NetworkState.Lobby)
+            current == NetworkState.Hosting || current == NetworkState.Lobby)
         {
             _endSent = false;
             DetachMatch();

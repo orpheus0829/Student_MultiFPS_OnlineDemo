@@ -29,7 +29,7 @@ public sealed class NetworkAppearanceRelay : MonoBehaviour
     private void Update()
     {
         if (_manager == null || _manager.Role == NetworkRole.Offline ||
-            _manager.State != NetworkState.Lobby ||
+            !_manager.IsInRoomLobby ||
             Time.unscaledTime < _nextReport)
         {
             return;
@@ -54,7 +54,7 @@ public sealed class NetworkAppearanceRelay : MonoBehaviour
 
     private void HandleStateChanged(NetworkState previous, NetworkState current)
     {
-        if (current != NetworkState.Lobby)
+        if (current != NetworkState.Hosting && current != NetworkState.Lobby)
         {
             NetworkAppearanceSync.Reset();
         }

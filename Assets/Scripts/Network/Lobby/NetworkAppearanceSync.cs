@@ -13,7 +13,7 @@ public static class NetworkAppearanceSync
         }
         NetworkMgr mgr = NetworkMgr.Existing;
         if (mgr == null || mgr.Role == NetworkRole.Offline ||
-            mgr.State != NetworkState.Lobby)
+            !mgr.IsInRoomLobby)
         {
             return false;
         }
@@ -29,7 +29,7 @@ public static class NetworkAppearanceSync
     {
         NetworkMgr mgr = NetworkMgr.Existing;
         if (mgr == null || mgr.Role == NetworkRole.Offline ||
-            mgr.State != NetworkState.Lobby)
+            !mgr.IsInRoomLobby)
         {
             return false;
         }

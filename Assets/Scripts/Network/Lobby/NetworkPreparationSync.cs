@@ -38,7 +38,7 @@ public sealed class NetworkPreparationSync : MonoBehaviour
         {
             return;
         }
-        if (_manager.State != NetworkState.Lobby ||
+        if (!_manager.IsInRoomLobby ||
             SceneManager.GetActiveScene().name != LobbySceneName)
         {
             _manager.SetPreparationActive(false);

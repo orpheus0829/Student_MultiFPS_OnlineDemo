@@ -69,7 +69,7 @@ public sealed class LobbyMovementRelay : MonoBehaviour
 
     private void HandleStateChanged(NetworkState previous, NetworkState current)
     {
-        if (current != NetworkState.Lobby)
+        if (current != NetworkState.Hosting && current != NetworkState.Lobby)
         {
             _targets.Clear();
         }
@@ -109,7 +109,7 @@ public sealed class LobbyMovementRelay : MonoBehaviour
             return;
         }
         bool active = _manager.Role != NetworkRole.Offline &&
-            _manager.State == NetworkState.Lobby &&
+            _manager.IsInRoomLobby &&
             SceneManager.GetActiveScene().name == LobbySceneName;
         if (!active)
         {

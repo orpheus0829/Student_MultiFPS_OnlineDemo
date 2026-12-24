@@ -66,6 +66,11 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
 
     public bool IsClient { get { return _role == NetworkRole.Client; } }
 
+    public bool IsInRoomLobby
+    {
+        get { return _state == NetworkState.Hosting || _state == NetworkState.Lobby; }
+    }
+
     public bool PreparationActive { get; private set; }
 
     public bool IsWorldEntryLocked

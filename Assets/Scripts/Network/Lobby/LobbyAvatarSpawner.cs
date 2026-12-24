@@ -41,7 +41,7 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
             return;
         }
         bool active = _manager.Role != NetworkRole.Offline &&
-            _manager.State == NetworkState.Lobby &&
+            _manager.IsInRoomLobby &&
             SceneManager.GetActiveScene().name == LobbySceneName;
         if (!active)
         {
@@ -338,7 +338,7 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
     private bool IsParticipantActive(string participantId)
     {
         if (_manager == null || _manager.Role == NetworkRole.Offline ||
-            _manager.State != NetworkState.Lobby ||
+            !_manager.IsInRoomLobby ||
             SceneManager.GetActiveScene().name != LobbySceneName)
         {
             return false;
