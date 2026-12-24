@@ -680,6 +680,17 @@ public sealed class AccountDataService
         }
     }
 
+    public static void ClearCache()
+    {
+        Application.quitting -= SaveAll;
+        Accounts.Clear();
+        _activeAccountId = OfflineAccountId;
+        _storage = null;
+        InputMgr.BindingStorageFactory = null;
+        InputMgr.ActivationStorageFactory = null;
+        AudioMgr.VolumeStorageFactory = null;
+    }
+
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
     private static void Initialize()
     {

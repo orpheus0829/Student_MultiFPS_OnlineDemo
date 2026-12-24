@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -11,12 +12,13 @@ public sealed class CombatDebugWindow : EditorWindow
         Match,
         Player,
         Performance,
-        Tools
+        Tools,
+        Data
     }
 
     private const string AiPrefabId = "character.ai_player.prefab";
     private const string PostGameStagePrefabId = "match.post_game.stage";
-    private static readonly string[] TabLabels = { "对局", "玩家", "性能", "工具" };
+    private static readonly string[] TabLabels = { "对局", "玩家", "性能", "工具", "数据" };
     private static readonly List<GameObject> SpawnedAi = new List<GameObject>();
     private DebugTab _tab;
     private int _modeIndex;
@@ -26,6 +28,7 @@ public sealed class CombatDebugWindow : EditorWindow
     private float _selfDamagePercent = 30f;
     private Vector2 _scrollPosition;
     private double _nextRepaintTime;
+    private string _dataClearMessage = string.Empty;
 
     [MenuItem("工具/Gun Demo/战斗调试")]
     private static void OpenWindow()
@@ -86,6 +89,9 @@ public sealed class CombatDebugWindow : EditorWindow
             case DebugTab.Tools:
                 DrawToolsTab();
                 break;
+            case DebugTab.Data:
+                DrawDataTab();
+                break;
         }
 
         EditorGUILayout.EndScrollView();
@@ -95,7 +101,7 @@ public sealed class CombatDebugWindow : EditorWindow
     {
         string sceneName = SceneManager.GetActiveScene().name;
         string stateLine = EditorApplication.isPlaying
-            ? "Play Mode：调试按钮只作用于当前运行实例，不写入 Prefab、ScriptableObject、场景或存档。"
+            ? "Play Mode：调试按钮只作用于当前运行实例，不写入 Prefab、ScriptableObject、场景或存档（数据页清空除外）。"
             : "Edit Mode：运行类按钮已禁用，进入 Play Mode 后可在当前场景直接调试。";
         EditorGUILayout.HelpBox("当前场景：" + sceneName + "\n" + stateLine, MessageType.Info);
     }
@@ -486,9 +492,115 @@ public sealed class CombatDebugWindow : EditorWindow
         EditorGUILayout.LabelField("隔离约定", EditorStyles.boldLabel);
         EditorGUILayout.BeginVertical(EditorStyles.helpBox);
         EditorGUILayout.HelpBox(
-            "战斗调试窗口不注册运行时回调，不写入 Prefab、ScriptableObject、场景、存档或玩家配置；所有调试效果都先通过 FindObjectsByType / MatchManager.Current 单向查找当前运行实例，再对实例执行操作。",
+            "除「数据」页的清空操作外，战斗调试窗口不注册运行时回调，不写入 Prefab、ScriptableObject、场景、存档或玩家配置；所有调试效果都先通过 FindObjectsByType / MatchManager.Current 单向查找当前运行实例，再对实例执行操作。",
             MessageType.None);
         EditorGUILayout.EndVertical();
+    }
+
+    private void DrawDataTab()
+    {
+        EditorGUILayout.LabelField("账户与自定义数据", EditorStyles.boldLabel);
+        EditorGUILayout.BeginVertical(EditorStyles.helpBox);
+        EditorGUILayout.HelpBox(
+            "清空本机保存的全部账户档案、战绩与熟练度、回放、战备与配件、按键映射、音量与画面设置、" +
+            "靶场与移动端布局等所有自定义数据，并清空 PlayerPrefs。此操作不可撤销。",
+            MessageType.Warning);
+        EditorGUILayout.LabelField("存档目录", Application.persistentDataPath);
+        EditorGUILayout.SelectableLabel(
+            Application.persistentDataPath,
+            EditorStyles.textField,
+            GUILayout.Height(18f));
+        using (new EditorGUI.DisabledScope(EditorApplication.isPlaying))
+        {
+            Color previous = GUI.backgroundColor;
+            try
+            {
+                GUI.backgroundColor = new Color(0.95f, 0.45f, 0.45f);
+                if (GUILayout.Button("清空所有账户数据与自定义数据", GUILayout.Height(32f)))
+                {
+                    ClearAllAccountData();
+                }
+            }
+            finally
+            {
+                GUI.backgroundColor = previous;
+            }
+        }
+        if (EditorApplication.isPlaying)
+        {
+            EditorGUILayout.HelpBox(
+                "请先退出 Play Mode，避免运行中的内存实例重新写回旧数据。",
+                MessageType.Info);
+        }
+        if (!string.IsNullOrEmpty(_dataClearMessage))
+        {
+            EditorGUILayout.HelpBox(_dataClearMessage, MessageType.Info);
+        }
+        EditorGUILayout.EndVertical();
+    }
+
+    private void ClearAllAccountData()
+    {
+        string root = Application.persistentDataPath;
+        bool confirmed = EditorUtility.DisplayDialog(
+            "清空所有账户数据",
+            "将永久删除全部账户档案、战绩、熟练度、回放、按键映射、音量与画面设置、" +
+            "靶场与移动端布局等所有自定义数据，并清空 PlayerPrefs。\n\n目录：" + root +
+            "\n\n确定继续吗？",
+            "清空", "取消");
+        if (!confirmed)
+        {
+            return;
+        }
+
+        int deletedFiles = 0;
+        int deletedDirectories = 0;
+        List<string> failures = new List<string>();
+        try
+        {
+            if (Directory.Exists(root))
+            {
+                string[] directories = Directory.GetDirectories(root);
+                for (int i = 0; i < directories.Length; i++)
+                {
+                    try
+                    {
+                        Directory.Delete(directories[i], true);
+                        deletedDirectories++;
+                    }
+                    catch (Exception exception)
+                    {
+                        failures.Add(directories[i] + "：" + exception.Message);
+                    }
+                }
+                string[] files = Directory.GetFiles(root);
+                for (int i = 0; i < files.Length; i++)
+                {
+                    try
+                    {
+                        File.Delete(files[i]);
+                        deletedFiles++;
+                    }
+                    catch (Exception exception)
+                    {
+                        failures.Add(files[i] + "：" + exception.Message);
+                    }
+                }
+            }
+            PlayerPrefs.DeleteAll();
+            PlayerPrefs.Save();
+            AccountDataService.ClearCache();
+        }
+        catch (Exception exception)
+        {
+            failures.Add(exception.Message);
+        }
+
+        _dataClearMessage = failures.Count == 0
+            ? "已清空：删除 " + deletedDirectories + " 个目录、" + deletedFiles +
+              " 个文件，并重置 PlayerPrefs 与账户缓存。"
+            : "部分数据清理失败（" + failures.Count + " 项）：" + failures[0];
+        Debug.Log("战斗调试：" + _dataClearMessage);
     }
 
     private static bool IsMatchActive(MatchManager match)
