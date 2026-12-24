@@ -1,5 +1,4 @@
 using System;
-using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
 
@@ -18,7 +17,6 @@ public sealed class WorldModeSelectPanel : MonoBehaviour
     [SerializeField] private Button _closeButton;
     [SerializeField] private RoomListPanel _roomListPanel;
     [SerializeField] private RoomCreatePanel _roomCreatePanel;
-    [SerializeField] private TMP_Text _modeHintText;
 
     private GameplayModalSession _modal;
     private GameObject _interactor;
@@ -212,11 +210,6 @@ public sealed class WorldModeSelectPanel : MonoBehaviour
     private void ShowModePage()
     {
         SetPagesActive(true, false, false);
-        if (_modeHintText)
-        {
-            _modeHintText.text = "局域网：同一 WiFi 下自动发现房间，适合本机与同网段联机。\n" +
-                "公网：输入 12 位房间码加入房间，创建房间需在路由器映射 27777 端口。";
-        }
     }
 
     private void SetPagesActive(bool modeSelect, bool list, bool create)
