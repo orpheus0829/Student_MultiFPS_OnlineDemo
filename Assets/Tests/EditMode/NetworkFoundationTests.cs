@@ -1177,6 +1177,17 @@ namespace GunDemo.Tests
         }
 
         [Test]
+        public void DiagnosticsPingRoundTrip()
+        {
+            byte[] payload = (byte[])Static("NetProtocol", "EncodePing", (uint)123456);
+            object[] args = { payload, 0, payload.Length, (uint)0 };
+            Assert.That(Static("NetProtocol", "TryDecodePing", args), Is.True);
+            Assert.That(args[3], Is.EqualTo((uint)123456));
+            object[] shortArgs = { new byte[2], 0, 2, (uint)0 };
+            Assert.That(Static("NetProtocol", "TryDecodePing", shortArgs), Is.False);
+        }
+
+        [Test]
         public void RoomLifecycleUsesLobbySceneConstants()
         {
             Assert.That((string)RuntimeType("NetworkRoomLifecycle").GetField("LobbySceneName",

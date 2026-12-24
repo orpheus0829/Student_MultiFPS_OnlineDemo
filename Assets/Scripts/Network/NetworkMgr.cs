@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Net;
+using System.Threading.Tasks;
 using UnityEngine;
 
 public enum NetworkRole
@@ -36,6 +37,7 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
     private readonly LanRoomBroadcaster _broadcaster = new LanRoomBroadcaster();
     private readonly RoomInfoQueryClient _query = new RoomInfoQueryClient();
     private readonly PublicIpProbe _publicIpProbe = new PublicIpProbe();
+    private Task<bool> _portMappingTask;
 
     private NetworkRole _role = NetworkRole.Offline;
     private NetworkState _state = NetworkState.Offline;
@@ -105,6 +107,7 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
     public event Action<NetDisconnectReason> Disconnected;
     public event Action<string> PublicQueryFailed;
     public event Action<string> PublicIpProbeCompleted;
+    public event Action<bool> PortMappingCompleted;
     public event Action<NetworkParticipant> ParticipantJoined;
     public event Action<NetworkParticipant, NetDisconnectReason> ParticipantRemoved;
     public event Action<NetworkParticipant, NetPacket> HostPacketReceived;
@@ -139,6 +142,8 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
         gameObject.AddComponent<NetworkMatchEvents>();
         gameObject.AddComponent<NetworkPossessionAuthority>();
         gameObject.AddComponent<NetworkClientSimulationGate>();
+        gameObject.AddComponent<NetworkDiagnostics>();
+        gameObject.AddComponent<NetworkDiagnosticsUI>();
     }
 
     private void OnDestroy()
@@ -272,6 +277,27 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
         return _publicIpProbe.Begin();
     }
 
+    public bool BeginPortMapping()
+    {
+        if (_role != NetworkRole.Host)
+        {
+            return false;
+        }
+        if (_portMappingTask != null && !_portMappingTask.IsCompleted)
+        {
+            return true;
+        }
+        _portMappingTask = PortMappingService.TryMapPortAsync(NetConstants.DefaultPort);
+        _ = NotifyPortMappingAsync(_portMappingTask);
+        return true;
+    }
+
+    private async Task NotifyPortMappingAsync(Task<bool> task)
+    {
+        bool mapped = await task;
+        PortMappingCompleted?.Invoke(mapped);
+    }
+
     public bool CreateRoom(string roomName, IPAddress advertiseAddress, bool lanBroadcast, out string error)
     {
         error = string.Empty;
@@ -283,6 +309,10 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
         if (!RoomCodeCodec.IsValidAddress(advertiseAddress))
         {
             error = "房间地址无效，请检查局域网连接或公网 IP。";
+            return false;
+        }
+        if (!PortMappingService.TryCheckPorts(out error))
+        {
             return false;
         }
 
@@ -332,6 +362,10 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
             _broadcaster.Start(BuildBroadcastInfo);
         }
         SetState(NetworkState.Hosting);
+        if (!lanBroadcast)
+        {
+            BeginPortMapping();
+        }
         return true;
     }
 
@@ -568,6 +602,9 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
         if (participant != null)
         {
             participant.LatencyMs = latencyMs;
+            _host.BroadcastRoster();
+            RefreshHostRoster();
+            RosterChanged?.Invoke();
         }
     }
 

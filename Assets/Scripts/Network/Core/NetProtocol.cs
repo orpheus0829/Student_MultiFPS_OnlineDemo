@@ -955,6 +955,26 @@ public static class NetProtocol
         return true;
     }
 
+    public static byte[] EncodePing(uint timestampMs)
+    {
+        NetWriter writer = new NetWriter(4);
+        writer.WriteUInt32(timestampMs);
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodePing(byte[] data, int offset, int length,
+        out uint timestampMs)
+    {
+        timestampMs = 0;
+        if (data == null || length < 4)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        timestampMs = reader.ReadUInt32();
+        return !reader.Failed;
+    }
+
     public static byte[] EncodePossessRequest(byte slot)
     {
         return new byte[] { slot };
