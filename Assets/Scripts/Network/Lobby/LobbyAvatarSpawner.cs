@@ -38,6 +38,10 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
 
     private void Update()
     {
+        if (_relay == null)
+        {
+            _relay = GetComponent<LobbyMovementRelay>();
+        }
         if (_manager == null)
         {
             return;
