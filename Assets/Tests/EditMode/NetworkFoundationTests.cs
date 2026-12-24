@@ -910,6 +910,43 @@ namespace GunDemo.Tests
         }
 
         [Test]
+        public void MatchStartMessageRoundTripsSlots()
+        {
+            Type slotType = RuntimeType("NetMatchSlot");
+            Array slots = Array.CreateInstance(slotType, 2);
+            slots.SetValue(New("NetMatchSlot", 0, 1, "房主", "character.anbi",
+                "p.host", string.Empty, false, true, (byte)0), 0);
+            slots.SetValue(New("NetMatchSlot", 1, 0, "玩家0001", "character.belle",
+                "p01", string.Empty, false, false, (byte)1), 1);
+            object message = New("NetMatchStartMessage", "solo", "battlefield1",
+                "BattleField1", slots);
+            byte[] payload = (byte[])Static("NetProtocol", "EncodeMatchStart", message);
+            Assert.That(payload, Is.Not.Null);
+            object[] args = { payload, 0, payload.Length, null };
+            Assert.That(Static("NetProtocol", "TryDecodeMatchStart", args), Is.True);
+            object decoded = args[3];
+            Assert.That(Get(decoded, "ModeId"), Is.EqualTo("solo"));
+            Assert.That(Get(decoded, "MapId"), Is.EqualTo("battlefield1"));
+            Assert.That(Get(decoded, "SceneName"), Is.EqualTo("BattleField1"));
+            System.Collections.IList restored = (System.Collections.IList)Get(decoded, "Slots");
+            Assert.That(restored.Count, Is.EqualTo(2));
+            Assert.That(Get(restored[0], "ParticipantId"), Is.EqualTo("p.host"));
+            Assert.That(Get(restored[0], "IsLocalPlayer"), Is.EqualTo(true));
+            Assert.That(Get(restored[1], "Difficulty"), Is.EqualTo((byte)1));
+        }
+
+        [Test]
+        public void MirrorRulesNeverFinishRound()
+        {
+            object rules = New("NetworkMirrorRules");
+            Assert.That(Get(rules, "HasTimeLimit"), Is.EqualTo(false));
+            Assert.That(Get(rules, "RemainingTime"), Is.EqualTo(0f));
+            object[] args = { -1 };
+            Assert.That(Instance(rules, "IsRoundFinished", args), Is.False);
+            Assert.That(args[0], Is.EqualTo(-1));
+        }
+
+        [Test]
         public void PreparationMajorityAcceptsExactlyHalf()
         {
             Assert.That(Static("MatchPreparationCtrl", "IsMajorityReached", 5, 10), Is.True);

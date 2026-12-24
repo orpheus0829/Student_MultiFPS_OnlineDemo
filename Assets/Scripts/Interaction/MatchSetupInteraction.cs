@@ -62,6 +62,43 @@ public sealed class MatchSetupInteraction : MonoBehaviour, IWorldInteraction
         CloseAll();
     }
 
+    public bool TryResolveMode(string modeId, out ModeDefinitionSO mode)
+    {
+        mode = null;
+        if (string.IsNullOrWhiteSpace(modeId))
+        {
+            return false;
+        }
+        for (int i = 0; i < _modes.Count; i++)
+        {
+            if (_modes[i] && string.Equals(_modes[i].ModeId, modeId, StringComparison.Ordinal))
+            {
+                mode = _modes[i];
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public bool TryResolveMap(string mapId, out MapDefinitionSO map)
+    {
+        map = null;
+        if (!_mapCatalog || string.IsNullOrWhiteSpace(mapId))
+        {
+            return false;
+        }
+        IReadOnlyList<MapDefinitionSO> maps = _mapCatalog.Maps;
+        for (int i = 0; i < maps.Count; i++)
+        {
+            if (maps[i] && string.Equals(maps[i].MapId, mapId, StringComparison.Ordinal))
+            {
+                map = maps[i];
+                return true;
+            }
+        }
+        return false;
+    }
+
     public bool BeginPreparation(MatchConfig config)
     {
         return _preparationZone && _roomSession &&

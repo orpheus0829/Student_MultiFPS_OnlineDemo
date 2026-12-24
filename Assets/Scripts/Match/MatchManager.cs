@@ -96,6 +96,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
     private bool _postMatchGameplaySuspended;
     private bool _postMatchReplayPublished;
     private bool _localMatchSettled;
+    private bool _networkMirror;
 
     public static MatchManager Instance
     {
@@ -302,6 +303,10 @@ public sealed class MatchManager : BaseMgr<MatchManager>
     private void Update()
     {
         TickMatchTimeline();
+        if (_networkMirror)
+        {
+            return;
+        }
 
         if ((_state == MatchState.Preparing || _state == MatchState.RoundOver) &&
             _roundStartRequested)
@@ -362,6 +367,20 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         {
             StopMatch(true);
         }
+    }
+
+    public bool IsNetworkMirror { get { return _networkMirror; } }
+
+    public bool StartNetworkMirror(MatchConfig config)
+    {
+        if (!StartMatch(config))
+        {
+            return false;
+        }
+        _networkMirror = true;
+        _rules = new NetworkMirrorRules();
+        SetState(MatchState.Preparing);
+        return true;
     }
 
     public bool StartMatch(MatchConfig config)
@@ -447,6 +466,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         }
 
         ResetRuntimeData(!leavingScene);
+        _networkMirror = false;
         _matchPrewarm?.Release();
         _config = null;
         _rules = null;
@@ -1103,6 +1123,10 @@ public sealed class MatchManager : BaseMgr<MatchManager>
 
     public bool CanDamage(PlayerInfo instigator, PlayerInfo victim)
     {
+        if (_networkMirror)
+        {
+            return false;
+        }
         if (_state == MatchState.Idle || !instigator || !victim || instigator == victim)
         {
             return true;
@@ -1306,7 +1330,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
 
     private void HandleDamageResolved(DamageResult result)
     {
-        if (_state != MatchState.InRound || result == null || !result.WasApplied ||
+        if (_networkMirror || _state != MatchState.InRound || result == null || !result.WasApplied ||
             !result.Victim)
         {
             return;

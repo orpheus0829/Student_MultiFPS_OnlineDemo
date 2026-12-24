@@ -128,6 +128,7 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
         gameObject.AddComponent<NetworkRoomHud>();
         gameObject.AddComponent<NetworkKickController>();
         gameObject.AddComponent<NetworkPreparationSync>();
+        gameObject.AddComponent<NetworkMatchLauncher>();
     }
 
     private void OnDestroy()
@@ -431,6 +432,30 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
             return false;
         }
         return _host.Kick(participantId);
+    }
+
+    public void NotifyMatchLoading()
+    {
+        if (_role != NetworkRole.Offline)
+        {
+            SetState(NetworkState.LoadingMatch);
+        }
+    }
+
+    public void NotifyMatchStarted()
+    {
+        if (_role != NetworkRole.Offline)
+        {
+            SetState(NetworkState.InMatch);
+        }
+    }
+
+    public void NotifyMatchEnded()
+    {
+        if (_role != NetworkRole.Offline)
+        {
+            SetState(NetworkState.PostGame);
+        }
     }
 
     public bool UpdateHostModel(string modelId)

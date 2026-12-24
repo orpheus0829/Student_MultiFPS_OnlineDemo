@@ -46,6 +46,7 @@ public sealed class MatchPreparationCtrl : MonoBehaviour
 
     public event Action Completed;
     public event Action Canceled;
+    public event Action<MatchConfig> NetworkLaunchRequested;
 
     public static bool IsMajorityReached(int inside, int total)
     {
@@ -232,7 +233,12 @@ public sealed class MatchPreparationCtrl : MonoBehaviour
         MatchConfig config = _config;
         CleanupState();
         Completed?.Invoke();
-        if (_launchOnComplete && !TestMatchLauncher.Launch(config))
+        if (!_launchOnComplete)
+        {
+            NetworkLaunchRequested?.Invoke(config);
+            return;
+        }
+        if (!TestMatchLauncher.Launch(config))
         {
             Debug.LogError("准备区倒计时结束，但对局加载失败。", this);
         }

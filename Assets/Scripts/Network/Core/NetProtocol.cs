@@ -171,6 +171,50 @@ public sealed class NetPreparationStateMessage
     }
 }
 
+public readonly struct NetMatchSlot
+{
+    public int Slot { get; }
+    public int Team { get; }
+    public string DisplayName { get; }
+    public string ModelId { get; }
+    public string ParticipantId { get; }
+    public string AvatarId { get; }
+    public bool IsAI { get; }
+    public bool IsLocalPlayer { get; }
+    public byte Difficulty { get; }
+
+    public NetMatchSlot(int slot, int team, string displayName, string modelId,
+        string participantId, string avatarId, bool isAI, bool isLocalPlayer, byte difficulty)
+    {
+        Slot = slot;
+        Team = team;
+        DisplayName = displayName ?? string.Empty;
+        ModelId = modelId ?? string.Empty;
+        ParticipantId = participantId ?? string.Empty;
+        AvatarId = avatarId ?? string.Empty;
+        IsAI = isAI;
+        IsLocalPlayer = isLocalPlayer;
+        Difficulty = difficulty;
+    }
+}
+
+public sealed class NetMatchStartMessage
+{
+    public string ModeId { get; }
+    public string MapId { get; }
+    public string SceneName { get; }
+    public IReadOnlyList<NetMatchSlot> Slots { get; }
+
+    public NetMatchStartMessage(string modeId, string mapId, string sceneName,
+        IEnumerable<NetMatchSlot> slots)
+    {
+        ModeId = modeId ?? string.Empty;
+        MapId = mapId ?? string.Empty;
+        SceneName = sceneName ?? string.Empty;
+        Slots = slots != null ? new List<NetMatchSlot>(slots) : new List<NetMatchSlot>();
+    }
+}
+
 public sealed class NetChatMessage
 {
     public string SenderId { get; }
@@ -635,6 +679,77 @@ public static class NetProtocol
         signalKind = reader.ReadByte();
         position = reader.ReadVector3();
         return !reader.Failed;
+    }
+
+    public static byte[] EncodeMatchStart(NetMatchStartMessage message)
+    {
+        NetWriter writer = new NetWriter(256);
+        writer.WriteString(Limit(message.ModeId, 64));
+        writer.WriteString(Limit(message.MapId, 64));
+        writer.WriteString(Limit(message.SceneName, 64));
+        int count = Math.Min(message.Slots.Count, byte.MaxValue);
+        writer.WriteByte((byte)count);
+        for (int i = 0; i < count; i++)
+        {
+            NetMatchSlot slot = message.Slots[i];
+            writer.WriteByte((byte)Math.Min(Math.Max(slot.Slot, 0), byte.MaxValue));
+            writer.WriteByte((byte)Math.Min(Math.Max(slot.Team, 0), byte.MaxValue));
+            writer.WriteString(Limit(slot.DisplayName, NetConstants.MaxNameLength));
+            writer.WriteString(Limit(slot.ModelId, 64));
+            writer.WriteString(Limit(slot.ParticipantId, 64));
+            writer.WriteString(Limit(slot.AvatarId, 64));
+            writer.WriteBool(slot.IsAI);
+            writer.WriteBool(slot.IsLocalPlayer);
+            writer.WriteByte(slot.Difficulty);
+        }
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeMatchStart(
+        byte[] data,
+        int offset,
+        int length,
+        out NetMatchStartMessage message)
+    {
+        message = null;
+        if (data == null || length < 8)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        string modeId = reader.ReadString(64);
+        string mapId = reader.ReadString(64);
+        string sceneName = reader.ReadString(64);
+        int count = reader.ReadByte();
+        if (reader.Failed || count > 32)
+        {
+            return false;
+        }
+        List<NetMatchSlot> slots = new List<NetMatchSlot>(count);
+        for (int i = 0; i < count; i++)
+        {
+            int slot = reader.ReadByte();
+            int team = reader.ReadByte();
+            string displayName = reader.ReadString(NetConstants.MaxNameLength);
+            string modelId = reader.ReadString(64);
+            string participantId = reader.ReadString(64);
+            string avatarId = reader.ReadString(64);
+            bool isAI = reader.ReadBool();
+            bool isLocal = reader.ReadBool();
+            byte difficulty = reader.ReadByte();
+            if (reader.Failed)
+            {
+                return false;
+            }
+            slots.Add(new NetMatchSlot(slot, team, displayName, modelId,
+                participantId, avatarId, isAI, isLocal, difficulty));
+        }
+        if (reader.Failed)
+        {
+            return false;
+        }
+        message = new NetMatchStartMessage(modeId, mapId, sceneName, slots);
+        return true;
     }
 
     public static byte[] BuildUdpPacket(NetMessageId type, ushort participantKey, byte flags, byte[] payload)

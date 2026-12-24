@@ -56,6 +56,7 @@ public sealed class NetworkPreparationSync : MonoBehaviour
         {
             _zone.LaunchOnComplete = false;
             _zone.Completed += HandleZoneCompleted;
+            _zone.NetworkLaunchRequested += HandleNetworkLaunchRequested;
         }
         if (_lastActive && !_zone.IsPreparing)
         {
@@ -95,9 +96,14 @@ public sealed class NetworkPreparationSync : MonoBehaviour
     {
         _lastActive = false;
         BroadcastState(false, 0f, 0, 0, false, string.Empty);
-        if (_manager != null)
+    }
+
+    private void HandleNetworkLaunchRequested(MatchConfig config)
+    {
+        NetworkMatchLauncher launcher = GetComponent<NetworkMatchLauncher>();
+        if (launcher)
         {
-            _manager.BroadcastToParticipants(NetMessageId.MatchStart, Array.Empty<byte>());
+            launcher.BeginHostLaunch(config);
         }
     }
 
@@ -109,6 +115,7 @@ public sealed class NetworkPreparationSync : MonoBehaviour
             return;
         }
         _zone.Completed -= HandleZoneCompleted;
+        _zone.NetworkLaunchRequested -= HandleNetworkLaunchRequested;
         _zone.LaunchOnComplete = true;
         _zone = null;
     }
@@ -130,7 +137,7 @@ public sealed class NetworkPreparationSync : MonoBehaviour
         }
         if (packet.Type == NetMessageId.MatchStart)
         {
-            WordNote.ShowTransient("对局即将开始…", 3f);
+            ApplyHud(new NetPreparationStateMessage(false, 0f, 0, 0, false, string.Empty));
         }
     }
 
