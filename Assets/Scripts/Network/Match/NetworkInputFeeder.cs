@@ -9,7 +9,14 @@ public sealed class NetworkInputFeeder : MonoBehaviour
     private readonly List<NetInputCommand> _commands = new List<NetInputCommand>();
     private uint _sequence;
     private byte _slot;
+    private int _possessedSlot = -1;
     private float _nextSend;
+
+    public void SetPossessedSlot(int slot)
+    {
+        _possessedSlot = slot;
+        _slot = 0;
+    }
 
     private void OnEnable()
     {
@@ -46,10 +53,9 @@ public sealed class NetworkInputFeeder : MonoBehaviour
             return;
         }
         _nextSend = Time.unscaledTime + NetConstants.InputSendInterval;
-        if (_slot == 0)
-        {
-            _slot = FindLocalSlot();
-        }
+        _slot = _possessedSlot >= 0
+            ? (byte)_possessedSlot
+            : (_slot == 0 ? FindLocalSlot() : _slot);
         NetInputBatchMessage batch = new NetInputBatchMessage(++_sequence, _slot, _commands);
         _manager.SendUdpToHost(NetMessageId.InputState,
             NetProtocol.EncodeInputBatch(batch));
@@ -79,6 +85,7 @@ public sealed class NetworkInputFeeder : MonoBehaviour
         }
         _commands.Clear();
         _slot = 0;
+        _possessedSlot = -1;
     }
 
     private void HandleCommand(PlayerInputCommand command)

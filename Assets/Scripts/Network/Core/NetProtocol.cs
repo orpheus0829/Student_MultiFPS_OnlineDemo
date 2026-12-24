@@ -955,6 +955,49 @@ public static class NetProtocol
         return true;
     }
 
+    public static byte[] EncodePossessRequest(byte slot)
+    {
+        return new byte[] { slot };
+    }
+
+    public static bool TryDecodePossessRequest(
+        byte[] data,
+        int offset,
+        int length,
+        out byte slot)
+    {
+        slot = 0;
+        if (data == null || length < 1)
+        {
+            return false;
+        }
+        slot = data[offset];
+        return true;
+    }
+
+    public static byte[] EncodePossessionResult(bool ok, byte slot)
+    {
+        return new byte[] { (byte)(ok ? 1 : 0), slot };
+    }
+
+    public static bool TryDecodePossessionResult(
+        byte[] data,
+        int offset,
+        int length,
+        out bool ok,
+        out byte slot)
+    {
+        ok = false;
+        slot = 0;
+        if (data == null || length < 2)
+        {
+            return false;
+        }
+        ok = data[offset] != 0;
+        slot = data[offset + 1];
+        return true;
+    }
+
     public static byte[] EncodeReplayChunk(byte channel, uint offset,
         uint totalLength, byte[] data, int offsetInData, int count)
     {

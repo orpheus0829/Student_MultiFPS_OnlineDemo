@@ -161,8 +161,78 @@ public sealed class LocalPlayerSpectatorCtrl : MonoBehaviour
                 !GameplayModalSession.IsAnyActive &&
                 InputMgr.instance && InputMgr.instance.WasPressedThisFrame(GJInputAction.Interact))
             {
-                TryPossessViewedPlayer();
+                TryRequestPossession();
             }
+        }
+    }
+
+    public bool TryRequestPossession()
+    {
+        if (!CanPossessViewedPlayer())
+        {
+            return false;
+        }
+        NetworkMgr manager = NetworkMgr.Existing;
+        if (manager != null && manager.IsClient)
+        {
+            manager.SendToHost(NetMessageId.PossessRequest,
+                NetProtocol.EncodePossessRequest((byte)_viewedParticipant.Slot));
+            return true;
+        }
+        return TryPossessViewedPlayer();
+    }
+
+    public int NetworkPossessedSlot
+    {
+        get { return _possessionLease != null ? _possessionLease.Slot : -1; }
+    }
+
+    public void ApplyNetworkPossessionResult(bool ok, byte slot)
+    {
+        if (!ok)
+        {
+            WordNote.ShowTransient("夺舍失败", 2f);
+            return;
+        }
+        if (_state == SpectatorState.Possessing)
+        {
+            return;
+        }
+        MatchParticipant target = _match ? _match.GetParticipantBySlot(slot) : null;
+        if (target == null || !target.IsAI || !target.Info)
+        {
+            return;
+        }
+        PlayerControlAuthorityCtrl targetAuthority =
+            target.Info.GetComponent<PlayerControlAuthorityCtrl>();
+        if (!targetAuthority || !_homeAuthority)
+        {
+            return;
+        }
+        _homeLife?.SuspendAutomaticRespawnUntilRoundReset();
+        _homeAuthority.SetAuthority(PlayerControlAuthority.RemotePlayer);
+        targetAuthority.SetAuthority(PlayerControlAuthority.LocalPlayer);
+        _possessionLease = target;
+        _controlledParticipant = target;
+        _environment?.SetPresentationOverride(target.Info.gameObject);
+        _viewedView?.ReleaseObservation(this);
+        _overlay?.HideImmediate();
+        _deathDamageCard?.Hide();
+        _damageByTarget.Clear();
+        _moveHeld = false;
+        _state = SpectatorState.Possessing;
+    }
+
+    public void ApplyNetworkPossessionEnd()
+    {
+        if (_possessionLease == null)
+        {
+            return;
+        }
+        RevokePossessionLease(true);
+        if (_state == SpectatorState.Possessing)
+        {
+            _state = SpectatorState.Spectating;
         }
     }
 

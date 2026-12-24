@@ -134,7 +134,7 @@ public sealed class NetworkAvatarFactory : MonoBehaviour
         SetComponentEnabled<PlayerAimCtrl>(instance, hostAuthority);
         SetComponentEnabled<WeaponCombatCtrl>(instance, hostAuthority);
         SetComponentEnabled<WeaponActionCtrl>(instance, hostAuthority);
-        SetComponentEnabled<FirstPersonCameraCtrl>(instance, false);
+        SetComponentEnabled<FirstPersonCameraCtrl>(instance, hostAuthority);
         CharacterController characterController =
             instance.GetComponent<CharacterController>();
         if (characterController)

@@ -1115,7 +1115,8 @@ namespace GunDemo.Tests
                 Get(restored[0], "Weapons"));
             System.Collections.IList stats = (System.Collections.IList)converted;
             Assert.That(stats.Count, Is.EqualTo(1));
-            Assert.That(Get(stats[0], "Kills"), Is.EqualTo(5));
+            Assert.That(stats[0].GetType().GetField("Kills").GetValue(stats[0]),
+                Is.EqualTo(5));
         }
 
         [Test]
@@ -1142,6 +1143,26 @@ namespace GunDemo.Tests
             object[] completeArgs = { complete, 0, complete.Length, (byte)0 };
             Assert.That(Static("NetProtocol", "TryDecodeReplayComplete", completeArgs), Is.True);
             Assert.That(completeArgs[3], Is.EqualTo((byte)1));
+        }
+
+        [Test]
+        public void PossessionMessagesRoundTrip()
+        {
+            byte[] request = (byte[])Static("NetProtocol", "EncodePossessRequest", (byte)7);
+            object[] requestArgs = { request, 0, request.Length, (byte)0 };
+            Assert.That(Static("NetProtocol", "TryDecodePossessRequest", requestArgs), Is.True);
+            Assert.That(requestArgs[3], Is.EqualTo((byte)7));
+            byte[] result = (byte[])Static("NetProtocol", "EncodePossessionResult",
+                true, (byte)4);
+            object[] resultArgs = { result, 0, result.Length, false, (byte)0 };
+            Assert.That(Static("NetProtocol", "TryDecodePossessionResult", resultArgs), Is.True);
+            Assert.That(resultArgs[3], Is.EqualTo(true));
+            Assert.That(resultArgs[4], Is.EqualTo((byte)4));
+            byte[] denied = (byte[])Static("NetProtocol", "EncodePossessionResult",
+                false, (byte)9);
+            object[] deniedArgs = { denied, 0, denied.Length, true, (byte)0 };
+            Assert.That(Static("NetProtocol", "TryDecodePossessionResult", deniedArgs), Is.True);
+            Assert.That(deniedArgs[3], Is.EqualTo(false));
         }
 
         [Test]

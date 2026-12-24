@@ -137,6 +137,7 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
         gameObject.AddComponent<NetworkInputFeeder>();
         gameObject.AddComponent<NetworkReplayTransfer>();
         gameObject.AddComponent<NetworkMatchEvents>();
+        gameObject.AddComponent<NetworkPossessionAuthority>();
     }
 
     private void OnDestroy()

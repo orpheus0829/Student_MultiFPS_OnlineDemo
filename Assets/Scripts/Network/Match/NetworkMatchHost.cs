@@ -10,6 +10,7 @@ public sealed class NetworkMatchHost : MonoBehaviour
 
     private NetworkMgr _manager;
     private NetEntityRegistry _registry;
+    private NetworkPossessionAuthority _possession;
     private uint _sequence;
     private float _nextSnapshot;
 
@@ -140,12 +141,29 @@ public sealed class NetworkMatchHost : MonoBehaviour
             return;
         }
         MatchParticipant owner = FindParticipant(match, participant.ParticipantId);
-        if (owner == null || owner.Slot != batch.Slot)
+        if (owner == null)
         {
             return;
         }
-        GameObject actor;
-        if (_registry == null || !_registry.TryGet(owner.Slot, out actor) || !actor)
+        if (_possession == null)
+        {
+            _possession = GetComponent<NetworkPossessionAuthority>();
+        }
+        GameObject actor = null;
+        bool leased = _possession != null &&
+            _possession.TryGetLeaseSlot(participant.ParticipantId, out int leasedSlot) &&
+            leasedSlot == batch.Slot &&
+            _possession.TryGetRoutedActor(participant.ParticipantId, out actor);
+        if (!leased && owner.Slot != batch.Slot)
+        {
+            return;
+        }
+        if (!leased && (_registry == null ||
+            !_registry.TryGet(owner.Slot, out actor)))
+        {
+            return;
+        }
+        if (!actor)
         {
             return;
         }
