@@ -25,6 +25,7 @@ public sealed class WorldModeSelectPanel : MonoBehaviour
     private RoomBrowserMode _mode;
     private bool _opened;
     private bool _closing;
+    private int _openedFrame;
 
     public event Action Closed;
 
@@ -75,6 +76,7 @@ public sealed class WorldModeSelectPanel : MonoBehaviour
         }
         _opened = true;
         _closing = false;
+        _openedFrame = Time.frameCount;
         _interactor = interactor;
         GameplayEventSystemUtility.Ensure();
         _modal = new GameplayModalSession(this, interactor);
@@ -86,6 +88,35 @@ public sealed class WorldModeSelectPanel : MonoBehaviour
             _presentation.Closed += HandlePresentationClosed;
             _presentation.Open(true, false);
         }
+    }
+
+    private void Update()
+    {
+        if (!_opened || _closing || Time.frameCount == _openedFrame)
+        {
+            return;
+        }
+        if (_presentation && _presentation.IsTransitioning)
+        {
+            return;
+        }
+        if (!InputMgr.instance ||
+            !InputMgr.instance.WasPressedThisFrame(GJInputAction.Settings) ||
+            InputMgr.instance.BindingService?.IsRebinding == true)
+        {
+            return;
+        }
+        if (_roomCreatePage && _roomCreatePage.activeSelf)
+        {
+            HandleCreateBack();
+            return;
+        }
+        if (_roomListPage && _roomListPage.activeSelf)
+        {
+            HandleListBack();
+            return;
+        }
+        Close();
     }
 
     public void Close()
