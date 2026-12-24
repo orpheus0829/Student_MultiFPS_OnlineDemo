@@ -103,12 +103,12 @@ public sealed class RoomTeammateStatusUI : MonoBehaviour
             MatchParticipant participant = roster[i];
             PlayerInfo player = participant.Info;
             if (!player || player == _localPlayer || player == _viewOwner ||
-                !participant.Health ||
-                !_match.IsFriendly(_localPlayer, player))
+                !participant.Health)
             {
                 continue;
             }
-            AddPlate(player, participant.Health);
+            AddPlate(player, participant.Health,
+                _match.IsFriendly(_localPlayer, player));
         }
     }
 
@@ -125,12 +125,13 @@ public sealed class RoomTeammateStatusUI : MonoBehaviour
         }
     }
 
-    private void AddPlate(PlayerInfo player, CharacterHealth health)
+    private void AddPlate(PlayerInfo player, CharacterHealth health, bool friendly = true)
     {
         if (_plates.ContainsKey(player)) return;
         RoomTeammateNameplateView plate = Instantiate(_nameplatePrefab);
         plate.name = "队友状态_" + player.PlayerName;
         plate.Bind(player, health, _camera);
+        plate.SetSideColor(friendly);
         plate.SetBombCarrier(_match && player == _match.BombCarrier);
         _plates.Add(player, plate);
     }
@@ -158,7 +159,7 @@ public sealed class RoomTeammateStatusUI : MonoBehaviour
         if (!player || player == _localPlayer || player == _viewOwner ||
             !player.gameObject.activeInHierarchy) return false;
         if (_match && _match.State != MatchState.Idle)
-            return _match.IsFriendly(_localPlayer, player);
+            return true;
         return player.TryGetComponent(out RoomPlayerIdentity _);
     }
 

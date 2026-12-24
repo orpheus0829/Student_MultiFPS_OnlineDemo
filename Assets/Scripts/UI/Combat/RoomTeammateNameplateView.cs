@@ -18,6 +18,18 @@ public sealed class RoomTeammateNameplateView : MonoBehaviour
     private CharacterHealth _health;
     private GameObject _playerObject;
     private Camera _camera;
+    private bool _friendly = true;
+
+    public void SetSideColor(bool friendly)
+    {
+        _friendly = friendly;
+        if (_nameText)
+        {
+            _nameText.color = friendly
+                ? new Color32(146, 205, 255, 255)
+                : new Color32(255, 132, 120, 255);
+        }
+    }
 
     public void Bind(PlayerInfo playerInfo, CharacterHealth health, Camera viewCamera)
     {
@@ -86,7 +98,10 @@ public sealed class RoomTeammateNameplateView : MonoBehaviour
     {
         if (!_playerObject) return;
         if (_nameText)
+        {
             _nameText.text = _playerInfo ? _playerInfo.PlayerName : "玩家";
+            SetSideColor(_friendly);
+        }
         if (_healthFill)
         {
             float normalized = _health

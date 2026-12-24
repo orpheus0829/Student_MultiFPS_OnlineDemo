@@ -323,9 +323,11 @@ public sealed class ScoreboardUI : MonoBehaviour
                     ? "空位 " + participant.Slot : participant.ConfiguredName;
             if (participant.IsAI) displayName += "  <color=#E6C85B>AI</color>";
             bool alive = participant.IsBound && participant.Health && !participant.Health.IsDead;
+            _rows[i].SetPing(ResolvePing(participant.ParticipantId));
             _rows[i].Bind(i + 1, displayName, participant.Kills, participant.Deaths,
                 participant.Assists, participant.Score, friendly,
-                participant.IsLocalPlayer, alive, false, _manager.State != MatchState.MatchOver);
+                participant.IsLocalPlayer, alive, false,
+                _manager.State != MatchState.MatchOver);
             BindParticipantIdentity(_rows[i], participant);
         }
         if (_teamDivider && !solo)
@@ -364,6 +366,7 @@ public sealed class ScoreboardUI : MonoBehaviour
             if (!player || !player.isActiveAndEnabled) continue;
             bool isLocal = player == local;
             string playerName = player.PlayerInfo ? player.PlayerInfo.PlayerName : "玩家";
+            _rows[row].SetPing(ResolvePing(player.ParticipantId));
             _rows[row].Bind(row + 1, playerName, 0, 0, 0, 0,
                 true, isLocal, true, true);
             PlayerCharacterModelCtrl models = player.GetComponent<PlayerCharacterModelCtrl>();
@@ -377,6 +380,27 @@ public sealed class ScoreboardUI : MonoBehaviour
             kickRow.Bind(player.ParticipantId, RoomRowClickHandler != null);
             row++;
         }
+    }
+
+    private static int ResolvePing(string participantId)
+    {
+        NetworkMgr network = NetworkMgr.Existing;
+        if (network == null || !network.IsOnline ||
+            string.IsNullOrEmpty(participantId))
+        {
+            return -1;
+        }
+        IReadOnlyList<NetParticipantEntry> roster = network.Roster;
+        for (int i = 0; i < roster.Count; i++)
+        {
+            NetParticipantEntry entry = roster[i];
+            if (entry != null &&
+                string.Equals(entry.ParticipantId, participantId, StringComparison.Ordinal))
+            {
+                return entry.LatencyMs;
+            }
+        }
+        return -1;
     }
 
     private void BindParticipantIdentity(ScoreboardPlayerRowUI row, MatchParticipant participant)

@@ -5,6 +5,12 @@ using UnityEngine;
 public sealed class NetworkChatRelay : MonoBehaviour
 {
     public const string LobbyContext = "Lobby";
+    public const string MatchContext = "Match";
+
+    public static string ResolveContext(NetworkState state)
+    {
+        return state == NetworkState.InMatch ? MatchContext : LobbyContext;
+    }
 
     private NetworkMgr _manager;
 
@@ -69,33 +75,35 @@ public sealed class NetworkChatRelay : MonoBehaviour
         string text, ChatChannel channel, int team)
     {
         if (_manager == null || _manager.Role == NetworkRole.Offline ||
-            !string.Equals(context, LobbyContext, StringComparison.Ordinal))
+            (!string.Equals(context, LobbyContext, StringComparison.Ordinal) &&
+            !string.Equals(context, MatchContext, StringComparison.Ordinal)))
         {
             return false;
         }
         if (_manager.IsHost)
         {
-            PublishLobby(senderId, senderName, text, channel, team, true);
+            Publish(context, senderId, senderName, text, channel, team);
             return true;
         }
-        if (_manager.SendToHost(NetMessageId.ChatSend, NetProtocol.EncodeChatSend(text)))
-        {
-            return true;
-        }
-        return false;
+        NetChatMessage message = new NetChatMessage(senderId, senderName, text,
+            (byte)channel, team, Time.unscaledTime);
+        return _manager.SendToHost(NetMessageId.ChatSend,
+            NetProtocol.EncodeChatMessage(message));
     }
 
     private bool HandleSignalNotice(string context, string text, int team)
     {
         if (_manager == null || _manager.Role == NetworkRole.Offline ||
-            !string.Equals(context, LobbyContext, StringComparison.Ordinal))
+            (!string.Equals(context, LobbyContext, StringComparison.Ordinal) &&
+            !string.Equals(context, MatchContext, StringComparison.Ordinal)))
         {
             return false;
         }
-        ChatChannel channel = ChatChannel.Notice;
+        ChatChannel channel = context == MatchContext
+            ? ChatChannel.TeamNotice : ChatChannel.Notice;
         if (_manager.IsHost)
         {
-            PublishLobby(string.Empty, string.Empty, text, channel, team, true);
+            Publish(context, string.Empty, string.Empty, text, channel, team);
             return true;
         }
         NetChatMessage message = new NetChatMessage(string.Empty, string.Empty, text,
@@ -104,13 +112,13 @@ public sealed class NetworkChatRelay : MonoBehaviour
             NetProtocol.EncodeChatMessage(message));
     }
 
-    private void PublishLobby(string senderId, string senderName, string text,
-        ChatChannel channel, int team, bool broadcast)
+    private void Publish(string context, string senderId, string senderName,
+        string text, ChatChannel channel, int team)
     {
         NetChatMessage message = new NetChatMessage(senderId, senderName, text,
             (byte)channel, team, Time.unscaledTime);
-        LocalChatService.PublishFromHost(LobbyContext, ToEntry(message));
-        if (broadcast && _manager != null)
+        LocalChatService.PublishFromHost(context, ToEntry(message));
+        if (_manager != null)
         {
             _manager.BroadcastToParticipants(NetMessageId.ChatMessage,
                 NetProtocol.EncodeChatMessage(message));
@@ -132,20 +140,31 @@ public sealed class NetworkChatRelay : MonoBehaviour
             }
             ChatChannel channel = notice.Channel == (byte)ChatChannel.TeamNotice
                 ? ChatChannel.TeamNotice : ChatChannel.Notice;
-            PublishLobby(participant.ParticipantId, participant.DisplayName,
-                notice.Text, channel, notice.Team, true);
+            Publish(ResolveContext(_manager.State), string.Empty, string.Empty,
+                notice.Text, channel, notice.Team);
             return;
         }
         if (packet.Type != NetMessageId.ChatSend)
         {
             return;
         }
-        if (!NetProtocol.TryDecodeChatSend(packet.Payload, 0, packet.Payload.Length, out string text))
+        string context = ResolveContext(_manager.State);
+        if (NetProtocol.TryDecodeChatMessage(packet.Payload, 0,
+            packet.Payload.Length, out NetChatMessage chat))
+        {
+            ChatChannel channel = chat.Channel == (byte)ChatChannel.Team
+                ? ChatChannel.Team : ChatChannel.Global;
+            Publish(context, participant.ParticipantId, participant.DisplayName,
+                chat.Text, channel, chat.Team);
+            return;
+        }
+        if (!NetProtocol.TryDecodeChatSend(packet.Payload, 0,
+            packet.Payload.Length, out string text))
         {
             return;
         }
-        PublishLobby(participant.ParticipantId, participant.DisplayName, text,
-            ChatChannel.Global, -1, true);
+        Publish(context, participant.ParticipantId, participant.DisplayName,
+            text, ChatChannel.Global, -1);
     }
 
     private void HandleClientPacketReceived(NetPacket packet)
@@ -159,7 +178,9 @@ public sealed class NetworkChatRelay : MonoBehaviour
         {
             return;
         }
-        LocalChatService.PublishFromHost(LobbyContext, ToEntry(message));
+        LocalChatService.PublishFromHost(
+            ResolveContext(_manager != null ? _manager.State : NetworkState.Lobby),
+            ToEntry(message));
     }
 
     private void HandleJoinedRoom()
@@ -174,5 +195,6 @@ public sealed class NetworkChatRelay : MonoBehaviour
     private void HandleDisconnected(NetDisconnectReason reason)
     {
         LocalChatService.Clear(LobbyContext);
+        LocalChatService.Clear(MatchContext);
     }
 }

@@ -1166,6 +1166,17 @@ namespace GunDemo.Tests
         }
 
         [Test]
+        public void ChatRelayResolvesMatchContext()
+        {
+            Assert.That(Static("NetworkChatRelay", "ResolveContext",
+                EnumValue("NetworkState", "Lobby")), Is.EqualTo("Lobby"));
+            Assert.That(Static("NetworkChatRelay", "ResolveContext",
+                EnumValue("NetworkState", "InMatch")), Is.EqualTo("Match"));
+            Assert.That((string)RuntimeType("NetworkChatRelay").GetField("MatchContext",
+                BindingFlags.Public | BindingFlags.Static).GetValue(null), Is.EqualTo("Match"));
+        }
+
+        [Test]
         public void RoomLifecycleUsesLobbySceneConstants()
         {
             Assert.That((string)RuntimeType("NetworkRoomLifecycle").GetField("LobbySceneName",

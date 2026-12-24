@@ -19,6 +19,13 @@ public sealed class ScoreboardPlayerRowUI : MonoBehaviour
     [SerializeField] private TMP_Text _assistsText;
     [SerializeField] private TMP_Text _scoreText;
 
+    private int _ping = -1;
+
+    public void SetPing(int ping)
+    {
+        _ping = ping;
+    }
+
     public void Bind(int rank, string playerName, int kills, int deaths, int assists,
         int score, bool friendly, bool local, bool alive, bool roomOnly, bool showLifeState = true)
     {
@@ -35,6 +42,10 @@ public sealed class ScoreboardPlayerRowUI : MonoBehaviour
         if (_nameText)
         {
             string suffix = local ? "  <color=#FFE174>你</color>" : string.Empty;
+            if (_ping >= 0)
+            {
+                suffix += "  <color=#8AA0B8>" + _ping + "ms</color>";
+            }
             _nameText.text = playerName + suffix;
             _nameText.color = local ? Color.white : new Color32(224, 226, 231, 255);
             if (_nameLayout)
@@ -62,6 +73,7 @@ public sealed class ScoreboardPlayerRowUI : MonoBehaviour
 
     public void Clear()
     {
+        _ping = -1;
         SetIdentityVisuals(null, null, false);
         gameObject.SetActive(false);
     }
