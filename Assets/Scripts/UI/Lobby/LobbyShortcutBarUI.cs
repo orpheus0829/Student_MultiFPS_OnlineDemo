@@ -215,7 +215,7 @@ public sealed class LobbyShortcutBarUI : MonoBehaviour
     private static bool IsInRemoteRoom()
     {
         NetworkMgr mgr = NetworkMgr.Existing;
-        return mgr != null && mgr.Role == NetworkRole.Client;
+        return mgr != null && mgr.Role != NetworkRole.Offline;
     }
 
     private void ExecuteAction(GJInputAction action)
