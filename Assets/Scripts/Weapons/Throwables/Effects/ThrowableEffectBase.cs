@@ -49,6 +49,7 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
     public const float BounceFriction = 0.6f;
 
     public bool VisualOnly { get; set; }
+    public static event System.Action<ThrowableEffectBase, Vector3, string> NetworkDetonated;
 
     private void Awake()
     {
@@ -692,6 +693,16 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
         ThrowableEffectAudio.Play(Definition, transform.position, this,
             _instigator ? _instigator.transform : transform);
         Detonate();
+        if (!VisualOnly && !GameplaySimulation.IsReplay(this))
+        {
+            NetworkDetonated?.Invoke(this, transform.position, _definition.Basic.WeaponId);
+        }
+    }
+
+    public void DetonateVisualOnlyNow()
+    {
+        VisualOnly = true;
+        DetonateNow();
     }
 
     internal static bool HasClearImpactPath(

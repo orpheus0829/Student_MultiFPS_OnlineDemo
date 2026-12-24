@@ -92,6 +92,7 @@ public sealed class WeaponCombatCtrl : MonoBehaviour
     public event Action<int, int> AmmoChanged;
     public event Action<WeaponAmmoSimulationState> WeaponAmmoChanged;
     public event Action<WeaponDefinitionSO> ShotFired;
+    public string ProjectileResourceId { get { return _projectileResourceId; } }
     public event Action<WeaponDefinitionSO, WeaponProjectileCtrl, Ray> ProjectileLaunched;
 
     public WeaponCombatSimulationState CaptureActionState()

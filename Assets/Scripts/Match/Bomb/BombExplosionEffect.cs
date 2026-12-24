@@ -11,6 +11,7 @@ public sealed class BombExplosionEffect : MonoBehaviour
     private const string ExplosionChannel = "throwable_explosion";
 
     private static readonly Stack<BombExplosionEffect> Pool = new Stack<BombExplosionEffect>();
+    public static event System.Action<Vector3, float> ExplosionSpawned;
     private static Shader _cachedParticleShader;
     private static Texture2D _sharedParticleTexture;
     private static Material _sharedFireMaterial;
@@ -37,9 +38,17 @@ public sealed class BombExplosionEffect : MonoBehaviour
         if (normalized <= 0f) _flashLight.enabled = false;
     }
 
-    public static void Spawn(Vector3 worldPosition, float scale, Component owner = null)
+    public static void Spawn(
+        Vector3 worldPosition,
+        float scale,
+        Component owner = null,
+        bool broadcast = true)
     {
         float clampedScale = Mathf.Max(0.01f, scale);
+        if (broadcast && !GameplaySimulation.IsReplay(owner))
+        {
+            ExplosionSpawned?.Invoke(worldPosition, clampedScale);
+        }
         bool allowPool = !owner || GameplaySimulation.GetContext(owner) == null;
 
         BombExplosionEffect effect = null;

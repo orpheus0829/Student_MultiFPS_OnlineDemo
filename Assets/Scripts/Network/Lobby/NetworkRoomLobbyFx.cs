@@ -22,6 +22,8 @@ public sealed class NetworkRoomLobbyFx : MonoBehaviour
     private Task _catalogTask;
     private float _targetScanTimer;
     private bool _subscribed;
+    private bool _suppressEvents;
+    private bool _suppressTargetBroadcast;
 
     private void OnEnable()
     {
@@ -33,6 +35,11 @@ public sealed class NetworkRoomLobbyFx : MonoBehaviour
         _manager.HostPacketReceived += HandleHostPacket;
         _manager.ClientPacketReceived += HandleClientPacket;
         _manager.StateChanged += HandleStateChanged;
+        BulletImpactCtrl.ImpactCreated += HandleImpactCreated;
+        BulletImpactCtrl.BloodMistCreated += HandleBloodMistCreated;
+        PlayerMeleeCombatCtrl.MeleeEffectCreated += HandleMeleeEffectCreated;
+        ThrowableEffectBase.NetworkDetonated += HandleThrowableDetonated;
+        BombExplosionEffect.ExplosionSpawned += HandleBombExplosion;
         _subscribed = true;
     }
 
@@ -45,15 +52,25 @@ public sealed class NetworkRoomLobbyFx : MonoBehaviour
             _manager.StateChanged -= HandleStateChanged;
             _subscribed = false;
         }
+        BulletImpactCtrl.ImpactCreated -= HandleImpactCreated;
+        BulletImpactCtrl.BloodMistCreated -= HandleBloodMistCreated;
+        PlayerMeleeCombatCtrl.MeleeEffectCreated -= HandleMeleeEffectCreated;
+        ThrowableEffectBase.NetworkDetonated -= HandleThrowableDetonated;
+        BombExplosionEffect.ExplosionSpawned -= HandleBombExplosion;
         UnbindLocalPlayer();
         UnbindTargets();
     }
 
     private void Update()
     {
-        if (!IsRoomActive())
+        if (!IsSessionActive())
         {
             UnbindLocalPlayer();
+            UnbindTargets();
+            return;
+        }
+        if (!IsRoomLobby())
+        {
             UnbindTargets();
             return;
         }
@@ -66,15 +83,43 @@ public sealed class NetworkRoomLobbyFx : MonoBehaviour
         }
     }
 
-    private bool IsRoomActive()
+    private bool IsSessionActive()
+    {
+        if (_manager == null || _manager.Role == NetworkRole.Offline)
+        {
+            return false;
+        }
+        if (_manager.State == NetworkState.Hosting ||
+            _manager.State == NetworkState.Lobby)
+        {
+            return SceneManager.GetActiveScene().name == LobbySceneName;
+        }
+        return _manager.State == NetworkState.InMatch;
+    }
+
+    private bool IsRoomLobby()
     {
         return _manager != null && _manager.IsInRoomLobby &&
             SceneManager.GetActiveScene().name == LobbySceneName;
     }
 
+    private bool CanPublishLocalFx()
+    {
+        if (_suppressEvents || !IsSessionActive() ||
+            string.IsNullOrWhiteSpace(_manager.LocalParticipantId))
+        {
+            return false;
+        }
+        if (_manager.State == NetworkState.InMatch)
+        {
+            return _manager.IsHost;
+        }
+        return _manager.IsHost || _manager.IsClient;
+    }
+
     private void HandleStateChanged(NetworkState previous, NetworkState current)
     {
-        if (!IsRoomActive())
+        if (!IsSessionActive())
         {
             UnbindLocalPlayer();
             UnbindTargets();
@@ -99,6 +144,7 @@ public sealed class NetworkRoomLobbyFx : MonoBehaviour
         if (_boundCombat)
         {
             _boundCombat.ShotFired += HandleShotFired;
+            _boundCombat.ProjectileLaunched += HandleProjectileLaunched;
         }
         _boundThrowable = local.GetComponent<PlayerThrowableCtrl>();
         if (_boundThrowable)
@@ -112,6 +158,7 @@ public sealed class NetworkRoomLobbyFx : MonoBehaviour
         if (_boundCombat)
         {
             _boundCombat.ShotFired -= HandleShotFired;
+            _boundCombat.ProjectileLaunched -= HandleProjectileLaunched;
         }
         if (_boundThrowable)
         {
@@ -175,7 +222,7 @@ public sealed class NetworkRoomLobbyFx : MonoBehaviour
 
     private void HandleShotFired(WeaponDefinitionSO definition)
     {
-        if (!IsRoomActive() || !_boundPlayer || string.IsNullOrWhiteSpace(_manager.LocalParticipantId))
+        if (!CanPublishLocalFx() || !_boundPlayer)
         {
             return;
         }
@@ -197,7 +244,7 @@ public sealed class NetworkRoomLobbyFx : MonoBehaviour
         Vector3 position,
         Vector3 velocity)
     {
-        if (!IsRoomActive() || !definition || string.IsNullOrWhiteSpace(_manager.LocalParticipantId))
+        if (!CanPublishLocalFx() || !definition)
         {
             return;
         }
@@ -205,9 +252,118 @@ public sealed class NetworkRoomLobbyFx : MonoBehaviour
             position, velocity, definition.Basic.WeaponId, definition.FuseDuration, -1));
     }
 
+    private void HandleProjectileLaunched(
+        WeaponDefinitionSO definition,
+        WeaponProjectileCtrl projectile,
+        Ray shotRay)
+    {
+        if (!CanPublishLocalFx() || !projectile || !_boundCombat ||
+            string.IsNullOrWhiteSpace(_boundCombat.ProjectileResourceId))
+        {
+            return;
+        }
+        Publish(new NetRoomFxMessage(NetRoomFxKind.Projectile, _manager.LocalParticipantId,
+            shotRay.origin, shotRay.direction, _boundCombat.ProjectileResourceId,
+            definition && definition.Damage != null ? definition.Damage.ProjectileSpeed : 0f,
+            -1, definition && definition.Damage != null ? definition.Damage.MaximumHitRange : 0f));
+    }
+
+    private void HandleImpactCreated(
+        BulletImpactCtrl controller,
+        Vector3 position,
+        Vector3 normal,
+        int surface)
+    {
+        if (!CanPublishLocalFx())
+        {
+            return;
+        }
+        if (IsRoomLobby() && !IsLocalPlayerController(controller))
+        {
+            return;
+        }
+        Publish(new NetRoomFxMessage(NetRoomFxKind.Impact, _manager.LocalParticipantId,
+            position, normal, string.Empty, 0f, -1, 1f, surface));
+    }
+
+    private void HandleBloodMistCreated(
+        BulletImpactCtrl controller,
+        Vector3 position,
+        Vector3 direction)
+    {
+        if (!CanPublishLocalFx())
+        {
+            return;
+        }
+        if (IsRoomLobby() && !IsLocalPlayerController(controller))
+        {
+            return;
+        }
+        Publish(new NetRoomFxMessage(NetRoomFxKind.BloodMist, _manager.LocalParticipantId,
+            position, direction, string.Empty, 0f, -1));
+    }
+
+    private void HandleMeleeEffectCreated(
+        PlayerMeleeCombatCtrl controller,
+        Vector3 position,
+        Vector3 direction,
+        float scale)
+    {
+        if (!CanPublishLocalFx() || !controller)
+        {
+            return;
+        }
+        if (IsRoomLobby() && !IsLocalPlayerController(controller))
+        {
+            return;
+        }
+        Publish(new NetRoomFxMessage(NetRoomFxKind.Melee, _manager.LocalParticipantId,
+            position, direction, string.Empty, 0f, -1, scale));
+    }
+
+    private void HandleThrowableDetonated(
+        ThrowableEffectBase effect,
+        Vector3 position,
+        string weaponId)
+    {
+        if (!CanPublishLocalFx() || !effect || string.IsNullOrWhiteSpace(weaponId))
+        {
+            return;
+        }
+        if (IsRoomLobby() && !IsLocalPlayerController(effect))
+        {
+            return;
+        }
+        Publish(new NetRoomFxMessage(NetRoomFxKind.ThrowableDetonate,
+            _manager.LocalParticipantId, position, Vector3.zero, weaponId, 0f, -1));
+    }
+
+    private void HandleBombExplosion(Vector3 worldPosition, float scale)
+    {
+        if (!CanPublishLocalFx())
+        {
+            return;
+        }
+        Publish(new NetRoomFxMessage(NetRoomFxKind.Explosion,
+            _manager.LocalParticipantId, worldPosition, Vector3.zero,
+            string.Empty, 0f, -1, scale));
+    }
+
+    private bool IsLocalPlayerController(Component component)
+    {
+        if (!component || !_boundPlayer)
+        {
+            return false;
+        }
+        return component.gameObject == _boundPlayer ||
+            component.transform.IsChildOf(_boundPlayer.transform);
+    }
+
     private void NotifyTargetDied(RangeTargetCtrl target)
     {
-        if (!IsRoomActive() || !target || string.IsNullOrWhiteSpace(_manager.LocalParticipantId))
+        if (_suppressTargetBroadcast ||
+            !IsRoomLobby() ||
+            string.IsNullOrWhiteSpace(_manager.LocalParticipantId))
         {
             return;
         }
@@ -231,7 +387,7 @@ public sealed class NetworkRoomLobbyFx : MonoBehaviour
 
     private void Publish(NetRoomFxMessage message)
     {
-        if (message == null || !IsRoomActive())
+        if (message == null || !IsSessionActive() || _suppressEvents)
         {
             return;
         }
@@ -248,12 +404,17 @@ public sealed class NetworkRoomLobbyFx : MonoBehaviour
 
     private void HandleHostPacket(NetworkParticipant participant, NetPacket packet)
     {
-        if (packet == null || packet.Type != NetMessageId.RoomFx || !_manager || !_manager.IsHost)
+        if (packet == null || packet.Type != NetMessageId.RoomFx ||
+            !_manager || !_manager.IsHost || !IsSessionActive())
         {
             return;
         }
         NetRoomFxMessage message;
         if (!NetProtocol.TryDecodeRoomFx(packet.Payload, 0, packet.Payload.Length, out message))
+        {
+            return;
+        }
+        if (!string.Equals(participant.ParticipantId, message.ParticipantId, StringComparison.Ordinal))
         {
             return;
         }
@@ -262,7 +423,8 @@ public sealed class NetworkRoomLobbyFx : MonoBehaviour
 
     private void HandleClientPacket(NetPacket packet)
     {
-        if (packet == null || packet.Type != NetMessageId.RoomFx || !_manager || !_manager.IsClient)
+        if (packet == null || packet.Type != NetMessageId.RoomFx ||
+            !_manager || !_manager.IsClient || !IsSessionActive())
         {
             return;
         }
@@ -271,7 +433,8 @@ public sealed class NetworkRoomLobbyFx : MonoBehaviour
         {
             return;
         }
-        if (string.Equals(message.ParticipantId, _manager.LocalParticipantId, StringComparison.Ordinal))
+        if (_manager.State != NetworkState.InMatch &&
+            string.Equals(message.ParticipantId, _manager.LocalParticipantId, StringComparison.Ordinal))
         {
             return;
         }
@@ -280,21 +443,81 @@ public sealed class NetworkRoomLobbyFx : MonoBehaviour
 
     private void ApplyFx(NetRoomFxMessage message)
     {
-        if (!IsRoomActive() || message == null)
+        if (!IsSessionActive() || message == null)
         {
             return;
         }
-        if (message.Kind == NetRoomFxKind.Shot)
+        _suppressEvents = true;
+        try
         {
-            _ = PlayMuzzleFlashAsync(message.Position, message.Direction, message.ResourceId);
+            if (message.Kind == NetRoomFxKind.Shot)
+            {
+                _ = PlayMuzzleFlashAsync(message.Position, message.Direction, message.ResourceId);
+            }
+            else if (message.Kind == NetRoomFxKind.Throw)
+            {
+                _ = PlayThrowableAsync(message.Position, message.Direction,
+                    message.ResourceId, message.Fuse);
+            }
+            else if (message.Kind == NetRoomFxKind.TargetDied)
+            {
+                KillTarget(message.TargetIndex, message.Position);
+            }
+            else if (message.Kind == NetRoomFxKind.Impact)
+            {
+                ApplyImpact(message.Position, message.Direction, message.Surface);
+            }
+            else if (message.Kind == NetRoomFxKind.BloodMist)
+            {
+                ApplyBloodMist(message.Position, message.Direction);
+            }
+            else if (message.Kind == NetRoomFxKind.Melee)
+            {
+                PlayerMeleeCombatCtrl.ApplyRemoteMeleeEffect(
+                    message.Position, message.Direction, message.Scale);
+            }
+            else if (message.Kind == NetRoomFxKind.Projectile)
+            {
+                _ = PlayProjectileAsync(message.Position, message.ResourceId, message.Fuse);
+            }
+            else if (message.Kind == NetRoomFxKind.Explosion)
+            {
+                BombExplosionEffect.Spawn(message.Position, message.Scale, null, false);
+            }
+            else if (message.Kind == NetRoomFxKind.ThrowableDetonate)
+            {
+                _ = PlayThrowableDetonationAsync(message.Position, message.ResourceId);
+            }
         }
-        else if (message.Kind == NetRoomFxKind.Throw)
+        finally
         {
-            _ = PlayThrowableAsync(message.Position, message.Direction, message.ResourceId, message.Fuse);
+            _suppressEvents = false;
         }
-        else if (message.Kind == NetRoomFxKind.TargetDied)
+    }
+
+    private static void ApplyImpact(Vector3 position, Vector3 normal, int surface)
+    {
+        BulletImpactCtrl[] controllers = FindObjectsByType<BulletImpactCtrl>(FindObjectsSortMode.None);
+        for (int i = 0; i < controllers.Length; i++)
         {
-            KillTarget(message.TargetIndex, message.Position);
+            if (controllers[i] && controllers[i].isActiveAndEnabled)
+            {
+                controllers[i].ApplyRemoteImpact(position, normal, surface);
+                return;
+            }
+        }
+    }
+
+    private static void ApplyBloodMist(Vector3 position, Vector3 direction)
+    {
+        BulletImpactCtrl[] controllers = FindObjectsByType<BulletImpactCtrl>(FindObjectsSortMode.None);
+        for (int i = 0; i < controllers.Length; i++)
+        {
+            if (controllers[i] && controllers[i].isActiveAndEnabled)
+            {
+                controllers[i].ApplyRemoteBloodMist(position, direction);
+                return;
+            }
         }
     }
 
@@ -323,6 +546,39 @@ public sealed class NetworkRoomLobbyFx : MonoBehaviour
             particles[i].Play(true);
         }
         StartCoroutine(ReleaseAfter(flash, 0.12f));
+    }
+
+    private async Task PlayProjectileAsync(
+        Vector3 position,
+        string resourceId,
+        float speed)
+    {
+        ResourceMgr resources = ResourceMgr.instance;
+        if (!resources || string.IsNullOrWhiteSpace(resourceId))
+        {
+            return;
+        }
+        GameObject instance;
+        try
+        {
+            instance = await resources.InstantiateAsync(resourceId, position, Quaternion.identity);
+        }
+        catch (Exception)
+        {
+            return;
+        }
+        if (!instance || !this)
+        {
+            if (instance) resources.ReleaseInstance(instance);
+            return;
+        }
+        if (!instance.TryGetComponent(out WeaponProjectileCtrl projectile))
+        {
+            resources.ReleaseInstance(instance);
+            return;
+        }
+        projectile.VisualOnly = true;
+        StartCoroutine(ReleaseAfter(instance, 0.25f));
     }
 
     private async Task PlayThrowableAsync(
@@ -365,6 +621,44 @@ public sealed class NetworkRoomLobbyFx : MonoBehaviour
         effect.VisualOnly = true;
         effect.Launch(definition, null, velocity);
         StartCoroutine(ReleaseAfter(instance, Mathf.Max(1f, fuse + 3f)));
+    }
+
+    private async Task PlayThrowableDetonationAsync(Vector3 position, string weaponId)
+    {
+        ResourceMgr resources = ResourceMgr.instance;
+        if (!resources || string.IsNullOrWhiteSpace(weaponId))
+        {
+            return;
+        }
+        ThrowableWeaponDefinitionSO definition = await ResolveThrowableDefinition(weaponId);
+        if (!definition || !this || string.IsNullOrWhiteSpace(definition.ProjectilePrefabResourceId))
+        {
+            return;
+        }
+        GameObject instance;
+        try
+        {
+            instance = await resources.InstantiateAsync(
+                definition.ProjectilePrefabResourceId, position, Quaternion.identity);
+        }
+        catch (Exception)
+        {
+            return;
+        }
+        if (!instance || !this)
+        {
+            if (instance) resources.ReleaseInstance(instance);
+            return;
+        }
+        ThrowableEffectBase effect;
+        if (!instance.TryGetComponent(out effect))
+        {
+            resources.ReleaseInstance(instance);
+            return;
+        }
+        effect.Launch(definition, null, Vector3.zero);
+        effect.DetonateVisualOnlyNow();
+        StartCoroutine(ReleaseAfter(instance, 6f));
     }
 
     private async Task<ThrowableWeaponDefinitionSO> ResolveThrowableDefinition(string weaponId)
@@ -451,7 +745,16 @@ public sealed class NetworkRoomLobbyFx : MonoBehaviour
         }
         if (!target) return;
         CharacterHealth health = target.GetComponent<CharacterHealth>();
-        if (health) health.ApplyNetworkDamage(99999f);
+        if (!health || health.IsDead) return;
+        _suppressTargetBroadcast = true;
+        try
+        {
+            health.ApplyNetworkDamage(99999f);
+        }
+        finally
+        {
+            _suppressTargetBroadcast = false;
+        }
     }
 
     private IEnumerator ReleaseAfter(GameObject instance, float seconds)

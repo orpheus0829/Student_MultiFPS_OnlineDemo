@@ -35,6 +35,8 @@ public sealed class PlayerMeleeCombatCtrl : MonoBehaviour
     private Task _preparationTask;
     private bool _weaponDataLoaded;
 
+    public static event Action<PlayerMeleeCombatCtrl, Vector3, Vector3, float> MeleeEffectCreated;
+
     public event Action PunchStarted;
     public event Action<DamageResult> ImpactResolved;
     public event Action PunchCompleted;
@@ -323,6 +325,7 @@ public sealed class PlayerMeleeCombatCtrl : MonoBehaviour
             GameplaySimulation.RegisterPresentation(this, effect);
             effect.transform.localScale = Vector3.one * _hitEffectScale;
             _hitEffects.Enqueue(new ActiveHitEffect(effect, GameplaySimulation.Time(this) + 1.25f));
+            MeleeEffectCreated?.Invoke(this, bestCharacterPoint, -direction, _hitEffectScale);
         }
         ImpactResolved?.Invoke(result);
     }
@@ -402,6 +405,22 @@ public sealed class PlayerMeleeCombatCtrl : MonoBehaviour
             effect.SetActive(false);
             Destroy(effect);
         }
+    }
+
+    public static void ApplyRemoteMeleeEffect(
+        Vector3 position,
+        Vector3 direction,
+        float scale)
+    {
+        PlayerMeleeCombatCtrl controller = FindFirstObjectByType<PlayerMeleeCombatCtrl>();
+        if (!controller || !controller._hitEffectPrefab) return;
+        GameObject effect = Instantiate(
+            controller._hitEffectPrefab,
+            position,
+            Quaternion.LookRotation(direction, Vector3.up));
+        GameplaySimulation.RegisterPresentation(controller, effect);
+        effect.transform.localScale = Vector3.one * Mathf.Max(0.01f, scale);
+        Destroy(effect, 1.25f);
     }
 
     private readonly struct ActiveHitEffect

@@ -194,7 +194,14 @@ public enum NetRoomFxKind : byte
 {
     Shot = 1,
     Throw = 2,
-    TargetDied = 3
+    TargetDied = 3,
+    Impact = 4,
+    BloodMist = 5,
+    Melee = 6,
+    Projectile = 7,
+    Explosion = 8,
+    ThrowableDetonate = 9,
+    TargetPose = 10
 }
 
 public sealed class NetRoomFxMessage
@@ -206,6 +213,8 @@ public sealed class NetRoomFxMessage
     public string ResourceId { get; }
     public float Fuse { get; }
     public int TargetIndex { get; }
+    public float Scale { get; }
+    public int Surface { get; }
 
     public NetRoomFxMessage(
         NetRoomFxKind kind,
@@ -214,7 +223,9 @@ public sealed class NetRoomFxMessage
         Vector3 direction,
         string resourceId,
         float fuse,
-        int targetIndex)
+        int targetIndex,
+        float scale = 1f,
+        int surface = 0)
     {
         Kind = kind;
         ParticipantId = participantId ?? string.Empty;
@@ -223,6 +234,8 @@ public sealed class NetRoomFxMessage
         ResourceId = resourceId ?? string.Empty;
         Fuse = fuse;
         TargetIndex = targetIndex;
+        Scale = scale;
+        Surface = surface;
     }
 }
 
@@ -1105,6 +1118,8 @@ public static class NetProtocol
         writer.WriteString(Limit(message.ResourceId, 160));
         writer.WriteFloat(message.Fuse);
         writer.WriteInt32(message.TargetIndex);
+        writer.WriteFloat(message.Scale);
+        writer.WriteInt32(message.Surface);
         return writer.ToArray();
     }
 
@@ -1127,12 +1142,14 @@ public static class NetProtocol
         string resourceId = reader.ReadString(160);
         float fuse = reader.ReadFloat();
         int targetIndex = reader.ReadInt32();
+        float scale = reader.Failed ? 1f : reader.ReadFloat();
+        int surface = reader.Failed ? 0 : reader.ReadInt32();
         if (reader.Failed)
         {
             return false;
         }
         message = new NetRoomFxMessage(kind, participantId, position, direction,
-            resourceId, fuse, targetIndex);
+            resourceId, fuse, targetIndex, scale, surface);
         return true;
     }
 

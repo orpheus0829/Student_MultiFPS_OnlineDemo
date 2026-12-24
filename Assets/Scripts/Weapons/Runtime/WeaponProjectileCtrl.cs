@@ -486,14 +486,20 @@ public sealed class WeaponProjectileCtrl : MonoBehaviour
             return;
         }
 
-        if (_impactCtrl)
+        if (_impactCtrl && !VisualOnly)
         {
             _impactCtrl.ShowImpact(hitCollider, hitPoint, hitNormal);
         }
     }
 
+    public bool VisualOnly { get; set; }
+
     private bool ResolveCharacterHit(Collider hitCollider, Vector3 hitPoint)
     {
+        if (VisualOnly)
+        {
+            return true;
+        }
         DamageRequest request = CreateDamageRequest(hitPoint);
         if (hitCollider.TryGetComponent(out BodyHitbox bodyHitbox))
         {
