@@ -70,7 +70,7 @@ public sealed class WorldModeSelectPanel : MonoBehaviour
 
     public void Open(GameObject interactor)
     {
-        if (_opened)
+        if (_opened || (NetworkMgr.Existing != null && NetworkMgr.Existing.IsWorldEntryLocked))
         {
             return;
         }
@@ -144,6 +144,7 @@ public sealed class WorldModeSelectPanel : MonoBehaviour
         if (_presentation)
         {
             _presentation.Closed -= HandlePresentationClosed;
+            _presentation.Close(true);
         }
         NetworkMgr mgr = NetworkMgr.Existing;
         if (mgr != null && mgr.Role == NetworkRole.Offline)

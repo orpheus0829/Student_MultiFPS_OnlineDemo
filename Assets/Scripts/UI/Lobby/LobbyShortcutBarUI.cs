@@ -80,6 +80,10 @@ public sealed class LobbyShortcutBarUI : MonoBehaviour
         }
 
         RefreshVisibility();
+        if (IsWorldEntryLocked() && (_worldEntry || _openingWorldEntryModal != null))
+        {
+            ForceCloseWorldEntry();
+        }
         ConnectBindings();
         if (!TryGetLocalPlayer(out GameObject local) || IsInputBlocked(local)) return;
 
@@ -207,7 +211,8 @@ public sealed class LobbyShortcutBarUI : MonoBehaviour
             LobbyShortcutButtonUI button = _buttons[i];
             if (!button) continue;
             bool visible = button.IsVisibleIn(mode);
-            if (visible && button.Action == GJInputAction.LobbyWorld && remoteRoom) visible = false;
+            if (visible && button.Action == GJInputAction.LobbyWorld &&
+                (remoteRoom || IsWorldEntryLocked())) visible = false;
             if (button.gameObject.activeSelf != visible) button.gameObject.SetActive(visible);
         }
     }
@@ -216,6 +221,27 @@ public sealed class LobbyShortcutBarUI : MonoBehaviour
     {
         NetworkMgr mgr = NetworkMgr.Existing;
         return mgr != null && mgr.Role != NetworkRole.Offline;
+    }
+
+    private static bool IsWorldEntryLocked()
+    {
+        NetworkMgr mgr = NetworkMgr.Existing;
+        return mgr != null && mgr.IsWorldEntryLocked;
+    }
+
+    private void ForceCloseWorldEntry()
+    {
+        _worldRequestVersion++;
+        if (_openingWorldEntryModal != null)
+        {
+            _openingWorldEntryModal.Release();
+            _openingWorldEntryModal = null;
+        }
+        if (_worldEntry)
+        {
+            _worldEntry.CloseImmediately();
+            ReleaseWorldEntry();
+        }
     }
 
     private void ExecuteAction(GJInputAction action)
@@ -246,14 +272,14 @@ public sealed class LobbyShortcutBarUI : MonoBehaviour
                 OpenAccessoriesTablet(interactor);
                 break;
             case GJInputAction.LobbyWorld:
-                OpenWorldEntry(interactor);
+                if (!IsWorldEntryLocked()) OpenWorldEntry(interactor);
                 break;
         }
     }
 
     private async void OpenWorldEntry(GameObject interactor)
     {
-        if (_worldEntry || _openingWorldEntryModal != null || !interactor)
+        if (IsWorldEntryLocked() || _worldEntry || _openingWorldEntryModal != null || !interactor)
         {
             return;
         }
@@ -265,7 +291,8 @@ public sealed class LobbyShortcutBarUI : MonoBehaviour
         try
         {
             instance = await ResourceMgr.instance.InstantiateAsync(WorldModeSelectPanel.ResourceId);
-            if (!this || !isActiveAndEnabled || version != _worldRequestVersion || !interactor)
+            if (!this || !isActiveAndEnabled || version != _worldRequestVersion || !interactor ||
+                IsWorldEntryLocked())
             {
                 if (instance)
                 {

@@ -66,6 +66,23 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
 
     public bool IsClient { get { return _role == NetworkRole.Client; } }
 
+    public bool PreparationActive { get; private set; }
+
+    public bool IsWorldEntryLocked
+    {
+        get
+        {
+            if (_role == NetworkRole.Offline) return false;
+            if (PreparationActive || _state == NetworkState.LoadingMatch ||
+                _state == NetworkState.InMatch || _state == NetworkState.PostGame)
+            {
+                return true;
+            }
+            MatchPreparationCtrl zone = FindFirstObjectByType<MatchPreparationCtrl>();
+            return zone && zone.IsPreparing;
+        }
+    }
+
     public string RoomName { get { return _roomName; } }
 
     public string RoomCodeCompact { get { return _roomCodeCompact; } }
@@ -489,6 +506,11 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
         return _host.Kick(participantId);
     }
 
+    public void SetPreparationActive(bool active)
+    {
+        PreparationActive = active;
+    }
+
     public void NotifyMatchLoading()
     {
         if (_role != NetworkRole.Offline)
@@ -865,6 +887,10 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
         }
         NetworkState previous = _state;
         _state = next;
+        if (next == NetworkState.Offline || next == NetworkState.Disconnected)
+        {
+            PreparationActive = false;
+        }
         StateChanged?.Invoke(previous, next);
     }
 

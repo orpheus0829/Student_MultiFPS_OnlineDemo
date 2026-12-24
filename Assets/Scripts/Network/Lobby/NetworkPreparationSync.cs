@@ -41,6 +41,7 @@ public sealed class NetworkPreparationSync : MonoBehaviour
         if (_manager.State != NetworkState.Lobby ||
             SceneManager.GetActiveScene().name != LobbySceneName)
         {
+            _manager.SetPreparationActive(false);
             ReleaseZone();
             return;
         }
@@ -50,8 +51,10 @@ public sealed class NetworkPreparationSync : MonoBehaviour
         }
         if (!_zone)
         {
+            _manager.SetPreparationActive(false);
             return;
         }
+        _manager.SetPreparationActive(_zone.IsPreparing);
         if (_zone.LaunchOnComplete)
         {
             _zone.LaunchOnComplete = false;
@@ -110,6 +113,7 @@ public sealed class NetworkPreparationSync : MonoBehaviour
     private void ReleaseZone()
     {
         _lastActive = false;
+        if (_manager) _manager.SetPreparationActive(false);
         if (!_zone)
         {
             return;
@@ -143,6 +147,7 @@ public sealed class NetworkPreparationSync : MonoBehaviour
 
     private void ApplyHud(NetPreparationStateMessage message)
     {
+        if (_manager) _manager.SetPreparationActive(message.Active);
         MatchPreparationHud hud = FindFirstObjectByType<MatchPreparationHud>(
             FindObjectsInactive.Include);
         if (!hud)
