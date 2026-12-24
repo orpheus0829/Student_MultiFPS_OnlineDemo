@@ -17,7 +17,6 @@ public sealed class NetworkChatRelay : MonoBehaviour
     private void OnEnable()
     {
         _manager = NetworkMgr.Existing != null ? NetworkMgr.Existing : NetworkMgr.instance;
-        LocalChatService.SubmitInterceptor = HandleSubmitRequested;
         _manager.HostPacketReceived += HandleHostPacketReceived;
         _manager.ClientPacketReceived += HandleClientPacketReceived;
         _manager.JoinedRoom += HandleJoinedRoom;
@@ -26,10 +25,6 @@ public sealed class NetworkChatRelay : MonoBehaviour
 
     private void OnDisable()
     {
-        if (LocalChatService.SubmitInterceptor == HandleSubmitRequested)
-        {
-            LocalChatService.SubmitInterceptor = null;
-        }
         if (_manager == null)
         {
             return;
@@ -66,31 +61,37 @@ public sealed class NetworkChatRelay : MonoBehaviour
             (byte)entry.Channel, entry.Team, entry.CreatedAt);
     }
 
-    private bool HandleSubmitRequested(string context, string senderId, string senderName,
+    public static bool Submit(string context, string senderId, string senderName,
         string text, ChatChannel channel, int team)
     {
-        if (_manager == null || _manager.Role == NetworkRole.Offline ||
+        NetworkMgr manager = NetworkMgr.Existing != null ? NetworkMgr.Existing : NetworkMgr.instance;
+        if (manager == null || manager.Role == NetworkRole.Offline ||
             (!string.Equals(context, LobbyContext, StringComparison.Ordinal) &&
             !string.Equals(context, MatchContext, StringComparison.Ordinal)))
         {
             return false;
         }
-        if (_manager.IsHost)
+        NetChatMessage message = new NetChatMessage(senderId, senderName, text,
+            (byte)channel, team, Time.unscaledTime);
+        byte[] payload = NetProtocol.EncodeChatMessage(message);
+        if (manager.IsHost)
         {
-            Publish(context, senderId, senderName, text, channel, team);
+            NetworkChatRelay relay = manager.GetComponent<NetworkChatRelay>();
+            if (relay)
+            {
+                relay.Publish(context, message);
+            }
             return true;
         }
-        NetChatMessage message = new NetChatMessage(senderId, senderName, text,
-            (byte)channel, team, Time.unscaledTime);
-        return _manager.SendToHost(NetMessageId.ChatSend,
-            NetProtocol.EncodeChatMessage(message));
+        if (manager.IsClient)
+        {
+            return manager.SendToHost(NetMessageId.ChatSend, payload);
+        }
+        return false;
     }
 
-    private void Publish(string context, string senderId, string senderName,
-        string text, ChatChannel channel, int team)
+    private void Publish(string context, NetChatMessage message)
     {
-        NetChatMessage message = new NetChatMessage(senderId, senderName, text,
-            (byte)channel, team, Time.unscaledTime);
         LocalChatService.PublishFromHost(context, ToEntry(message));
         if (_manager != null)
         {
@@ -109,23 +110,15 @@ public sealed class NetworkChatRelay : MonoBehaviour
         {
             return;
         }
-        string context = ResolveContext(_manager.State);
-        if (NetProtocol.TryDecodeChatMessage(packet.Payload, 0,
+        if (!NetProtocol.TryDecodeChatMessage(packet.Payload, 0,
             packet.Payload.Length, out NetChatMessage chat))
         {
-            ChatChannel channel = chat.Channel == (byte)ChatChannel.Team
-                ? ChatChannel.Team : ChatChannel.Global;
-            Publish(context, participant.ParticipantId, participant.DisplayName,
-                chat.Text, channel, chat.Team);
             return;
         }
-        if (!NetProtocol.TryDecodeChatSend(packet.Payload, 0,
-            packet.Payload.Length, out string text))
-        {
-            return;
-        }
-        Publish(context, participant.ParticipantId, participant.DisplayName,
-            text, ChatChannel.Global, -1);
+        NetChatMessage authoritative = new NetChatMessage(
+            participant.ParticipantId, participant.DisplayName, chat.Text,
+            chat.Channel, chat.Team, Time.unscaledTime);
+        Publish(ResolveContext(_manager.State), authoritative);
     }
 
     private void HandleClientPacketReceived(NetPacket packet)

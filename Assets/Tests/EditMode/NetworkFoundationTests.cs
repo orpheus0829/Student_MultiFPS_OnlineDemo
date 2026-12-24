@@ -1,7 +1,6 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.Linq.Expressions;
 using System.Net;
 using System.Reflection;
 using System.Text;
@@ -875,66 +874,27 @@ namespace GunDemo.Tests
         }
 
         [Test]
-        public void ChatSubmitInterceptorDefersLocalPublish()
+        public void ChatRelaySubmitFallsBackWhenOffline()
         {
-            Type channelType = RuntimeType("ChatChannel");
-            Type funcType = typeof(Func<,,,,,,>).MakeGenericType(
-                typeof(string), typeof(string), typeof(string), typeof(string),
-                channelType, typeof(int), typeof(bool));
-            ParameterExpression[] parameters = new ParameterExpression[6];
-            for (int i = 0; i < 4; i++)
-            {
-                parameters[i] = Expression.Parameter(typeof(string));
-            }
-            parameters[4] = Expression.Parameter(channelType);
-            parameters[5] = Expression.Parameter(typeof(int));
-            Delegate interceptor = Expression.Lambda(funcType, Expression.Constant(true), parameters).Compile();
-            FieldInfo field = RuntimeType("LocalChatService").GetField("SubmitInterceptor");
-            Assert.That(field, Is.Not.Null);
-            field.SetValue(null, interceptor);
-            try
-            {
-                Static("LocalChatService", "Clear", "Lobby");
-                Static("LocalChatService", "SubmitLocal", "Lobby", "p01", "玩家0001", "你好",
-                    EnumValue("ChatChannel", "Global"), -1);
-                IList records = (IList)Static("LocalChatService", "GetRecords", "Lobby");
-                Assert.That(records.Count, Is.EqualTo(0));
-            }
-            finally
-            {
-                field.SetValue(null, null);
-                Static("LocalChatService", "Clear", "Lobby");
-            }
+            Static("LocalChatService", "Clear", "Lobby");
+            Assert.That(Static("NetworkChatRelay", "Submit", "Lobby", "p01", "玩家0001",
+                "你好", EnumValue("ChatChannel", "Global"), -1), Is.False);
+            IList records = (IList)Static("LocalChatService", "GetRecords", "Lobby");
+            Assert.That(records.Count, Is.EqualTo(0));
+            Static("LocalChatService", "SubmitLocal", "Lobby", "p01", "玩家0001", "你好",
+                EnumValue("ChatChannel", "Global"), -1);
+            Assert.That(records.Count, Is.EqualTo(1));
+            Static("LocalChatService", "Clear", "Lobby");
         }
 
         [Test]
-        public void SignalInterceptorDefersNotice()
+        public void SignalNoticePublishesLocally()
         {
-            Type funcType = typeof(Func<,,,>).MakeGenericType(
-                typeof(string), typeof(string), typeof(int), typeof(bool));
-            ParameterExpression[] parameters =
-            {
-                Expression.Parameter(typeof(string)),
-                Expression.Parameter(typeof(string)),
-                Expression.Parameter(typeof(int))
-            };
-            Delegate interceptor = Expression.Lambda(funcType,
-                Expression.Constant(true), parameters).Compile();
-            FieldInfo field = RuntimeType("LocalChatService").GetField("SignalInterceptor");
-            Assert.That(field, Is.Not.Null);
-            field.SetValue(null, interceptor);
-            try
-            {
-                Static("LocalChatService", "Clear", "Lobby");
-                Static("LocalChatService", "PublishSignalNotice", "Lobby", "前方发现敌人", -1);
-                IList records = (IList)Static("LocalChatService", "GetRecords", "Lobby");
-                Assert.That(records.Count, Is.EqualTo(0));
-            }
-            finally
-            {
-                field.SetValue(null, null);
-                Static("LocalChatService", "Clear", "Lobby");
-            }
+            Static("LocalChatService", "Clear", "Lobby");
+            Static("LocalChatService", "PublishSignalNotice", "Lobby", "前方发现敌人", -1);
+            IList records = (IList)Static("LocalChatService", "GetRecords", "Lobby");
+            Assert.That(records.Count, Is.EqualTo(1));
+            Static("LocalChatService", "Clear", "Lobby");
         }
 
         [Test]

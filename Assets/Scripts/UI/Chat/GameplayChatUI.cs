@@ -274,8 +274,13 @@ public sealed class GameplayChatUI : MonoBehaviour
                 identity.PlayerInfo) name = identity.PlayerInfo.PlayerName;
             else if (_match && _match.LocalParticipant != null)
                 name = ParticipantName(_match.LocalParticipant);
-            LocalChatService.SubmitLocal(_context, _localId, name, message,
-                _global ? ChatChannel.Global : ChatChannel.Team, _localTeam);
+            ChatChannel channel = _global ? ChatChannel.Global : ChatChannel.Team;
+            if (!NetworkChatRelay.Submit(_context, _localId, name, message,
+                channel, _localTeam))
+            {
+                LocalChatService.SubmitLocal(_context, _localId, name, message,
+                    channel, _localTeam);
+            }
         }
         _input.text = string.Empty;
         _input.ActivateInputField();
