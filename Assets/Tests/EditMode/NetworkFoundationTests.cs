@@ -1227,6 +1227,20 @@ namespace GunDemo.Tests
         }
 
         [Test]
+        public void ReconnectAndDebugLoggingContracts()
+        {
+            Type service = RuntimeType("NetworkReconnectService");
+            Assert.That(service.GetProperty("LastRoomCode"), Is.Not.Null);
+            Assert.That(service.GetProperty("HasRecentRoom"), Is.Not.Null);
+            Assert.That(service.GetField("MaxAttempts",
+                BindingFlags.NonPublic | BindingFlags.Static), Is.Not.Null);
+            Assert.That(RuntimeType("NetDebug").GetField("Enabled",
+                BindingFlags.Public | BindingFlags.Static), Is.Not.Null);
+            Assert.That(RuntimeType("NetworkMgr").GetProperty("DebugLogging"),
+                Is.Not.Null);
+        }
+
+        [Test]
         public void SnapshotCarriesFullFlag()
         {
             Type teamType = RuntimeType("NetTeamSnapshot");

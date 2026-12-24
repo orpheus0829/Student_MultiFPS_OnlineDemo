@@ -84,6 +84,12 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
 
     public string LastError { get { return _lastError; } }
 
+    public bool DebugLogging
+    {
+        get { return NetDebug.Enabled; }
+        set { NetDebug.Enabled = value; }
+    }
+
     public IReadOnlyList<NetParticipantEntry> Roster { get { return _roster; } }
 
     public RoomBrowser Browser { get { return _browser; } }
@@ -148,6 +154,7 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
         gameObject.AddComponent<NetworkBombSync>();
         gameObject.AddComponent<NetworkBombShopCtrl>();
         gameObject.AddComponent<NetworkAppearanceRelay>();
+        gameObject.AddComponent<NetworkReconnectService>();
     }
 
     private void OnDestroy()

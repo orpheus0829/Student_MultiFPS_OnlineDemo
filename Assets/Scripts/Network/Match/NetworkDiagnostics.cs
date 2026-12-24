@@ -83,6 +83,10 @@ public sealed class NetworkDiagnostics : MonoBehaviour
         _expectedSnapshots = Mathf.Max(0,
             Mathf.RoundToInt(SampleInterval / NetConstants.SnapshotInterval));
         PingMs = ResolveLocalLatency();
+        NetDebug.Log("ping=" + PingMs + "ms loss=" +
+            PacketLossRate.ToString("0.00") +
+            " down=" + DownloadBytesPerSecond + "B/s up=" +
+            UploadBytesPerSecond + "B/s pps=" + PacketsPerSecond);
     }
 
     private int ResolveLocalLatency()
