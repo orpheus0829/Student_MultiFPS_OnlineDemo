@@ -135,6 +135,8 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
         gameObject.AddComponent<NetworkMatchHost>();
         gameObject.AddComponent<NetworkMatchClient>();
         gameObject.AddComponent<NetworkInputFeeder>();
+        gameObject.AddComponent<NetworkReplayTransfer>();
+        gameObject.AddComponent<NetworkMatchEvents>();
     }
 
     private void OnDestroy()
@@ -509,6 +511,22 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
             return;
         }
         _host.SendTo(participant, type, payload);
+    }
+
+    public bool SendToParticipantId(string participantId, NetMessageId type, byte[] payload)
+    {
+        if (_role != NetworkRole.Host || _host == null ||
+            string.IsNullOrEmpty(participantId))
+        {
+            return false;
+        }
+        NetworkParticipant participant = _host.FindParticipant(participantId);
+        if (participant == null || participant.IsHost)
+        {
+            return false;
+        }
+        _host.SendTo(participant, type, payload);
+        return true;
     }
 
     public bool SendUdpToHost(NetMessageId type, byte[] payload)

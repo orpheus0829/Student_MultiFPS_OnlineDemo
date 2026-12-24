@@ -308,6 +308,135 @@ public sealed class NetMatchStartMessage
     }
 }
 
+public readonly struct NetWeaponKillReasonCount
+{
+    public int Reason { get; }
+    public int Count { get; }
+
+    public NetWeaponKillReasonCount(int reason, int count)
+    {
+        Reason = reason;
+        Count = count;
+    }
+}
+
+public sealed class NetWeaponStat
+{
+    public string WeaponId { get; }
+    public string WeaponName { get; }
+    public string SilhouetteResourceId { get; }
+    public byte Category { get; }
+    public int Kills { get; }
+    public int Score { get; }
+    public int StreakKills { get; }
+    public int ThrowableEffectApplications { get; }
+    public IReadOnlyList<NetWeaponKillReasonCount> KillReasons { get; }
+
+    public NetWeaponStat(string weaponId, string weaponName, string silhouetteResourceId,
+        byte category, int kills, int score, int streakKills,
+        int throwableEffectApplications,
+        IEnumerable<NetWeaponKillReasonCount> killReasons)
+    {
+        WeaponId = weaponId ?? string.Empty;
+        WeaponName = weaponName ?? string.Empty;
+        SilhouetteResourceId = silhouetteResourceId ?? string.Empty;
+        Category = category;
+        Kills = kills;
+        Score = score;
+        StreakKills = streakKills;
+        ThrowableEffectApplications = throwableEffectApplications;
+        KillReasons = killReasons != null
+            ? new List<NetWeaponKillReasonCount>(killReasons)
+            : new List<NetWeaponKillReasonCount>();
+    }
+}
+
+public sealed class NetParticipantResult
+{
+    public byte Slot { get; }
+    public string ParticipantId { get; }
+    public string PlayerName { get; }
+    public string ModelId { get; }
+    public string AvatarId { get; }
+    public int Kills { get; }
+    public int HeadshotKills { get; }
+    public int BestKillStreak { get; }
+    public int Deaths { get; }
+    public int Assists { get; }
+    public int Score { get; }
+    public IReadOnlyList<NetWeaponStat> Weapons { get; }
+
+    public NetParticipantResult(byte slot, string participantId, string playerName,
+        string modelId, string avatarId, int kills, int headshotKills,
+        int bestKillStreak, int deaths, int assists, int score,
+        IEnumerable<NetWeaponStat> weapons)
+    {
+        Slot = slot;
+        ParticipantId = participantId ?? string.Empty;
+        PlayerName = playerName ?? string.Empty;
+        ModelId = modelId ?? string.Empty;
+        AvatarId = avatarId ?? string.Empty;
+        Kills = kills;
+        HeadshotKills = headshotKills;
+        BestKillStreak = bestKillStreak;
+        Deaths = deaths;
+        Assists = assists;
+        Score = score;
+        Weapons = weapons != null
+            ? new List<NetWeaponStat>(weapons)
+            : new List<NetWeaponStat>();
+    }
+}
+
+public sealed class NetMatchResultMessage
+{
+    public int WinningTeam { get; }
+    public byte RoundIndex { get; }
+    public int HighlightSlot { get; }
+    public int FriendlyScore { get; }
+    public int HostileScore { get; }
+    public IReadOnlyList<NetTeamSnapshot> Teams { get; }
+    public IReadOnlyList<NetParticipantResult> Results { get; }
+
+    public NetMatchResultMessage(int winningTeam, byte roundIndex, int highlightSlot,
+        int friendlyScore, int hostileScore, IEnumerable<NetTeamSnapshot> teams,
+        IEnumerable<NetParticipantResult> results)
+    {
+        WinningTeam = winningTeam;
+        RoundIndex = roundIndex;
+        HighlightSlot = highlightSlot;
+        FriendlyScore = friendlyScore;
+        HostileScore = hostileScore;
+        Teams = teams != null ? new List<NetTeamSnapshot>(teams) : new List<NetTeamSnapshot>();
+        Results = results != null
+            ? new List<NetParticipantResult>(results)
+            : new List<NetParticipantResult>();
+    }
+}
+
+public sealed class NetKillEventMessage
+{
+    public byte KillerSlot { get; }
+    public byte VictimSlot { get; }
+    public string WeaponId { get; }
+    public string WeaponName { get; }
+    public bool WasHeadshot { get; }
+    public byte WeaponCategory { get; }
+    public int RoundIndex { get; }
+
+    public NetKillEventMessage(byte killerSlot, byte victimSlot, string weaponId,
+        string weaponName, bool wasHeadshot, byte weaponCategory, int roundIndex)
+    {
+        KillerSlot = killerSlot;
+        VictimSlot = victimSlot;
+        WeaponId = weaponId ?? string.Empty;
+        WeaponName = weaponName ?? string.Empty;
+        WasHeadshot = wasHeadshot;
+        WeaponCategory = weaponCategory;
+        RoundIndex = roundIndex;
+    }
+}
+
 public sealed class NetChatMessage
 {
     public string SenderId { get; }
@@ -823,6 +952,279 @@ public static class NetProtocol
             commands.Add(new NetInputCommand(action, phase, value));
         }
         message = new NetInputBatchMessage(sequence, slot, commands);
+        return true;
+    }
+
+    public static byte[] EncodeReplayChunk(byte channel, uint offset,
+        uint totalLength, byte[] data, int offsetInData, int count)
+    {
+        NetWriter writer = new NetWriter(count + 16);
+        writer.WriteByte(channel);
+        writer.WriteUInt32(offset);
+        writer.WriteUInt32(totalLength);
+        writer.WriteUInt16((ushort)count);
+        if (count > 0)
+        {
+            writer.WriteBytes(data, offsetInData, count);
+        }
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeReplayChunk(
+        byte[] data,
+        int offset,
+        int length,
+        out byte channel,
+        out uint chunkOffset,
+        out uint totalLength,
+        out byte[] chunkData)
+    {
+        channel = 0;
+        chunkOffset = 0;
+        totalLength = 0;
+        chunkData = Array.Empty<byte>();
+        if (data == null || length < 11)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        channel = reader.ReadByte();
+        chunkOffset = reader.ReadUInt32();
+        totalLength = reader.ReadUInt32();
+        int count = reader.ReadUInt16();
+        if (reader.Failed || count > NetConstants.MaxReplayChunkSize ||
+            chunkOffset + count > totalLength)
+        {
+            return false;
+        }
+        chunkData = reader.ReadBytes(count);
+        return !reader.Failed && chunkData.Length == count;
+    }
+
+    public static byte[] EncodeReplayComplete(byte channel)
+    {
+        return new byte[] { channel };
+    }
+
+    public static bool TryDecodeReplayComplete(
+        byte[] data,
+        int offset,
+        int length,
+        out byte channel)
+    {
+        channel = 0;
+        if (data == null || length < 1)
+        {
+            return false;
+        }
+        channel = data[offset];
+        return true;
+    }
+
+    public static byte[] EncodeKillEvent(NetKillEventMessage message)
+    {
+        NetWriter writer = new NetWriter(96);
+        writer.WriteByte(message.KillerSlot);
+        writer.WriteByte(message.VictimSlot);
+        writer.WriteString(Limit(message.WeaponId, 64));
+        writer.WriteString(Limit(message.WeaponName, 64));
+        writer.WriteBool(message.WasHeadshot);
+        writer.WriteByte(message.WeaponCategory);
+        writer.WriteInt32(message.RoundIndex);
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeKillEvent(
+        byte[] data,
+        int offset,
+        int length,
+        out NetKillEventMessage message)
+    {
+        message = null;
+        if (data == null || length < 8)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        byte killerSlot = reader.ReadByte();
+        byte victimSlot = reader.ReadByte();
+        string weaponId = reader.ReadString(64);
+        string weaponName = reader.ReadString(64);
+        bool wasHeadshot = reader.ReadBool();
+        byte weaponCategory = reader.ReadByte();
+        int roundIndex = reader.ReadInt32();
+        if (reader.Failed)
+        {
+            return false;
+        }
+        message = new NetKillEventMessage(killerSlot, victimSlot, weaponId,
+            weaponName, wasHeadshot, weaponCategory, roundIndex);
+        return true;
+    }
+
+    public static byte[] EncodeMatchResult(NetMatchResultMessage message)
+    {
+        NetWriter writer = new NetWriter(1024);
+        writer.WriteInt32(message.WinningTeam);
+        writer.WriteByte(message.RoundIndex);
+        writer.WriteInt32(message.HighlightSlot);
+        writer.WriteInt32(message.FriendlyScore);
+        writer.WriteInt32(message.HostileScore);
+        int teamCount = Math.Min(message.Teams.Count, byte.MaxValue);
+        writer.WriteByte((byte)teamCount);
+        for (int i = 0; i < teamCount; i++)
+        {
+            NetTeamSnapshot team = message.Teams[i];
+            writer.WriteByte(team.Team);
+            writer.WriteInt32(team.Score);
+            writer.WriteInt32(team.RoundWins);
+        }
+        int resultCount = Math.Min(message.Results.Count, byte.MaxValue);
+        writer.WriteByte((byte)resultCount);
+        for (int i = 0; i < resultCount; i++)
+        {
+            NetParticipantResult result = message.Results[i];
+            writer.WriteByte(result.Slot);
+            writer.WriteString(Limit(result.ParticipantId, 64));
+            writer.WriteString(Limit(result.PlayerName, NetConstants.MaxNameLength));
+            writer.WriteString(Limit(result.ModelId, 64));
+            writer.WriteString(Limit(result.AvatarId, 64));
+            writer.WriteInt32(result.Kills);
+            writer.WriteInt32(result.HeadshotKills);
+            writer.WriteInt32(result.BestKillStreak);
+            writer.WriteInt32(result.Deaths);
+            writer.WriteInt32(result.Assists);
+            writer.WriteInt32(result.Score);
+            int weaponCount = Math.Min(result.Weapons.Count, byte.MaxValue);
+            writer.WriteByte((byte)weaponCount);
+            for (int j = 0; j < weaponCount; j++)
+            {
+                NetWeaponStat weapon = result.Weapons[j];
+                writer.WriteString(Limit(weapon.WeaponId, 64));
+                writer.WriteString(Limit(weapon.WeaponName, 64));
+                writer.WriteString(Limit(weapon.SilhouetteResourceId, 64));
+                writer.WriteByte(weapon.Category);
+                writer.WriteInt32(weapon.Kills);
+                writer.WriteInt32(weapon.Score);
+                writer.WriteInt32(weapon.StreakKills);
+                writer.WriteInt32(weapon.ThrowableEffectApplications);
+                int reasonCount = Math.Min(weapon.KillReasons.Count, byte.MaxValue);
+                writer.WriteByte((byte)reasonCount);
+                for (int k = 0; k < reasonCount; k++)
+                {
+                    NetWeaponKillReasonCount reason = weapon.KillReasons[k];
+                    writer.WriteInt32(reason.Reason);
+                    writer.WriteInt32(reason.Count);
+                }
+            }
+        }
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeMatchResult(
+        byte[] data,
+        int offset,
+        int length,
+        out NetMatchResultMessage message)
+    {
+        message = null;
+        if (data == null || length < 19)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        int winningTeam = reader.ReadInt32();
+        byte roundIndex = reader.ReadByte();
+        int highlightSlot = reader.ReadInt32();
+        int friendlyScore = reader.ReadInt32();
+        int hostileScore = reader.ReadInt32();
+        int teamCount = reader.ReadByte();
+        if (reader.Failed || teamCount > 16)
+        {
+            return false;
+        }
+        List<NetTeamSnapshot> teams = new List<NetTeamSnapshot>(teamCount);
+        for (int i = 0; i < teamCount; i++)
+        {
+            byte team = reader.ReadByte();
+            int score = reader.ReadInt32();
+            int wins = reader.ReadInt32();
+            if (reader.Failed)
+            {
+                return false;
+            }
+            teams.Add(new NetTeamSnapshot(team, score, wins));
+        }
+        int resultCount = reader.ReadByte();
+        if (reader.Failed || resultCount > 32)
+        {
+            return false;
+        }
+        List<NetParticipantResult> results = new List<NetParticipantResult>(resultCount);
+        for (int i = 0; i < resultCount; i++)
+        {
+            byte slot = reader.ReadByte();
+            string participantId = reader.ReadString(64);
+            string playerName = reader.ReadString(NetConstants.MaxNameLength);
+            string modelId = reader.ReadString(64);
+            string avatarId = reader.ReadString(64);
+            int kills = reader.ReadInt32();
+            int headshotKills = reader.ReadInt32();
+            int bestKillStreak = reader.ReadInt32();
+            int deaths = reader.ReadInt32();
+            int assists = reader.ReadInt32();
+            int score = reader.ReadInt32();
+            int weaponCount = reader.ReadByte();
+            if (reader.Failed || weaponCount > 32)
+            {
+                return false;
+            }
+            List<NetWeaponStat> weapons = new List<NetWeaponStat>(weaponCount);
+            for (int j = 0; j < weaponCount; j++)
+            {
+                string weaponId = reader.ReadString(64);
+                string weaponName = reader.ReadString(64);
+                string silhouette = reader.ReadString(64);
+                byte category = reader.ReadByte();
+                int weaponKills = reader.ReadInt32();
+                int weaponScore = reader.ReadInt32();
+                int streakKills = reader.ReadInt32();
+                int throwableApplications = reader.ReadInt32();
+                int reasonCount = reader.ReadByte();
+                if (reader.Failed || reasonCount > 32)
+                {
+                    return false;
+                }
+                List<NetWeaponKillReasonCount> reasons =
+                    new List<NetWeaponKillReasonCount>(reasonCount);
+                for (int k = 0; k < reasonCount; k++)
+                {
+                    int reason = reader.ReadInt32();
+                    int count = reader.ReadInt32();
+                    if (reader.Failed)
+                    {
+                        return false;
+                    }
+                    reasons.Add(new NetWeaponKillReasonCount(reason, count));
+                }
+                if (reader.Failed)
+                {
+                    return false;
+                }
+                weapons.Add(new NetWeaponStat(weaponId, weaponName, silhouette,
+                    category, weaponKills, weaponScore, streakKills,
+                    throwableApplications, reasons));
+            }
+            if (reader.Failed)
+            {
+                return false;
+            }
+            results.Add(new NetParticipantResult(slot, participantId, playerName,
+                modelId, avatarId, kills, headshotKills, bestKillStreak,
+                deaths, assists, score, weapons));
+        }
+        message = new NetMatchResultMessage(winningTeam, roundIndex, highlightSlot,
+            friendlyScore, hostileScore, teams, results);
         return true;
     }
 

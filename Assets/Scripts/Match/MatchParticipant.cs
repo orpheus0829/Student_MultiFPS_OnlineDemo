@@ -85,6 +85,14 @@ public sealed class MatchParticipant
         _score = Mathf.Max(0, score);
     }
 
+    internal void ApplyNetworkDetailedStats(int kills, int headshotKills,
+        int bestKillStreak, int deaths, int assists, int score)
+    {
+        ApplyNetworkStats(kills, deaths, assists, score);
+        _headshotKills = Mathf.Max(0, headshotKills);
+        _bestKillStreak = Mathf.Max(0, bestKillStreak);
+    }
+
     internal void Unbind()
     {
         _info = null;

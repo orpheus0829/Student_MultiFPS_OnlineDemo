@@ -97,7 +97,9 @@ public sealed class MatchManager : BaseMgr<MatchManager>
     private bool _postMatchReplayPublished;
     private bool _localMatchSettled;
     private bool _networkMirror;
+    private bool _networkResultApplied;
     private float _networkRoundTimeRemaining;
+    private MatchHistoryRecord _networkResultRecord;
 
     public static MatchManager Instance
     {
@@ -425,14 +427,135 @@ public sealed class MatchManager : BaseMgr<MatchManager>
 
     public bool StartNetworkMirror(MatchConfig config)
     {
-        if (!StartMatch(config))
+        if (config == null || !config.Mode)
         {
             return false;
         }
+        ResetRuntimeData();
+        LocalChatService.Clear("Match");
+        _matchSceneHandle = SceneManager.GetActiveScene().handle;
+        _matchHistorySaveTask = null;
+        LocalMatchSummary = null;
+        _localMatchSettled = true;
         _networkMirror = true;
+        _networkResultApplied = false;
+        _networkResultRecord = null;
+        _networkRoundTimeRemaining = 0f;
+        _config = config;
+        _historyAccountId = AccountDataService.ActiveAccountId;
+        _replayModeAllowsHighlight = false;
+        _highlightTracker = null;
+        _replayRecorder = null;
+        _replayTransport = null;
+        _bestReplayClip = null;
+        _personalReplayClips.Clear();
+        InitializeRoundStructure();
+        BuildRoster(config.Slots);
         _rules = new NetworkMirrorRules();
         SetState(MatchState.Preparing);
+        RosterChanged?.Invoke();
         return true;
+    }
+
+    public bool ApplyNetworkMatchResult(NetMatchResultMessage result)
+    {
+        if (!_networkMirror || result == null || _networkResultApplied || _config == null)
+        {
+            return false;
+        }
+        _networkResultApplied = true;
+        _localMatchSettled = true;
+        _networkRoundTimeRemaining = 0f;
+        for (int i = 0; i < result.Teams.Count; i++)
+        {
+            NetTeamSnapshot team = result.Teams[i];
+            if (_teamScores.ContainsKey(team.Team))
+            {
+                _teamScores[team.Team] = team.Score;
+                _teamRoundWins[team.Team] = team.RoundWins;
+            }
+        }
+        for (int i = 0; i < result.Results.Count; i++)
+        {
+            NetParticipantResult entry = result.Results[i];
+            MatchParticipant participant = GetParticipantBySlot(entry.Slot);
+            if (participant == null)
+            {
+                continue;
+            }
+            participant.ApplyNetworkDetailedStats(entry.Kills, entry.HeadshotKills,
+                entry.BestKillStreak, entry.Deaths, entry.Assists, entry.Score);
+            ParticipantStatChanged?.Invoke(participant);
+        }
+        MatchParticipant local = LocalParticipant;
+        if (local != null)
+        {
+            MatchHistoryRecord record = new MatchHistoryRecord(_config, _roster,
+                local, result.WinningTeam, result.FriendlyScore, result.HostileScore);
+            for (int i = 0; i < result.Results.Count; i++)
+            {
+                NetParticipantResult entry = result.Results[i];
+                record.SetWeaponStatistics(entry.Slot,
+                    NetworkMatchResult.ConvertWeapons(entry.Weapons));
+            }
+            record.SetHighlightSlot(result.HighlightSlot);
+            _networkResultRecord = record;
+            _matchHistorySaveTask = SettleLocalMatchAsync(_historyAccountId, record);
+        }
+        SetState(MatchState.MatchOver, result.WinningTeam);
+        MatchFinished?.Invoke(result.WinningTeam);
+        return true;
+    }
+
+    public void ApplyNetworkKill(NetKillEventMessage message)
+    {
+        if (!_networkMirror || message == null)
+        {
+            return;
+        }
+        MatchParticipant killer = GetParticipantBySlot(message.KillerSlot);
+        MatchParticipant victim = GetParticipantBySlot(message.VictimSlot);
+        if (killer == null || victim == null)
+        {
+            return;
+        }
+        KillAwarded?.Invoke(new KillAwardedEvent(killer, victim,
+            message.WeaponId, message.WeaponName, message.WasHeadshot,
+            (WeaponCategory)message.WeaponCategory, 0f, 0d, message.RoundIndex));
+    }
+
+    public void ApplyNetworkState(byte state)
+    {
+        if (!_networkMirror || state > (byte)MatchState.Countdown)
+        {
+            return;
+        }
+        SetState((MatchState)state);
+    }
+
+    public void ApplyNetworkBestReplayClip(MatchReplayClip clip)
+    {
+        if (!_networkMirror || clip == null || !clip.IsValid)
+        {
+            return;
+        }
+        _bestReplayClip = clip;
+        PublishPostMatchReplay();
+    }
+
+    public Task ApplyNetworkPersonalReplay(MatchReplayClip clip)
+    {
+        if (!_networkMirror || clip == null || !clip.IsValid ||
+            _networkResultRecord == null)
+        {
+            return Task.CompletedTask;
+        }
+        MatchParticipant local = LocalParticipant;
+        if (local == null)
+        {
+            return Task.CompletedTask;
+        }
+        return SaveLocalReplayAsync(_historyAccountId, _networkResultRecord, local, clip);
     }
 
     public bool StartMatch(MatchConfig config)

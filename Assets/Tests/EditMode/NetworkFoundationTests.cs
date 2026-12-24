@@ -1079,6 +1079,72 @@ namespace GunDemo.Tests
         }
 
         [Test]
+        public void MatchResultRoundTripsWeaponStatistics()
+        {
+            Type reasonType = RuntimeType("NetWeaponKillReasonCount");
+            Array reasons = Array.CreateInstance(reasonType, 1);
+            reasons.SetValue(New("NetWeaponKillReasonCount", 1, 3), 0);
+            Type weaponType = RuntimeType("NetWeaponStat");
+            Array weapons = Array.CreateInstance(weaponType, 1);
+            weapons.SetValue(New("NetWeaponStat", "weapon.ak47.data", "AK47",
+                "ui.weapon.ak47", (byte)0, 5, 500, 2, 1, reasons), 0);
+            Type resultType = RuntimeType("NetParticipantResult");
+            Array results = Array.CreateInstance(resultType, 1);
+            results.SetValue(New("NetParticipantResult", (byte)2, "p01", "玩家0001",
+                "character.anbi", string.Empty, 7, 3, 4, 2, 1, 700, weapons), 0);
+            Type teamType = RuntimeType("NetTeamSnapshot");
+            Array teams = Array.CreateInstance(teamType, 1);
+            teams.SetValue(New("NetTeamSnapshot", (byte)0, 30, 2), 0);
+            object message = New("NetMatchResultMessage", 1, (byte)3, 2,
+                30, 12, teams, results);
+            byte[] payload = (byte[])Static("NetProtocol", "EncodeMatchResult", message);
+            object[] args = { payload, 0, payload.Length, null };
+            Assert.That(Static("NetProtocol", "TryDecodeMatchResult", args), Is.True);
+            object decoded = args[3];
+            Assert.That(Get(decoded, "WinningTeam"), Is.EqualTo(1));
+            Assert.That(Get(decoded, "HighlightSlot"), Is.EqualTo(2));
+            System.Collections.IList restored =
+                (System.Collections.IList)Get(decoded, "Results");
+            Assert.That(restored.Count, Is.EqualTo(1));
+            Assert.That(Get(restored[0], "PlayerName"), Is.EqualTo("玩家0001"));
+            System.Collections.IList restoredWeapons =
+                (System.Collections.IList)Get(restored[0], "Weapons");
+            Assert.That(restoredWeapons.Count, Is.EqualTo(1));
+            Assert.That(Get(restoredWeapons[0], "WeaponId"), Is.EqualTo("weapon.ak47.data"));
+            object converted = Static("NetworkMatchResult", "ConvertWeapons",
+                Get(restored[0], "Weapons"));
+            System.Collections.IList stats = (System.Collections.IList)converted;
+            Assert.That(stats.Count, Is.EqualTo(1));
+            Assert.That(Get(stats[0], "Kills"), Is.EqualTo(5));
+        }
+
+        [Test]
+        public void KillEventAndReplayChunkRoundTrip()
+        {
+            object kill = New("NetKillEventMessage", (byte)1, (byte)3,
+                "weapon.ak47.data", "AK47", true, (byte)0, 2);
+            byte[] payload = (byte[])Static("NetProtocol", "EncodeKillEvent", kill);
+            object[] args = { payload, 0, payload.Length, null };
+            Assert.That(Static("NetProtocol", "TryDecodeKillEvent", args), Is.True);
+            Assert.That(Get(args[3], "VictimSlot"), Is.EqualTo((byte)3));
+            Assert.That(Get(args[3], "WasHeadshot"), Is.EqualTo(true));
+            byte[] data = new byte[] { 1, 2, 3, 4, 5 };
+            byte[] chunk = (byte[])Static("NetProtocol", "EncodeReplayChunk",
+                (byte)1, (uint)2, (uint)10, data, 0, 5);
+            object[] chunkArgs = { chunk, 0, chunk.Length, (byte)0, (uint)0,
+                (uint)0, null };
+            Assert.That(Static("NetProtocol", "TryDecodeReplayChunk", chunkArgs), Is.True);
+            Assert.That(chunkArgs[3], Is.EqualTo((byte)1));
+            Assert.That(chunkArgs[4], Is.EqualTo((uint)2));
+            Assert.That(chunkArgs[5], Is.EqualTo((uint)10));
+            Assert.That((byte[])chunkArgs[6], Is.EqualTo(data));
+            byte[] complete = (byte[])Static("NetProtocol", "EncodeReplayComplete", (byte)1);
+            object[] completeArgs = { complete, 0, complete.Length, (byte)0 };
+            Assert.That(Static("NetProtocol", "TryDecodeReplayComplete", completeArgs), Is.True);
+            Assert.That(completeArgs[3], Is.EqualTo((byte)1));
+        }
+
+        [Test]
         public void RoomLifecycleUsesLobbySceneConstants()
         {
             Assert.That((string)RuntimeType("NetworkRoomLifecycle").GetField("LobbySceneName",
