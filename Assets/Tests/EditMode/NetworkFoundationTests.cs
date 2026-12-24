@@ -1006,6 +1006,79 @@ namespace GunDemo.Tests
         }
 
         [Test]
+        public void InputBatchRoundTripsAndRejectsInvalidPhase()
+        {
+            Type commandType = RuntimeType("NetInputCommand");
+            Array commands = Array.CreateInstance(commandType, 2);
+            commands.SetValue(New("NetInputCommand", (byte)0, (byte)1,
+                new Vector2(0.5f, -0.25f)), 0);
+            commands.SetValue(New("NetInputCommand", (byte)4, (byte)0, Vector2.zero), 1);
+            object batch = New("NetInputBatchMessage", (uint)17, (byte)3, commands);
+            byte[] payload = (byte[])Static("NetProtocol", "EncodeInputBatch", batch);
+            Assert.That(payload, Is.Not.Null);
+            object[] args = { payload, 0, payload.Length, null };
+            Assert.That(Static("NetProtocol", "TryDecodeInputBatch", args), Is.True);
+            object decoded = args[3];
+            Assert.That(Get(decoded, "Sequence"), Is.EqualTo((uint)17));
+            Assert.That(Get(decoded, "Slot"), Is.EqualTo((byte)3));
+            System.Collections.IList restored =
+                (System.Collections.IList)Get(decoded, "Commands");
+            Assert.That(restored.Count, Is.EqualTo(2));
+            Assert.That(Get(restored[0], "Action"), Is.EqualTo((byte)0));
+            Assert.That(Get(restored[0], "Value"), Is.EqualTo(new Vector2(0.5f, -0.25f)));
+            byte[] tampered = (byte[])payload.Clone();
+            tampered[7] = 3;
+            object[] bad = { tampered, 0, tampered.Length, null };
+            Assert.That(Static("NetProtocol", "TryDecodeInputBatch", bad), Is.False);
+        }
+
+        [Test]
+        public void SnapshotMessageRoundTripsTeamsAndEntities()
+        {
+            Type teamType = RuntimeType("NetTeamSnapshot");
+            Array teams = Array.CreateInstance(teamType, 2);
+            teams.SetValue(New("NetTeamSnapshot", (byte)0, 7, 2), 0);
+            teams.SetValue(New("NetTeamSnapshot", (byte)1, 4, 1), 1);
+            Type entityType = RuntimeType("NetEntitySnapshot");
+            Array entities = Array.CreateInstance(entityType, 2);
+            entities.SetValue(New("NetEntitySnapshot", (byte)0, new Vector3(1f, 2f, 3f),
+                (ushort)32768, (ushort)100, (byte)1, 3, 1, 2, 300), 0);
+            entities.SetValue(New("NetEntitySnapshot", (byte)1, new Vector3(-4f, 0f, 8f),
+                (ushort)0, (ushort)0, (byte)0, 0, 4, 0, 10), 1);
+            object message = New("NetSnapshotMessage", (uint)99, (byte)2,
+                (byte)3, 42.5f, teams, entities);
+            byte[] payload = (byte[])Static("NetProtocol", "EncodeSnapshot", message);
+            Assert.That(payload, Is.Not.Null);
+            object[] args = { payload, 0, payload.Length, null };
+            Assert.That(Static("NetProtocol", "TryDecodeSnapshot", args), Is.True);
+            object decoded = args[3];
+            Assert.That(Get(decoded, "Sequence"), Is.EqualTo((uint)99));
+            Assert.That(Get(decoded, "RoundTimeRemaining"), Is.EqualTo(42.5f));
+            System.Collections.IList restoredTeams =
+                (System.Collections.IList)Get(decoded, "Teams");
+            Assert.That(restoredTeams.Count, Is.EqualTo(2));
+            Assert.That(Get(restoredTeams[0], "Score"), Is.EqualTo(7));
+            System.Collections.IList restoredEntities =
+                (System.Collections.IList)Get(decoded, "Entities");
+            Assert.That(restoredEntities.Count, Is.EqualTo(2));
+            Assert.That(Get(restoredEntities[0], "Slot"), Is.EqualTo((byte)0));
+            Assert.That(Get(restoredEntities[0], "Position"), Is.EqualTo(new Vector3(1f, 2f, 3f)));
+            Assert.That(Get(restoredEntities[1], "Health"), Is.EqualTo((ushort)0));
+        }
+
+        [Test]
+        public void HostActionWhitelistRejectsLocalOnlyActions()
+        {
+            Assert.That(Static("NetworkMatchHost", "IsAllowedAction",
+                Convert.ToByte(EnumValue("GJInputAction", "Move"))), Is.True);
+            Assert.That(Static("NetworkMatchHost", "IsAllowedAction",
+                Convert.ToByte(EnumValue("GJInputAction", "Fire"))), Is.True);
+            Assert.That(Static("NetworkMatchHost", "IsAllowedAction",
+                Convert.ToByte(EnumValue("GJInputAction", "Scoreboard"))), Is.False);
+            Assert.That(Static("NetworkMatchHost", "IsAllowedAction", (byte)250), Is.False);
+        }
+
+        [Test]
         public void RoomLifecycleUsesLobbySceneConstants()
         {
             Assert.That((string)RuntimeType("NetworkRoomLifecycle").GetField("LobbySceneName",

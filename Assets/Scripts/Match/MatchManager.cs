@@ -97,6 +97,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
     private bool _postMatchReplayPublished;
     private bool _localMatchSettled;
     private bool _networkMirror;
+    private float _networkRoundTimeRemaining;
 
     public static MatchManager Instance
     {
@@ -234,6 +235,10 @@ public sealed class MatchManager : BaseMgr<MatchManager>
     {
         get
         {
+            if (_networkMirror)
+            {
+                return _networkRoundTimeRemaining;
+            }
             return _simulationLifecycle ? _simulationLifecycle.RoundTimeRemaining : 0f;
         }
     }
@@ -370,6 +375,53 @@ public sealed class MatchManager : BaseMgr<MatchManager>
     }
 
     public bool IsNetworkMirror { get { return _networkMirror; } }
+
+    public void ApplyNetworkSnapshot(NetSnapshotMessage snapshot)
+    {
+        if (!_networkMirror || snapshot == null || _config == null)
+        {
+            return;
+        }
+        _networkRoundTimeRemaining = Mathf.Max(0f, snapshot.RoundTimeRemaining);
+        _roundIndex = snapshot.RoundIndex;
+        for (int i = 0; i < snapshot.Teams.Count; i++)
+        {
+            NetTeamSnapshot team = snapshot.Teams[i];
+            if (_teamScores.ContainsKey(team.Team))
+            {
+                _teamScores[team.Team] = team.Score;
+                _teamRoundWins[team.Team] = team.RoundWins;
+            }
+        }
+        for (int i = 0; i < snapshot.Entities.Count; i++)
+        {
+            NetEntitySnapshot entity = snapshot.Entities[i];
+            MatchParticipant participant = GetParticipantBySlot(entity.Slot);
+            if (participant == null)
+            {
+                continue;
+            }
+            participant.ApplyNetworkStats(entity.Kills, entity.Deaths,
+                entity.Assists, entity.Score);
+            if ((entity.Flags & 1) != 0)
+            {
+                participant.MarkAlive();
+            }
+            else
+            {
+                participant.MarkDead();
+            }
+            if (participant.Health)
+            {
+                participant.Health.ApplyNetworkHealth(entity.Health);
+            }
+            ParticipantStatChanged?.Invoke(participant);
+        }
+        if (snapshot.State <= (byte)MatchState.Countdown)
+        {
+            SetState((MatchState)snapshot.State);
+        }
+    }
 
     public bool StartNetworkMirror(MatchConfig config)
     {

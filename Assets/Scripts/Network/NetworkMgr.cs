@@ -129,6 +129,12 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
         gameObject.AddComponent<NetworkKickController>();
         gameObject.AddComponent<NetworkPreparationSync>();
         gameObject.AddComponent<NetworkMatchLauncher>();
+        gameObject.AddComponent<NetEntityRegistry>();
+        gameObject.AddComponent<NetworkInterpolator>();
+        gameObject.AddComponent<NetworkAvatarFactory>();
+        gameObject.AddComponent<NetworkMatchHost>();
+        gameObject.AddComponent<NetworkMatchClient>();
+        gameObject.AddComponent<NetworkInputFeeder>();
     }
 
     private void OnDestroy()

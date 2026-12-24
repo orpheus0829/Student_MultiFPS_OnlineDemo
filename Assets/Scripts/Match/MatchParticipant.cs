@@ -6,6 +6,7 @@ public sealed class MatchParticipant
     private readonly int _team;
     private readonly bool _isAI;
     private readonly bool _isLocalPlayer;
+    private readonly string _participantId;
     private readonly string _configuredName;
     private readonly string _configuredModelId;
     private readonly string _avatarId;
@@ -27,6 +28,7 @@ public sealed class MatchParticipant
     public int Team { get { return _team; } }
     public bool IsAI { get { return _isAI; } }
     public bool IsLocalPlayer { get { return _isLocalPlayer; } }
+    public string ParticipantId { get { return _participantId ?? string.Empty; } }
     public string ConfiguredName { get { return _configuredName; } }
     public string ConfiguredModelId { get { return _configuredModelId; } }
     public string AvatarId { get { return _avatarId; } }
@@ -53,6 +55,7 @@ public sealed class MatchParticipant
         _team = slot.Team;
         _isAI = slot.IsAI;
         _isLocalPlayer = slot.IsLocalPlayer;
+        _participantId = slot.ParticipantId ?? string.Empty;
         _configuredName = slot.DisplayName;
         _configuredModelId = slot.ModelId;
         _avatarId = slot.AvatarId;
@@ -72,6 +75,14 @@ public sealed class MatchParticipant
         _info = info;
         _health = health;
         _isAlive = health && !health.IsDead;
+    }
+
+    internal void ApplyNetworkStats(int kills, int deaths, int assists, int score)
+    {
+        _kills = Mathf.Max(0, kills);
+        _deaths = Mathf.Max(0, deaths);
+        _assists = Mathf.Max(0, assists);
+        _score = Mathf.Max(0, score);
     }
 
     internal void Unbind()

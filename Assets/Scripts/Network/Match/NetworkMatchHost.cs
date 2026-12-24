@@ -1,0 +1,217 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+[DisallowMultipleComponent]
+public sealed class NetworkMatchHost : MonoBehaviour
+{
+    private const int MaxTrackedTeams = 16;
+    private const float MaxHealthValue = 65535f;
+
+    private NetworkMgr _manager;
+    private NetEntityRegistry _registry;
+    private uint _sequence;
+    private float _nextSnapshot;
+
+    private void OnEnable()
+    {
+        _manager = NetworkMgr.Existing != null ? NetworkMgr.Existing : NetworkMgr.instance;
+        _registry = GetComponent<NetEntityRegistry>();
+        if (_manager == null)
+        {
+            return;
+        }
+        _manager.HostUdpPacketReceived += HandleHostUdpPacket;
+    }
+
+    private void OnDisable()
+    {
+        if (_manager == null)
+        {
+            return;
+        }
+        _manager.HostUdpPacketReceived -= HandleHostUdpPacket;
+        _manager = null;
+    }
+
+    private void Update()
+    {
+        if (_manager == null || !_manager.IsHost || _manager.State != NetworkState.InMatch)
+        {
+            return;
+        }
+        if (Time.unscaledTime < _nextSnapshot)
+        {
+            return;
+        }
+        _nextSnapshot = Time.unscaledTime + NetConstants.SnapshotInterval;
+        MatchManager match = MatchManager.Instance;
+        if (!match || match.IsNetworkMirror || match.Config == null)
+        {
+            return;
+        }
+        _sequence++;
+        NetSnapshotMessage snapshot = BuildSnapshot(match, _sequence, _registry);
+        _manager.BroadcastUdp(NetMessageId.Snapshot,
+            NetProtocol.EncodeSnapshot(snapshot));
+    }
+
+    public static NetSnapshotMessage BuildSnapshot(
+        MatchManager match,
+        uint sequence,
+        NetEntityRegistry registry = null)
+    {
+        if (match == null)
+        {
+            return null;
+        }
+        List<NetTeamSnapshot> teams = new List<NetTeamSnapshot>();
+        HashSet<int> seenTeams = new HashSet<int>();
+        IReadOnlyList<MatchParticipant> roster = match.Roster;
+        for (int i = 0; i < roster.Count && teams.Count < MaxTrackedTeams; i++)
+        {
+            MatchParticipant participant = roster[i];
+            if (participant == null || !seenTeams.Add(participant.Team))
+            {
+                continue;
+            }
+            teams.Add(new NetTeamSnapshot((byte)participant.Team,
+                match.GetTeamScore(participant.Team),
+                match.GetTeamRoundWins(participant.Team)));
+        }
+        List<NetEntitySnapshot> entities = new List<NetEntitySnapshot>();
+        for (int i = 0; i < roster.Count && entities.Count < byte.MaxValue; i++)
+        {
+            MatchParticipant participant = roster[i];
+            if (participant == null)
+            {
+                continue;
+            }
+            GameObject actor = ResolveActor(participant, registry);
+            Vector3 position = actor ? actor.transform.position : Vector3.zero;
+            float yaw = actor ? actor.transform.eulerAngles.y : 0f;
+            ushort health = participant.Health
+                ? (ushort)Mathf.Clamp(Mathf.RoundToInt(participant.Health.CurrentHealth),
+                    0f, MaxHealthValue)
+                : (ushort)0;
+            byte flags = (byte)(participant.IsAlive ? 1 : 0);
+            entities.Add(new NetEntitySnapshot((byte)participant.Slot,
+                position, NetProtocol.QuantizeYaw(yaw), health, flags,
+                participant.Kills, participant.Deaths, participant.Assists,
+                participant.Score));
+        }
+        return new NetSnapshotMessage(sequence, (byte)match.State,
+            (byte)Math.Min(match.RoundIndex, byte.MaxValue),
+            match.RoundTimeRemaining, teams, entities);
+    }
+
+    private static GameObject ResolveActor(MatchParticipant participant, NetEntityRegistry registry)
+    {
+        if (participant.Info)
+        {
+            return participant.Info.gameObject;
+        }
+        GameObject actor;
+        if (registry != null && registry.TryGet(participant.Slot, out actor))
+        {
+            return actor;
+        }
+        return null;
+    }
+
+    private void HandleHostUdpPacket(NetworkParticipant participant, NetUdpPacket packet)
+    {
+        if (participant == null || packet.Type != NetMessageId.InputState)
+        {
+            return;
+        }
+        if (_manager == null || _manager.State != NetworkState.InMatch)
+        {
+            return;
+        }
+        if (!NetProtocol.TryDecodeInputBatch(packet.Payload, 0,
+            packet.Payload.Length, out NetInputBatchMessage batch))
+        {
+            return;
+        }
+        MatchManager match = MatchManager.Instance;
+        if (!match || match.IsNetworkMirror)
+        {
+            return;
+        }
+        MatchParticipant owner = FindParticipant(match, participant.ParticipantId);
+        if (owner == null || owner.Slot != batch.Slot)
+        {
+            return;
+        }
+        GameObject actor;
+        if (_registry == null || !_registry.TryGet(owner.Slot, out actor) || !actor)
+        {
+            return;
+        }
+        PlayerOperationRouter router = PlayerOperationRouter.GetOrAdd(actor);
+        if (router == null)
+        {
+            return;
+        }
+        for (int i = 0; i < batch.Commands.Count; i++)
+        {
+            NetInputCommand command = batch.Commands[i];
+            if (!IsAllowedAction(command.Action))
+            {
+                continue;
+            }
+            router.SubmitInput(new PlayerInputCommand(
+                (GJInputAction)command.Action,
+                (PlayerInputPhase)command.Phase,
+                command.Value));
+        }
+    }
+
+    private static MatchParticipant FindParticipant(MatchManager match, string participantId)
+    {
+        if (string.IsNullOrEmpty(participantId))
+        {
+            return null;
+        }
+        IReadOnlyList<MatchParticipant> roster = match.Roster;
+        for (int i = 0; i < roster.Count; i++)
+        {
+            MatchParticipant participant = roster[i];
+            if (participant != null && !participant.IsLocalPlayer &&
+                string.Equals(participant.ParticipantId, participantId, StringComparison.Ordinal))
+            {
+                return participant;
+            }
+        }
+        return null;
+    }
+
+    public static bool IsAllowedAction(byte action)
+    {
+        GJInputAction value = (GJInputAction)action;
+        switch (value)
+        {
+            case GJInputAction.Move:
+            case GJInputAction.Look:
+            case GJInputAction.CycleWeapon:
+            case GJInputAction.JumpVault:
+            case GJInputAction.Sprint:
+            case GJInputAction.Slide:
+            case GJInputAction.Fire:
+            case GJInputAction.Aim:
+            case GJInputAction.Reload:
+            case GJInputAction.Inspect:
+            case GJInputAction.ToggleView:
+            case GJInputAction.Punch:
+            case GJInputAction.Interact:
+            case GJInputAction.DropWeapon:
+            case GJInputAction.ThrowTactical:
+            case GJInputAction.ThrowDamage:
+                return true;
+            default:
+                return false;
+        }
+    }
+
+}

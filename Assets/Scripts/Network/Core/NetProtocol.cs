@@ -171,6 +171,99 @@ public sealed class NetPreparationStateMessage
     }
 }
 
+public readonly struct NetTeamSnapshot
+{
+    public byte Team { get; }
+    public int Score { get; }
+    public int RoundWins { get; }
+
+    public NetTeamSnapshot(byte team, int score, int roundWins)
+    {
+        Team = team;
+        Score = score;
+        RoundWins = roundWins;
+    }
+}
+
+public readonly struct NetEntitySnapshot
+{
+    public byte Slot { get; }
+    public Vector3 Position { get; }
+    public ushort Yaw { get; }
+    public ushort Health { get; }
+    public byte Flags { get; }
+    public int Kills { get; }
+    public int Deaths { get; }
+    public int Assists { get; }
+    public int Score { get; }
+
+    public NetEntitySnapshot(byte slot, Vector3 position, ushort yaw, ushort health,
+        byte flags, int kills, int deaths, int assists, int score)
+    {
+        Slot = slot;
+        Position = position;
+        Yaw = yaw;
+        Health = health;
+        Flags = flags;
+        Kills = kills;
+        Deaths = deaths;
+        Assists = assists;
+        Score = score;
+    }
+}
+
+public readonly struct NetInputCommand
+{
+    public byte Action { get; }
+    public byte Phase { get; }
+    public Vector2 Value { get; }
+
+    public NetInputCommand(byte action, byte phase, Vector2 value)
+    {
+        Action = action;
+        Phase = phase;
+        Value = value;
+    }
+}
+
+public sealed class NetInputBatchMessage
+{
+    public uint Sequence { get; }
+    public byte Slot { get; }
+    public IReadOnlyList<NetInputCommand> Commands { get; }
+
+    public NetInputBatchMessage(uint sequence, byte slot, IEnumerable<NetInputCommand> commands)
+    {
+        Sequence = sequence;
+        Slot = slot;
+        Commands = commands != null
+            ? new List<NetInputCommand>(commands)
+            : new List<NetInputCommand>();
+    }
+}
+
+public sealed class NetSnapshotMessage
+{
+    public uint Sequence { get; }
+    public byte State { get; }
+    public byte RoundIndex { get; }
+    public float RoundTimeRemaining { get; }
+    public IReadOnlyList<NetTeamSnapshot> Teams { get; }
+    public IReadOnlyList<NetEntitySnapshot> Entities { get; }
+
+    public NetSnapshotMessage(uint sequence, byte state, byte roundIndex,
+        float roundTimeRemaining, IEnumerable<NetTeamSnapshot> teams,
+        IEnumerable<NetEntitySnapshot> entities)
+    {
+        Sequence = sequence;
+        State = state;
+        RoundIndex = roundIndex;
+        RoundTimeRemaining = roundTimeRemaining;
+        Teams = teams != null ? new List<NetTeamSnapshot>(teams) : new List<NetTeamSnapshot>();
+        Entities = entities != null ? new List<NetEntitySnapshot>(entities) : new List<NetEntitySnapshot>();
+    }
+}
+
 public readonly struct NetMatchSlot
 {
     public int Slot { get; }
@@ -679,6 +772,158 @@ public static class NetProtocol
         signalKind = reader.ReadByte();
         position = reader.ReadVector3();
         return !reader.Failed;
+    }
+
+    public static byte[] EncodeInputBatch(NetInputBatchMessage message)
+    {
+        NetWriter writer = new NetWriter(128);
+        writer.WriteUInt32(message.Sequence);
+        writer.WriteByte(message.Slot);
+        int count = Math.Min(message.Commands.Count, 64);
+        writer.WriteByte((byte)count);
+        for (int i = 0; i < count; i++)
+        {
+            NetInputCommand command = message.Commands[i];
+            writer.WriteByte(command.Action);
+            writer.WriteByte(command.Phase);
+            writer.WriteVector2(command.Value);
+        }
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeInputBatch(
+        byte[] data,
+        int offset,
+        int length,
+        out NetInputBatchMessage message)
+    {
+        message = null;
+        if (data == null || length < 6)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        uint sequence = reader.ReadUInt32();
+        byte slot = reader.ReadByte();
+        int count = reader.ReadByte();
+        if (reader.Failed || count > 64)
+        {
+            return false;
+        }
+        List<NetInputCommand> commands = new List<NetInputCommand>(count);
+        for (int i = 0; i < count; i++)
+        {
+            byte action = reader.ReadByte();
+            byte phase = reader.ReadByte();
+            Vector2 value = reader.ReadVector2();
+            if (reader.Failed || phase > 2)
+            {
+                return false;
+            }
+            commands.Add(new NetInputCommand(action, phase, value));
+        }
+        message = new NetInputBatchMessage(sequence, slot, commands);
+        return true;
+    }
+
+    public static byte[] EncodeSnapshot(NetSnapshotMessage message)
+    {
+        NetWriter writer = new NetWriter(512);
+        writer.WriteUInt32(message.Sequence);
+        writer.WriteByte(message.State);
+        writer.WriteByte(message.RoundIndex);
+        writer.WriteFloat(message.RoundTimeRemaining);
+        int teamCount = Math.Min(message.Teams.Count, byte.MaxValue);
+        writer.WriteByte((byte)teamCount);
+        for (int i = 0; i < teamCount; i++)
+        {
+            NetTeamSnapshot team = message.Teams[i];
+            writer.WriteByte(team.Team);
+            writer.WriteInt32(team.Score);
+            writer.WriteInt32(team.RoundWins);
+        }
+        int entityCount = Math.Min(message.Entities.Count, byte.MaxValue);
+        writer.WriteByte((byte)entityCount);
+        for (int i = 0; i < entityCount; i++)
+        {
+            NetEntitySnapshot entity = message.Entities[i];
+            writer.WriteByte(entity.Slot);
+            writer.WriteVector3(entity.Position);
+            writer.WriteUInt16(entity.Yaw);
+            writer.WriteUInt16(entity.Health);
+            writer.WriteByte(entity.Flags);
+            writer.WriteInt32(entity.Kills);
+            writer.WriteInt32(entity.Deaths);
+            writer.WriteInt32(entity.Assists);
+            writer.WriteInt32(entity.Score);
+        }
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeSnapshot(
+        byte[] data,
+        int offset,
+        int length,
+        out NetSnapshotMessage message)
+    {
+        message = null;
+        if (data == null || length < 12)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        uint sequence = reader.ReadUInt32();
+        byte state = reader.ReadByte();
+        byte roundIndex = reader.ReadByte();
+        float roundTime = reader.ReadFloat();
+        int teamCount = reader.ReadByte();
+        if (reader.Failed || teamCount > 16)
+        {
+            return false;
+        }
+        List<NetTeamSnapshot> teams = new List<NetTeamSnapshot>(teamCount);
+        for (int i = 0; i < teamCount; i++)
+        {
+            byte team = reader.ReadByte();
+            int score = reader.ReadInt32();
+            int wins = reader.ReadInt32();
+            if (reader.Failed)
+            {
+                return false;
+            }
+            teams.Add(new NetTeamSnapshot(team, score, wins));
+        }
+        int entityCount = reader.ReadByte();
+        if (reader.Failed || entityCount > 32)
+        {
+            return false;
+        }
+        List<NetEntitySnapshot> entities = new List<NetEntitySnapshot>(entityCount);
+        for (int i = 0; i < entityCount; i++)
+        {
+            byte slot = reader.ReadByte();
+            Vector3 position = reader.ReadVector3();
+            ushort yaw = reader.ReadUInt16();
+            ushort health = reader.ReadUInt16();
+            byte flags = reader.ReadByte();
+            int kills = reader.ReadInt32();
+            int deaths = reader.ReadInt32();
+            int assists = reader.ReadInt32();
+            int score = reader.ReadInt32();
+            if (reader.Failed)
+            {
+                return false;
+            }
+            entities.Add(new NetEntitySnapshot(slot, position, yaw, health,
+                flags, kills, deaths, assists, score));
+        }
+        if (reader.Failed)
+        {
+            return false;
+        }
+        message = new NetSnapshotMessage(sequence, state, roundIndex,
+            roundTime, teams, entities);
+        return true;
     }
 
     public static byte[] EncodeMatchStart(NetMatchStartMessage message)

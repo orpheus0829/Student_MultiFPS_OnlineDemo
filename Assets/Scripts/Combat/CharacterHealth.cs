@@ -125,6 +125,13 @@ public sealed class CharacterHealth : MonoBehaviour
         HealthChanged?.Invoke(_currentHealth, _maxHealth);
     }
 
+    public void ApplyNetworkHealth(ushort health)
+    {
+        _currentHealth = Mathf.Clamp(health, 0f, _maxHealth);
+        _isDead = _currentHealth <= 0f;
+        HealthChanged?.Invoke(_currentHealth, _maxHealth);
+    }
+
     public void ResetHealth()
     {
         if (_isResolvingDamage)
