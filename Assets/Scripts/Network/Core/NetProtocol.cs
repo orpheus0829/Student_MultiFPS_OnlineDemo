@@ -468,6 +468,47 @@ public sealed class NetBombStateMessage
     }
 }
 
+public enum NetBombEventKind : byte
+{
+    Spawned = 0,
+    Planted = 1,
+    Defused = 2,
+    Exploded = 3,
+    RoundWon = 4
+}
+
+public sealed class NetBombEventMessage
+{
+    public byte Kind { get; }
+    public byte Slot { get; }
+    public byte SiteIndex { get; }
+    public int WinningTeam { get; }
+
+    public NetBombEventMessage(byte kind, byte slot, byte siteIndex, int winningTeam)
+    {
+        Kind = kind;
+        Slot = slot;
+        SiteIndex = siteIndex;
+        WinningTeam = winningTeam;
+    }
+}
+
+public sealed class NetEconomyUpdateMessage
+{
+    public byte Slot { get; }
+    public int Money { get; }
+    public float Armor { get; }
+    public bool Helmet { get; }
+
+    public NetEconomyUpdateMessage(byte slot, int money, float armor, bool helmet)
+    {
+        Slot = slot;
+        Money = money;
+        Armor = armor;
+        Helmet = helmet;
+    }
+}
+
 public sealed class NetKillEventMessage
 {
     public byte KillerSlot { get; }
@@ -1086,6 +1127,74 @@ public static class NetProtocol
             interactionSlot, attackerTeam, defenderTeam,
             buyWindowRemaining, buyWindowOpen,
             roundIndex, money);
+        return true;
+    }
+
+    public static byte[] EncodeBombEvent(NetBombEventMessage message)
+    {
+        NetWriter writer = new NetWriter(8);
+        writer.WriteByte(message.Kind);
+        writer.WriteByte(message.Slot);
+        writer.WriteByte(message.SiteIndex);
+        writer.WriteInt32(message.WinningTeam);
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeBombEvent(
+        byte[] data,
+        int offset,
+        int length,
+        out NetBombEventMessage message)
+    {
+        message = null;
+        if (data == null || length < 7)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        byte kind = reader.ReadByte();
+        byte slot = reader.ReadByte();
+        byte siteIndex = reader.ReadByte();
+        int winningTeam = reader.ReadInt32();
+        if (reader.Failed || kind > (byte)NetBombEventKind.RoundWon)
+        {
+            return false;
+        }
+        message = new NetBombEventMessage(kind, slot, siteIndex, winningTeam);
+        return true;
+    }
+
+    public static byte[] EncodeEconomyUpdate(NetEconomyUpdateMessage message)
+    {
+        NetWriter writer = new NetWriter(12);
+        writer.WriteByte(message.Slot);
+        writer.WriteInt32(message.Money);
+        writer.WriteFloat(message.Armor);
+        writer.WriteBool(message.Helmet);
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeEconomyUpdate(
+        byte[] data,
+        int offset,
+        int length,
+        out NetEconomyUpdateMessage message)
+    {
+        message = null;
+        if (data == null || length < 10)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        byte slot = reader.ReadByte();
+        int money = reader.ReadInt32();
+        float armor = reader.ReadFloat();
+        bool helmet = reader.ReadBool();
+        if (reader.Failed)
+        {
+            return false;
+        }
+        message = new NetEconomyUpdateMessage(slot, money, armor, helmet);
         return true;
     }
 

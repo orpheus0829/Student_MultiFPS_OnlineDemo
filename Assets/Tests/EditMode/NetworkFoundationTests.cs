@@ -1227,6 +1227,38 @@ namespace GunDemo.Tests
         }
 
         [Test]
+        public void BombEventAndEconomyUpdateRoundTrip()
+        {
+            object bombEvent = New("NetBombEventMessage",
+                (byte)1, (byte)3, (byte)1, 0);
+            byte[] eventPayload = (byte[])Static("NetProtocol", "EncodeBombEvent", bombEvent);
+            object[] eventArgs = { eventPayload, 0, eventPayload.Length, null };
+            Assert.That(Static("NetProtocol", "TryDecodeBombEvent", eventArgs), Is.True);
+            Assert.That(Get(eventArgs[3], "Kind"), Is.EqualTo((byte)1));
+            Assert.That(Get(eventArgs[3], "Slot"), Is.EqualTo((byte)3));
+            Assert.That(Get(eventArgs[3], "SiteIndex"), Is.EqualTo((byte)1));
+            object economy = New("NetEconomyUpdateMessage",
+                (byte)2, 2750, 65f, true);
+            byte[] economyPayload =
+                (byte[])Static("NetProtocol", "EncodeEconomyUpdate", economy);
+            object[] economyArgs = { economyPayload, 0, economyPayload.Length, null };
+            Assert.That(Static("NetProtocol", "TryDecodeEconomyUpdate", economyArgs), Is.True);
+            Assert.That(Get(economyArgs[3], "Money"), Is.EqualTo(2750));
+            Assert.That(Get(economyArgs[3], "Helmet"), Is.True);
+            Static("NetworkBombView", "ApplyEconomy", economyArgs[3]);
+            object[] moneyArgs = { 2, 0 };
+            Assert.That(Static("NetworkBombView", "TryGetMoney", moneyArgs), Is.True);
+            Assert.That(moneyArgs[1], Is.EqualTo(2750));
+            object[] viewArgs = { 2, null };
+            Assert.That(Static("NetworkBombView", "TryGetEconomy", viewArgs), Is.True);
+            Assert.That(Get(viewArgs[1], "Armor"), Is.EqualTo(65f));
+            Static("NetworkBombView", "Clear");
+            Assert.That(RuntimeType("MatchManager").GetMethod("ApplyNetworkBombEvent"),
+                Is.Not.Null);
+            Assert.That(RuntimeType("MatchManager").GetEvent("BombExploded"), Is.Not.Null);
+        }
+
+        [Test]
         public void BombShopPurchaseRoundTripsAndClientViewExposesCatalog()
         {
             byte[] payload = (byte[])Static("NetProtocol", "EncodeShopPurchase", "ak");

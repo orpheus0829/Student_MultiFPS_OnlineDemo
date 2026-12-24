@@ -5,9 +5,15 @@ using UnityEngine;
 public sealed class NetworkBombSync : MonoBehaviour
 {
     private const float BroadcastInterval = 0.1f;
+    private const float EconomyInterval = 0.25f;
 
     private NetworkMgr _manager;
+    private BombRules _rules;
+    private BombEconomyService _economy;
+    private readonly Dictionary<int, NetEconomyUpdateMessage> _economySignatures =
+        new Dictionary<int, NetEconomyUpdateMessage>();
     private float _nextBroadcast;
+    private float _nextEconomy;
 
     private void OnEnable()
     {
@@ -17,6 +23,7 @@ public sealed class NetworkBombSync : MonoBehaviour
             return;
         }
         _manager.HostPacketReceived += HandleHostPacket;
+        _manager.ClientPacketReceived += HandleClientPacket;
         _manager.ClientUdpPacketReceived += HandleClientUdp;
         _manager.StateChanged += HandleStateChanged;
     }
@@ -26,10 +33,12 @@ public sealed class NetworkBombSync : MonoBehaviour
         if (_manager != null)
         {
             _manager.HostPacketReceived -= HandleHostPacket;
+            _manager.ClientPacketReceived -= HandleClientPacket;
             _manager.ClientUdpPacketReceived -= HandleClientUdp;
             _manager.StateChanged -= HandleStateChanged;
             _manager = null;
         }
+        UnbindRules();
     }
 
     private void Update()
@@ -45,11 +54,14 @@ public sealed class NetworkBombSync : MonoBehaviour
         if (!match || match.IsNetworkMirror || match.Config == null ||
             !match.Config.Mode || match.Config.Mode.Kind != ModeKind.Bomb)
         {
+            UnbindRules();
             return;
         }
+        EnsureRulesBound(match);
         NetBombStateMessage state = BuildState(match);
         _manager.BroadcastUdp(NetMessageId.BombState,
             NetProtocol.EncodeBombState(state));
+        BroadcastEconomy(match);
     }
 
     public static NetBombStateMessage BuildState(MatchManager match)
@@ -131,6 +143,129 @@ public sealed class NetworkBombSync : MonoBehaviour
         }
     }
 
+    private void EnsureRulesBound(MatchManager match)
+    {
+        BombRules rules = match.BombRuntime;
+        if (rules != _rules)
+        {
+            UnbindRules();
+            _rules = rules;
+            if (_rules)
+            {
+                _rules.BombSpawned += HandleBombSpawned;
+                _rules.BombPlanted += HandleBombPlanted;
+                _rules.BombDefused += HandleBombDefused;
+                _rules.BombExploded += HandleBombExploded;
+                _rules.RoundWon += HandleRoundWon;
+            }
+        }
+        _economy = match.GetComponent<BombEconomyService>();
+    }
+
+    private void UnbindRules()
+    {
+        if (_rules)
+        {
+            _rules.BombSpawned -= HandleBombSpawned;
+            _rules.BombPlanted -= HandleBombPlanted;
+            _rules.BombDefused -= HandleBombDefused;
+            _rules.BombExploded -= HandleBombExploded;
+            _rules.RoundWon -= HandleRoundWon;
+        }
+        _rules = null;
+        _economy = null;
+        _economySignatures.Clear();
+    }
+
+    private void BroadcastEconomy(MatchManager match)
+    {
+        if (!_economy || Time.unscaledTime < _nextEconomy)
+        {
+            return;
+        }
+        _nextEconomy = Time.unscaledTime + EconomyInterval;
+        IReadOnlyList<MatchParticipant> roster = match.Roster;
+        for (int i = 0; i < roster.Count; i++)
+        {
+            MatchParticipant participant = roster[i];
+            if (participant == null || !participant.Info)
+            {
+                continue;
+            }
+            BombEconomyService.Account account = _economy.Bind(participant);
+            if (account == null)
+            {
+                continue;
+            }
+            PlayerArmorCtrl armor = participant.Info.GetComponent<PlayerArmorCtrl>();
+            float armorValue = armor ? armor.Armor : 0f;
+            bool helmet = armor && armor.HasHelmet;
+            if (_economySignatures.TryGetValue(participant.Slot,
+                    out NetEconomyUpdateMessage previous) &&
+                previous.Money == account.Money &&
+                Mathf.Approximately(previous.Armor, armorValue) &&
+                previous.Helmet == helmet)
+            {
+                continue;
+            }
+            NetEconomyUpdateMessage update = new NetEconomyUpdateMessage(
+                (byte)participant.Slot, account.Money, armorValue, helmet);
+            _economySignatures[participant.Slot] = update;
+            if (_manager != null)
+            {
+                _manager.BroadcastToParticipants(NetMessageId.EconomyUpdate,
+                    NetProtocol.EncodeEconomyUpdate(update));
+            }
+        }
+    }
+
+    private void HandleBombSpawned(BombEntity bomb)
+    {
+        PublishBombEvent(NetBombEventKind.Spawned, 255, 255, 0);
+    }
+
+    private void HandleBombPlanted(PlayerInfo planter, BombSite site)
+    {
+        byte siteIndex = (byte)(site != null && site.SiteId == "B" ? 1 : 0);
+        PublishBombEvent(NetBombEventKind.Planted, ResolveSlot(planter),
+            siteIndex, 0);
+    }
+
+    private void HandleBombDefused(PlayerInfo defuser)
+    {
+        PublishBombEvent(NetBombEventKind.Defused, ResolveSlot(defuser), 255, 0);
+    }
+
+    private void HandleBombExploded()
+    {
+        PublishBombEvent(NetBombEventKind.Exploded, 255, 255, 0);
+    }
+
+    private void HandleRoundWon(int winningTeam)
+    {
+        PublishBombEvent(NetBombEventKind.RoundWon, 255, 255, winningTeam);
+    }
+
+    private static byte ResolveSlot(PlayerInfo info)
+    {
+        MatchManager match = MatchManager.Instance;
+        MatchParticipant participant = match ? match.GetParticipant(info) : null;
+        return participant != null ? (byte)participant.Slot : (byte)255;
+    }
+
+    private void PublishBombEvent(NetBombEventKind kind, byte slot,
+        byte siteIndex, int winningTeam)
+    {
+        if (_manager == null || !_manager.IsHost)
+        {
+            return;
+        }
+        NetBombEventMessage message = new NetBombEventMessage(
+            (byte)kind, slot, siteIndex, winningTeam);
+        _manager.BroadcastToParticipants(NetMessageId.BombEvent,
+            NetProtocol.EncodeBombEvent(message));
+    }
+
     private void HandleHostPacket(NetworkParticipant participant, NetPacket packet)
     {
         if (participant == null || packet == null ||
@@ -174,6 +309,37 @@ public sealed class NetworkBombSync : MonoBehaviour
         }
     }
 
+    private void HandleClientPacket(NetPacket packet)
+    {
+        if (packet == null || _manager == null || !_manager.IsClient ||
+            _manager.State != NetworkState.InMatch)
+        {
+            return;
+        }
+        if (packet.Type == NetMessageId.BombEvent)
+        {
+            if (!NetProtocol.TryDecodeBombEvent(packet.Payload, 0,
+                packet.Payload.Length, out NetBombEventMessage message))
+            {
+                return;
+            }
+            MatchManager match = MatchManager.Instance;
+            if (match)
+            {
+                match.ApplyNetworkBombEvent(message);
+            }
+            return;
+        }
+        if (packet.Type == NetMessageId.EconomyUpdate)
+        {
+            if (NetProtocol.TryDecodeEconomyUpdate(packet.Payload, 0,
+                packet.Payload.Length, out NetEconomyUpdateMessage update))
+            {
+                NetworkBombView.ApplyEconomy(update);
+            }
+        }
+    }
+
     private void HandleClientUdp(NetUdpPacket packet)
     {
         if (packet.Type != NetMessageId.BombState || _manager == null ||
@@ -199,6 +365,7 @@ public sealed class NetworkBombSync : MonoBehaviour
         if (current != NetworkState.InMatch)
         {
             NetworkBombView.Clear();
+            UnbindRules();
         }
     }
 }

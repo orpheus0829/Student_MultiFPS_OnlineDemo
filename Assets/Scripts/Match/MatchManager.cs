@@ -101,6 +101,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
     private float _networkRoundTimeRemaining;
     private MatchHistoryRecord _networkResultRecord;
     private byte _networkBombState = 255;
+    private byte _networkBombCarrierSlot = 255;
 
     public static MatchManager Instance
     {
@@ -258,6 +259,10 @@ public sealed class MatchManager : BaseMgr<MatchManager>
     {
         get
         {
+            if (_networkMirror)
+            {
+                return _networkBombState == (byte)BombEntityState.Planted;
+            }
             return _bombRuntime && _bombRuntime.Bomb &&
                 _bombRuntime.Bomb.State == BombEntityState.Planted;
         }
@@ -273,6 +278,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
     public event Action<PlayerInfo> BombCarrierChanged;
     public event Action BombPlanted;
     public event Action BombDefused;
+    public event Action BombExploded;
     public event Action<MatchHighlightPeak> HighlightPeakChanged;
 
     protected override bool Ddol
@@ -442,6 +448,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         _networkResultApplied = false;
         _networkResultRecord = null;
         _networkBombState = 255;
+        _networkBombCarrierSlot = 255;
         _networkRoundTimeRemaining = 0f;
         _config = config;
         _historyAccountId = AccountDataService.ActiveAccountId;
@@ -519,23 +526,39 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         {
             SimulationLifecycle.ConfigureRoundTimer(state.FuseRemaining);
         }
-        if (state.State == _networkBombState)
+        _networkBombState = state.State;
+        if (state.CarrierSlot == _networkBombCarrierSlot)
         {
             return;
         }
-        _networkBombState = state.State;
-        if (state.State == (byte)BombEntityState.Planted)
+        _networkBombCarrierSlot = state.CarrierSlot;
+        MatchParticipant carrier = state.CarrierSlot != 255
+            ? GetParticipantBySlot(state.CarrierSlot) : null;
+        BombCarrierChanged?.Invoke(carrier != null ? carrier.Info : null);
+    }
+
+    public void ApplyNetworkBombEvent(NetBombEventMessage message)
+    {
+        if (!_networkMirror || message == null)
+        {
+            return;
+        }
+        if (message.Kind == (byte)NetBombEventKind.Planted)
         {
             BombPlanted?.Invoke();
         }
-        else if (state.State == (byte)BombEntityState.Defused)
+        else if (message.Kind == (byte)NetBombEventKind.Defused)
         {
             BombDefused?.Invoke();
         }
-        if (state.CarrierSlot != 255)
+        else if (message.Kind == (byte)NetBombEventKind.Exploded)
         {
-            MatchParticipant carrier = GetParticipantBySlot(state.CarrierSlot);
-            BombCarrierChanged?.Invoke(carrier != null ? carrier.Info : null);
+            BombExploded?.Invoke();
+        }
+        if (message.Slot != 255)
+        {
+            MatchParticipant participant = GetParticipantBySlot(message.Slot);
+            BombCarrierChanged?.Invoke(participant != null ? participant.Info : null);
         }
     }
 
