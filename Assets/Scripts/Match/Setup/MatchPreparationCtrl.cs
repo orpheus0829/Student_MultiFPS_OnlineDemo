@@ -137,10 +137,14 @@ public sealed class MatchPreparationCtrl : MonoBehaviour
             return;
         }
         RoomPlayerIdentity identity = other.GetComponentInParent<RoomPlayerIdentity>();
+        if (!identity)
+        {
+            return;
+        }
         RoomParticipantState participant = _session
             ? _session.FindParticipant(identity.ParticipantId)
             : null;
-        if (!identity || participant == null ||
+        if (participant == null ||
             !_confirmedHumans.Contains(participant.ParticipantId))
         {
             return;
