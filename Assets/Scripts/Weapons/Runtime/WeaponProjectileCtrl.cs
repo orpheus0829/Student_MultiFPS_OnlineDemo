@@ -1,5 +1,7 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using UnityEngine;
 
 [DisallowMultipleComponent]
@@ -52,6 +54,7 @@ public sealed class WeaponProjectileCtrl : MonoBehaviour
     private DamageKillReason _launchKillReasons;
     private string _prefabResourceId;
     private bool _isFlying;
+    private bool _visualOnly;
 
     public event Action<WeaponProjectileCtrl, Vector3> FlightFinished;
 
@@ -211,6 +214,72 @@ public sealed class WeaponProjectileCtrl : MonoBehaviour
         {
             FinishFlight();
         }
+    }
+
+    public static void ApplyRemoteFlight(
+        Vector3 position,
+        Vector3 direction,
+        string resourceId,
+        float speed,
+        float maximumDistance)
+    {
+        ResourceMgr resources = ResourceMgr.instance;
+        if (!resources || string.IsNullOrWhiteSpace(resourceId) ||
+            direction.sqrMagnitude <= MinimumDirectionMagnitude ||
+            speed <= 0f || maximumDistance <= 0f)
+        {
+            return;
+        }
+        _ = InstantiateRemoteFlightAsync(
+            resources, position, direction.normalized, resourceId, speed, maximumDistance);
+    }
+
+    private static async Task InstantiateRemoteFlightAsync(
+        ResourceMgr resources,
+        Vector3 position,
+        Vector3 direction,
+        string resourceId,
+        float speed,
+        float maximumDistance)
+    {
+        GameObject instance;
+        try
+        {
+            instance = await resources.InstantiateAsync(
+                resourceId, position, Quaternion.LookRotation(direction, Vector3.up));
+        }
+        catch (Exception)
+        {
+            return;
+        }
+        if (!instance)
+        {
+            return;
+        }
+        if (!instance.TryGetComponent(out WeaponProjectileCtrl projectile))
+        {
+            resources.ReleaseInstance(instance);
+            return;
+        }
+        projectile._visualOnly = true;
+        projectile._prefabResourceId = resourceId;
+        projectile._direction = direction;
+        projectile._speed = speed;
+        projectile._radius = 0f;
+        projectile._maximumDistance = maximumDistance;
+        projectile._travelledDistance = 0f;
+        projectile._isFlying = true;
+        projectile.RefreshTracer();
+        projectile.StartCoroutine(
+            projectile.ReleaseRemoteFlight(instance, Mathf.Min(4f, maximumDistance / speed + 0.3f)));
+    }
+
+    private IEnumerator ReleaseRemoteFlight(GameObject instance, float seconds)
+    {
+        yield return new WaitForSeconds(seconds);
+        if (!instance) yield break;
+        if (ResourceMgr.instance) ResourceMgr.instance.ReleaseInstance(instance);
+        else Destroy(instance);
     }
 
     public static bool HasActiveProjectiles(GameplaySimulationContext simulation)
@@ -466,7 +535,7 @@ public sealed class WeaponProjectileCtrl : MonoBehaviour
 
     private void ResolveHit(Vector3 hitPoint, Vector3 hitNormal, Collider hitCollider)
     {
-        if (!hitCollider) return;
+        if (!hitCollider || _visualOnly) return;
         DroppedEquipmentEntity droppedEquipment = hitCollider.GetComponentInParent<DroppedEquipmentEntity>();
         if (droppedEquipment)
         {
@@ -486,17 +555,15 @@ public sealed class WeaponProjectileCtrl : MonoBehaviour
             return;
         }
 
-        if (_impactCtrl && !VisualOnly)
+        if (_impactCtrl && !_visualOnly)
         {
             _impactCtrl.ShowImpact(hitCollider, hitPoint, hitNormal);
         }
     }
 
-    public bool VisualOnly { get; set; }
-
     private bool ResolveCharacterHit(Collider hitCollider, Vector3 hitPoint)
     {
-        if (VisualOnly)
+        if (_visualOnly)
         {
             return true;
         }

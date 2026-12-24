@@ -154,7 +154,7 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
         _publicIpProbe.Completed += HandlePublicIpProbeCompleted;
         gameObject.AddComponent<LobbyAvatarSpawner>();
         gameObject.AddComponent<LobbyMovementRelay>();
-        gameObject.AddComponent<NetworkRoomLobbyFx>();
+        gameObject.AddComponent<NetRoomFxTransport>();
         gameObject.AddComponent<NetworkChatRelay>();
         gameObject.AddComponent<NetworkRoomLifecycle>();
         gameObject.AddComponent<NetworkRoomHud>();

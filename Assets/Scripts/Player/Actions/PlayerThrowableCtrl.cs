@@ -764,6 +764,9 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
         Vector3 throwVelocity = GetThrowVelocity();
         effect.Launch(_activeDefinition, _playerInfo, throwVelocity);
         ProjectileLaunched?.Invoke(_activeDefinition, pose.position, throwVelocity);
+        NetRoomFxTransport.Publish(NetRoomFxKind.Throw, this,
+            pose.position, throwVelocity, _activeDefinition.Basic.WeaponId,
+            _activeDefinition.FuseDuration);
         _projectile = null;
         _presentation.MarkReleased();
         HideTrajectoryPreview();

@@ -708,6 +708,9 @@ public sealed class WeaponCombatCtrl : MonoBehaviour
         AddShotRecoil();
         NotifyAmmoChanged();
         ShotFired?.Invoke(_weaponData);
+        NetRoomFxTransport.Publish(NetRoomFxKind.Shot, this,
+            muzzlePoint.position, transform.forward,
+            _weaponData.Effects != null ? _weaponData.Effects.MuzzleFlashResourceId : string.Empty);
     }
 
     private Ray CreateProjectileRay(Vector3 muzzlePosition, Ray aimRay, float maximumRange)
@@ -769,6 +772,12 @@ public sealed class WeaponCombatCtrl : MonoBehaviour
             shotRay.direction,
             launchKillReasons);
         ProjectileLaunched?.Invoke(_weaponData, projectile, shotRay);
+        if (!string.IsNullOrWhiteSpace(_projectileResourceId) && _weaponData.Damage != null)
+        {
+            NetRoomFxTransport.Publish(NetRoomFxKind.Projectile, this,
+                shotRay.origin, shotRay.direction, _projectileResourceId,
+                _weaponData.Damage.ProjectileSpeed, -1, _weaponData.Damage.MaximumHitRange);
+        }
     }
 
     private DamageKillReason CaptureLaunchKillReasons()

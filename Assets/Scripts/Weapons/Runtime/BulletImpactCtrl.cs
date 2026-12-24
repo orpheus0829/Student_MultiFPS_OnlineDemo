@@ -15,8 +15,6 @@ public sealed class BulletImpactCtrl : MonoBehaviour
     private const string GlassResourceId = "effect.impact.texture.glass";
     private static readonly List<BulletImpactCtrl> ActiveControllers =
         new List<BulletImpactCtrl>();
-    public static event Action<BulletImpactCtrl, Vector3, Vector3, int> ImpactCreated;
-    public static event Action<BulletImpactCtrl, Vector3, Vector3> BloodMistCreated;
 
     [Header("弹孔")]
     [SerializeField, Min(1)] private int _maximumDecals = 80;
@@ -123,7 +121,8 @@ public sealed class BulletImpactCtrl : MonoBehaviour
         Quaternion rotation = Quaternion.LookRotation(hitNormal) *
             Quaternion.Euler(0f, 0f, GameplaySimulation.RangePresentation(this, 0f, 360f));
         _ = ShowImpactAsync(surface, position, rotation, hitCollider.transform, _loadVersion);
-        ImpactCreated?.Invoke(this, position, hitNormal, (int)surface);
+        NetRoomFxTransport.Publish(NetRoomFxKind.Impact, this,
+            position, hitNormal, surface: (int)surface);
     }
 
     public void ShowDamageImpact(DamageResult result)
@@ -133,10 +132,19 @@ public sealed class BulletImpactCtrl : MonoBehaviour
             return;
         }
         _ = ShowBloodMistAsync(result.HitPoint, result.HitDirection, _loadVersion);
-        BloodMistCreated?.Invoke(this, result.HitPoint, result.HitDirection);
+        NetRoomFxTransport.Publish(NetRoomFxKind.BloodMist, this,
+            result.HitPoint, result.HitDirection);
     }
 
-    public void ApplyRemoteImpact(Vector3 position, Vector3 normal, int surface)
+    public static void ApplyRemoteImpact(Vector3 position, Vector3 normal, int surface)
+    {
+        if (ActiveControllers.Count == 0) return;
+        BulletImpactCtrl controller = ActiveControllers[0];
+        if (!controller) return;
+        controller.ApplyRemoteImpactInstance(position, normal, surface);
+    }
+
+    private void ApplyRemoteImpactInstance(Vector3 position, Vector3 normal, int surface)
     {
         if (!isActiveAndEnabled || normal.sqrMagnitude <= 0.000001f)
         {
@@ -149,7 +157,14 @@ public sealed class BulletImpactCtrl : MonoBehaviour
         _ = ShowImpactAsync(type, position, rotation, transform, _loadVersion);
     }
 
-    public void ApplyRemoteBloodMist(Vector3 position, Vector3 direction)
+    public static void ApplyRemoteBloodMist(Vector3 position, Vector3 direction)
+    {
+        if (ActiveControllers.Count == 0) return;
+        BulletImpactCtrl controller = ActiveControllers[0];
+        if (controller) controller.ApplyRemoteBloodMistInstance(position, direction);
+    }
+
+    private void ApplyRemoteBloodMistInstance(Vector3 position, Vector3 direction)
     {
         if (!isActiveAndEnabled)
         {

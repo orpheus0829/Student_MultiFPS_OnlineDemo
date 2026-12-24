@@ -70,6 +70,45 @@ public sealed class RangeTargetManagerInteraction : MonoBehaviour, IWorldInterac
         return targets;
     }
 
+    public int GetTargetIndex(RangeTargetCtrl target)
+    {
+        if (!target) return -1;
+        IReadOnlyList<RangeTargetCtrl> targets = GetTargets();
+        for (int i = 0; i < targets.Count; i++)
+        {
+            if (targets[i] == target) return i;
+        }
+        return -1;
+    }
+
+    public static void ApplyRemoteTargetDeath(int targetIndex, Vector3 position)
+    {
+        RangeTargetManagerInteraction manager = FindFirstObjectByType<RangeTargetManagerInteraction>();
+        if (!manager) return;
+        IReadOnlyList<RangeTargetCtrl> targets = manager.GetTargets();
+        if (targets == null || targets.Count == 0) return;
+        RangeTargetCtrl target = null;
+        if (targetIndex >= 0 && targetIndex < targets.Count)
+        {
+            target = targets[targetIndex];
+        }
+        if (!target || Vector3.Distance(target.transform.position, position) > 4f)
+        {
+            float best = 4f;
+            for (int i = 0; i < targets.Count; i++)
+            {
+                if (!targets[i]) continue;
+                float distance = Vector3.Distance(targets[i].transform.position, position);
+                if (distance < best)
+                {
+                    best = distance;
+                    target = targets[i];
+                }
+            }
+        }
+        if (target) target.ApplyRemoteDeath();
+    }
+
     public float MinimumPlacementDistance
     {
         get

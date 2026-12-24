@@ -1,4 +1,7 @@
+using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -48,8 +51,7 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
     private float _nextThrowableObservationTime;
     public const float BounceFriction = 0.6f;
 
-    public bool VisualOnly { get; set; }
-    public static event System.Action<ThrowableEffectBase, Vector3, string> NetworkDetonated;
+    private bool _visualOnly;
 
     private void Awake()
     {
@@ -389,7 +391,7 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
 
     private void ApplyRadiusDamageInternal(float radius, float damageScale, bool useDistanceFalloff)
     {
-        if (VisualOnly)
+        if (_visualOnly)
         {
             return;
         }
@@ -683,7 +685,7 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
         if (simulation != null && !simulation.UsesLegacyTiming &&
             !GameplaySimulation.BeginStep(this, nameof(DetonateNow))) return;
         _hasDetonated = true;
-        if (!VisualOnly)
+        if (!_visualOnly)
         {
             DroppedEquipmentEntity.ApplyAreaImpact(
                 transform.position, _definition.EffectRadius,
@@ -693,16 +695,71 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
         ThrowableEffectAudio.Play(Definition, transform.position, this,
             _instigator ? _instigator.transform : transform);
         Detonate();
-        if (!VisualOnly && !GameplaySimulation.IsReplay(this))
+        if (!_visualOnly && !GameplaySimulation.IsReplay(this))
         {
-            NetworkDetonated?.Invoke(this, transform.position, _definition.Basic.WeaponId);
+            NetRoomFxTransport.Publish(NetRoomFxKind.ThrowableDetonate, this,
+                transform.position, Vector3.zero, _definition.Basic.WeaponId);
         }
     }
 
-    public void DetonateVisualOnlyNow()
+    public static void ApplyRemoteLaunch(
+        Vector3 position, Vector3 velocity, string weaponId, float fuse)
     {
-        VisualOnly = true;
-        DetonateNow();
+        if (string.IsNullOrWhiteSpace(weaponId)) return;
+        _ = InstantiateRemoteAsync(position, velocity, weaponId, fuse, false);
+    }
+
+    public static void ApplyRemoteDetonation(Vector3 position, string weaponId)
+    {
+        if (string.IsNullOrWhiteSpace(weaponId)) return;
+        _ = InstantiateRemoteAsync(position, Vector3.zero, weaponId, 0f, true);
+    }
+
+    private static async Task InstantiateRemoteAsync(
+        Vector3 position, Vector3 velocity, string weaponId, float fuse, bool detonateNow)
+    {
+        ResourceMgr resources = ResourceMgr.instance;
+        if (!resources) return;
+        ThrowableWeaponDefinitionSO definition =
+            await WeaponCatalogSO.FindThrowableDefinitionAsync(weaponId);
+        if (!definition || string.IsNullOrWhiteSpace(definition.ProjectilePrefabResourceId))
+        {
+            return;
+        }
+        GameObject instance;
+        try
+        {
+            instance = await resources.InstantiateAsync(
+                definition.ProjectilePrefabResourceId, position, Quaternion.identity);
+        }
+        catch (Exception)
+        {
+            return;
+        }
+        if (!instance) return;
+        if (!instance.TryGetComponent(out ThrowableEffectBase effect))
+        {
+            resources.ReleaseInstance(instance);
+            return;
+        }
+        effect._visualOnly = true;
+        if (detonateNow)
+        {
+            effect.Launch(definition, null, Vector3.zero);
+            effect.DetonateNow();
+            effect.StartCoroutine(effect.ReleaseRemote(instance, 6f));
+            return;
+        }
+        effect.Launch(definition, null, velocity);
+        effect.StartCoroutine(effect.ReleaseRemote(instance, Mathf.Max(1f, fuse + 3f)));
+    }
+
+    private IEnumerator ReleaseRemote(GameObject instance, float seconds)
+    {
+        yield return new WaitForSeconds(seconds);
+        if (!instance) yield break;
+        if (ResourceMgr.instance) ResourceMgr.instance.ReleaseInstance(instance);
+        else Destroy(instance);
     }
 
     internal static bool HasClearImpactPath(

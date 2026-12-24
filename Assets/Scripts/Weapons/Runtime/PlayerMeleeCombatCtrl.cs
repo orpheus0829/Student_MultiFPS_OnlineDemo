@@ -35,7 +35,6 @@ public sealed class PlayerMeleeCombatCtrl : MonoBehaviour
     private Task _preparationTask;
     private bool _weaponDataLoaded;
 
-    public static event Action<PlayerMeleeCombatCtrl, Vector3, Vector3, float> MeleeEffectCreated;
 
     public event Action PunchStarted;
     public event Action<DamageResult> ImpactResolved;
@@ -325,7 +324,8 @@ public sealed class PlayerMeleeCombatCtrl : MonoBehaviour
             GameplaySimulation.RegisterPresentation(this, effect);
             effect.transform.localScale = Vector3.one * _hitEffectScale;
             _hitEffects.Enqueue(new ActiveHitEffect(effect, GameplaySimulation.Time(this) + 1.25f));
-            MeleeEffectCreated?.Invoke(this, bestCharacterPoint, -direction, _hitEffectScale);
+            NetRoomFxTransport.Publish(NetRoomFxKind.Melee, this,
+                bestCharacterPoint, -direction, scale: _hitEffectScale);
         }
         ImpactResolved?.Invoke(result);
     }

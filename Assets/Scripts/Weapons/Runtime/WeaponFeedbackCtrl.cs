@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -378,6 +379,47 @@ public sealed class WeaponFeedbackCtrl : MonoBehaviour
         {
             particles[i].Play(true);
         }
+    }
+
+    public static void ApplyRemoteMuzzleFlash(
+        Vector3 position, Vector3 direction, string resourceId)
+    {
+        ResourceMgr resources = ResourceMgr.instance;
+        if (!resources || string.IsNullOrWhiteSpace(resourceId)) return;
+        WeaponFeedbackCtrl controller = FindFirstObjectByType<WeaponFeedbackCtrl>();
+        if (!controller) return;
+        _ = controller.InstantiateRemoteMuzzleFlashAsync(resources, position, direction, resourceId);
+    }
+
+    private async Task InstantiateRemoteMuzzleFlashAsync(
+        ResourceMgr resources, Vector3 position, Vector3 direction, string resourceId)
+    {
+        GameObject flash;
+        try
+        {
+            Quaternion rotation = direction.sqrMagnitude > 0.0001f
+                ? Quaternion.LookRotation(direction.normalized) : Quaternion.identity;
+            flash = await resources.InstantiateAsync(resourceId, position, rotation);
+        }
+        catch (Exception)
+        {
+            return;
+        }
+        if (!flash || !this)
+        {
+            if (flash) resources.ReleaseInstance(flash);
+            return;
+        }
+        PlayMuzzleFlash(flash);
+        StartCoroutine(ReleaseRemoteMuzzleFlash(flash));
+    }
+
+    private IEnumerator ReleaseRemoteMuzzleFlash(GameObject flash)
+    {
+        yield return new WaitForSeconds(0.12f);
+        if (!flash) yield break;
+        if (ResourceMgr.instance) ResourceMgr.instance.ReleaseInstance(flash);
+        else Destroy(flash);
     }
 
     public void PlayEquipSound()

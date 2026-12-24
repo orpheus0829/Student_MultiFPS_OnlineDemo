@@ -1,0 +1,184 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+[DisallowMultipleComponent]
+public sealed class NetRoomFxTransport : MonoBehaviour
+{
+    private const string LobbySceneName = "Lobby";
+
+    private NetworkMgr _manager;
+    private bool _subscribed;
+
+    private void OnEnable()
+    {
+        _manager = NetworkMgr.Existing != null ? NetworkMgr.Existing : NetworkMgr.instance;
+        if (_manager == null)
+        {
+            return;
+        }
+        _manager.HostPacketReceived += HandleHostPacket;
+        _manager.ClientPacketReceived += HandleClientPacket;
+        _subscribed = true;
+    }
+
+    private void OnDisable()
+    {
+        if (_subscribed && _manager != null)
+        {
+            _manager.HostPacketReceived -= HandleHostPacket;
+            _manager.ClientPacketReceived -= HandleClientPacket;
+            _subscribed = false;
+        }
+        _manager = null;
+    }
+
+    public static void Publish(
+        NetRoomFxKind kind,
+        Component actor,
+        Vector3 position,
+        Vector3 direction,
+        string resourceId = "",
+        float fuse = 0f,
+        int targetIndex = -1,
+        float scale = 1f,
+        int surface = 0)
+    {
+        NetworkMgr manager = NetworkMgr.Existing != null ? NetworkMgr.Existing : NetworkMgr.instance;
+        if (manager == null || !IsSessionActive(manager))
+        {
+            return;
+        }
+        string participantId = ResolveParticipantId(manager, actor);
+        if (string.IsNullOrWhiteSpace(participantId))
+        {
+            return;
+        }
+        NetRoomFxMessage message = new NetRoomFxMessage(
+            kind, participantId, position, direction, resourceId, fuse, targetIndex, scale, surface);
+        byte[] payload = NetProtocol.EncodeRoomFx(message);
+        if (manager.IsHost)
+        {
+            manager.BroadcastToParticipants(NetMessageId.RoomFx, payload);
+        }
+        else if (manager.IsClient)
+        {
+            manager.SendToHost(NetMessageId.RoomFx, payload);
+        }
+    }
+
+    private static string ResolveParticipantId(NetworkMgr manager, Component actor)
+    {
+        MatchManager match = MatchManager.Current;
+        if (match != null && actor != null)
+        {
+            Transform root = actor.transform;
+            IReadOnlyList<MatchParticipant> roster = match.Roster;
+            for (int i = 0; i < roster.Count; i++)
+            {
+                MatchParticipant participant = roster[i];
+                if (participant == null || participant.IsAI || !participant.Info) continue;
+                Transform infoRoot = participant.Info.transform;
+                if (root == infoRoot || root.IsChildOf(infoRoot))
+                {
+                    return participant.ParticipantId;
+                }
+            }
+        }
+        return manager.LocalParticipantId;
+    }
+
+    private static bool IsSessionActive(NetworkMgr manager)
+    {
+        if (manager == null || manager.Role == NetworkRole.Offline)
+        {
+            return false;
+        }
+        if (manager.State == NetworkState.Hosting || manager.State == NetworkState.Lobby)
+        {
+            return SceneManager.GetActiveScene().name == LobbySceneName;
+        }
+        return manager.State == NetworkState.InMatch;
+    }
+
+    private void HandleHostPacket(NetworkParticipant participant, NetPacket packet)
+    {
+        if (packet == null || packet.Type != NetMessageId.RoomFx ||
+            _manager == null || !_manager.IsHost || !IsSessionActive(_manager))
+        {
+            return;
+        }
+        NetRoomFxMessage message;
+        if (!NetProtocol.TryDecodeRoomFx(packet.Payload, 0, packet.Payload.Length, out message))
+        {
+            return;
+        }
+        if (!string.Equals(participant.ParticipantId, message.ParticipantId, StringComparison.Ordinal))
+        {
+            return;
+        }
+        _manager.BroadcastToParticipants(NetMessageId.RoomFx, packet.Payload);
+    }
+
+    private void HandleClientPacket(NetPacket packet)
+    {
+        if (packet == null || packet.Type != NetMessageId.RoomFx ||
+            _manager == null || !_manager.IsClient || !IsSessionActive(_manager))
+        {
+            return;
+        }
+        NetRoomFxMessage message;
+        if (!NetProtocol.TryDecodeRoomFx(packet.Payload, 0, packet.Payload.Length, out message))
+        {
+            return;
+        }
+        if (string.Equals(message.ParticipantId, _manager.LocalParticipantId, StringComparison.Ordinal))
+        {
+            return;
+        }
+        ApplyRemote(message);
+    }
+
+    private static void ApplyRemote(NetRoomFxMessage message)
+    {
+        if (message == null) return;
+        switch (message.Kind)
+        {
+            case NetRoomFxKind.Shot:
+                WeaponFeedbackCtrl.ApplyRemoteMuzzleFlash(
+                    message.Position, message.Direction, message.ResourceId);
+                break;
+            case NetRoomFxKind.Projectile:
+                WeaponProjectileCtrl.ApplyRemoteFlight(
+                    message.Position, message.Direction, message.ResourceId,
+                    message.Fuse, message.Scale);
+                break;
+            case NetRoomFxKind.Throw:
+                ThrowableEffectBase.ApplyRemoteLaunch(
+                    message.Position, message.Direction, message.ResourceId, message.Fuse);
+                break;
+            case NetRoomFxKind.TargetDied:
+                RangeTargetManagerInteraction.ApplyRemoteTargetDeath(
+                    message.TargetIndex, message.Position);
+                break;
+            case NetRoomFxKind.Impact:
+                BulletImpactCtrl.ApplyRemoteImpact(
+                    message.Position, message.Direction, message.Surface);
+                break;
+            case NetRoomFxKind.BloodMist:
+                BulletImpactCtrl.ApplyRemoteBloodMist(message.Position, message.Direction);
+                break;
+            case NetRoomFxKind.Melee:
+                PlayerMeleeCombatCtrl.ApplyRemoteMeleeEffect(
+                    message.Position, message.Direction, message.Scale);
+                break;
+            case NetRoomFxKind.Explosion:
+                BombExplosionEffect.ApplyRemote(message.Position, message.Scale);
+                break;
+            case NetRoomFxKind.ThrowableDetonate:
+                ThrowableEffectBase.ApplyRemoteDetonation(message.Position, message.ResourceId);
+                break;
+        }
+    }
+}
