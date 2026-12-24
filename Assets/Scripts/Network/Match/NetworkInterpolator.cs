@@ -18,6 +18,7 @@ public sealed class NetworkInterpolator : MonoBehaviour
     private NetEntityRegistry _registry;
     private NetworkMgr _manager;
     private GameObject _localPlayer;
+    private int _localSlot = -1;
 
     public int TrackedCount { get { return _targets.Count; } }
 
@@ -48,9 +49,14 @@ public sealed class NetworkInterpolator : MonoBehaviour
         {
             return;
         }
-        if (!_localPlayer)
+        if (_localSlot < 0)
         {
-            LocalPlayerLocator.TryGet(out _localPlayer);
+            MatchManager match = MatchManager.Instance;
+            MatchParticipant local = match ? match.LocalParticipant : null;
+            if (local != null)
+            {
+                _localSlot = local.Slot;
+            }
         }
         float rate = 1f - Mathf.Exp(-SmoothRate * Time.unscaledDeltaTime);
         List<int> keys = new List<int>(_targets.Keys);
@@ -58,19 +64,29 @@ public sealed class NetworkInterpolator : MonoBehaviour
         {
             int slot = keys[i];
             Target target = _targets[slot];
-            if (!target.HasValue || !_registry.TryGet(slot, out GameObject actor) ||
-                !actor || actor == _localPlayer)
+            if (!target.HasValue || !_registry.TryGet(slot, out GameObject actor) || !actor)
             {
                 continue;
             }
             Transform transform = actor.transform;
+            bool local = slot == _localSlot;
             if ((transform.position - target.Position).sqrMagnitude > SnapDistance * SnapDistance)
             {
-                transform.SetPositionAndRotation(target.Position, target.Rotation);
+                if (local)
+                {
+                    transform.position = target.Position;
+                }
+                else
+                {
+                    transform.SetPositionAndRotation(target.Position, target.Rotation);
+                }
                 continue;
             }
             transform.position = Vector3.Lerp(transform.position, target.Position, rate);
-            transform.rotation = Quaternion.Slerp(transform.rotation, target.Rotation, rate);
+            if (!local)
+            {
+                transform.rotation = Quaternion.Slerp(transform.rotation, target.Rotation, rate);
+            }
         }
     }
 
@@ -94,6 +110,7 @@ public sealed class NetworkInterpolator : MonoBehaviour
     {
         _targets.Clear();
         _localPlayer = null;
+        _localSlot = -1;
     }
 
     private void HandleStateChanged(NetworkState previous, NetworkState current)

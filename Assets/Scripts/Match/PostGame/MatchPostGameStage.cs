@@ -1257,6 +1257,22 @@ public sealed class MatchPostGameStage : MonoBehaviour
             yield return null;
         }
         string notice = _replayFailureNotice;
+        NetworkMgr network = NetworkMgr.Existing;
+        if (network != null && network.IsOnline)
+        {
+            NetworkRoomLifecycle lifecycle =
+                network.GetComponent<NetworkRoomLifecycle>();
+            if (lifecycle)
+            {
+                lifecycle.ReturnToOwnLobby();
+            }
+            else
+            {
+                network.ReturnToOffline();
+            }
+            if (!string.IsNullOrEmpty(notice)) WordNote.ShowTransient(notice, 3f);
+            yield break;
+        }
         if (!SceneTransitionService.LoadScene(_lobbySceneResourceId,
             onRevealed: () =>
             {
