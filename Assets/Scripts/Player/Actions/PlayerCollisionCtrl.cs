@@ -106,7 +106,16 @@ public sealed class PlayerCollisionCtrl : MonoBehaviour
             return first != null && second != null && first.Team >= 0 && second.Team >= 0 &&
                 match.AreFriendlyParticipants(first, second);
         }
-        return RoomPlayerIdentity.AreLobbyTeammates(_roomIdentity, other._roomIdentity);
+        return RoomPlayerIdentity.AreLobbyTeammates(ResolveRoomIdentity(), other.ResolveRoomIdentity());
+    }
+
+    private RoomPlayerIdentity ResolveRoomIdentity()
+    {
+        if (!_roomIdentity)
+        {
+            TryGetComponent(out _roomIdentity);
+        }
+        return _roomIdentity;
     }
 
     private void RestoreCollision(PlayerCollisionCtrl other)

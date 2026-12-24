@@ -55,10 +55,18 @@ public sealed class PlayerControlAuthorityApplier : MonoBehaviour
         bool local = !replay && _authority.IsLocallyControlled;
         bool ai = !replay && _authority.IsAIControlled;
         bool dead = _life && _life.IsDead;
+        bool clientMirror = !replay && IsClientMirror();
 
         if (_ai) _ai.enabled = ai;
         if (_input) _input.enabled = local;
-        if ((local || replay) && !dead)
+        if (local && clientMirror)
+        {
+            if (_action) _action.enabled = false;
+            if (_aim) _aim.enabled = false;
+            if (_combat) _combat.enabled = false;
+            if (_weaponAction) _weaponAction.enabled = false;
+        }
+        else if ((local || replay) && !dead)
         {
             if (_action) _action.enabled = true;
             if (_move) _move.enabled = true;
@@ -67,8 +75,9 @@ public sealed class PlayerControlAuthorityApplier : MonoBehaviour
             if (_weaponAction) _weaponAction.enabled = true;
         }
 
-        if (_cameraController) _cameraController.enabled = !dead;
-        if (_cameraMotion) _cameraMotion.enabled = !dead;
+        bool cameraEnabled = !dead && (local || !clientMirror);
+        if (_cameraController) _cameraController.enabled = cameraEnabled;
+        if (_cameraMotion) _cameraMotion.enabled = cameraEnabled;
         if (_viewEndpoint)
         {
             _viewEndpoint.RefreshAuthorityOutput();
@@ -96,6 +105,17 @@ public sealed class PlayerControlAuthorityApplier : MonoBehaviour
         if (!_viewCamera && _cameraController) _viewCamera = _cameraController.ViewCamera;
         if (!_audioListener && _viewCamera) _audioListener = _viewCamera.GetComponent<AudioListener>();
         if (!_viewEndpoint) TryGetComponent(out _viewEndpoint);
+    }
+
+    private static bool IsClientMirror()
+    {
+        NetworkMgr network = NetworkMgr.Existing;
+        if (network == null || !network.IsClient)
+        {
+            return false;
+        }
+        MatchManager match = MatchManager.Current;
+        return network.State == NetworkState.InMatch && match != null && match.IsNetworkMirror;
     }
 
     private void HandleAuthorityChanged(PlayerControlAuthority authority)

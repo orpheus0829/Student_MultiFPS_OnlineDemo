@@ -218,13 +218,12 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
         AvatarSpawned?.Invoke(participantId, instance);
     }
 
-    private static void DisableComponent<T>(GameObject instance) where T : Behaviour
+    private static void DisableBehaviour<T>(GameObject instance) where T : Behaviour
     {
         T component = instance.GetComponent<T>();
         if (component)
         {
             component.enabled = false;
-            Destroy(component);
         }
     }
 
@@ -260,21 +259,9 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
 
     private void ConfigureAvatar(GameObject instance, NetParticipantEntry entry, byte mode)
     {
-        if (instance.TryGetComponent(out LobbyPlayerInputCtrl input))
-        {
-            input.enabled = false;
-            Destroy(input);
-        }
-        if (instance.TryGetComponent(out LobbyPlayerMoveCtrl move))
-        {
-            move.enabled = false;
-            Destroy(move);
-        }
-        if (instance.TryGetComponent(out LobbyPlayerCameraCtrl cameraCtrl))
-        {
-            cameraCtrl.enabled = false;
-            Destroy(cameraCtrl);
-        }
+        DisableBehaviour<LobbyPlayerInputCtrl>(instance);
+        DisableBehaviour<LobbyPlayerMoveCtrl>(instance);
+        DisableBehaviour<LobbyPlayerCameraCtrl>(instance);
         Camera[] cameras = instance.GetComponentsInChildren<Camera>(true);
         for (int i = 0; i < cameras.Length; i++)
         {
@@ -282,24 +269,6 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
             {
                 cameras[i].gameObject.SetActive(false);
             }
-        }
-        if (mode == 1)
-        {
-            DisableComponent<AIPlayerCtrl>(instance);
-            DisableComponent<PlayerActionCtrl>(instance);
-            DisableComponent<PlayerMoveCtrl>(instance);
-            DisableComponent<PlayerAimCtrl>(instance);
-            DisableComponent<WeaponCombatCtrl>(instance);
-            DisableComponent<WeaponActionCtrl>(instance);
-            DisableComponent<PlayerThrowableCtrl>(instance);
-            DisableComponent<PlayerInteractionCtrl>(instance);
-            DisableComponent<PlayerAnimationCtrl>(instance);
-            DisableComponent<FirstPersonCameraCtrl>(instance);
-        }
-        if (instance.TryGetComponent(out CharacterController controller))
-        {
-            controller.enabled = false;
-            Destroy(controller);
         }
         if (instance.TryGetComponent(out PlayerControlAuthorityCtrl authority))
         {
@@ -310,22 +279,25 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
         {
             applier.ApplyAuthority();
         }
-        CapsuleCollider body = instance.GetComponent<CapsuleCollider>();
-        if (!body)
+        DisableBehaviour<AIPlayerCtrl>(instance);
+        DisableBehaviour<PlayerActionCtrl>(instance);
+        DisableBehaviour<PlayerMoveCtrl>(instance);
+        DisableBehaviour<PlayerAimCtrl>(instance);
+        DisableBehaviour<WeaponCombatCtrl>(instance);
+        DisableBehaviour<WeaponActionCtrl>(instance);
+        DisableBehaviour<PlayerThrowableCtrl>(instance);
+        DisableBehaviour<PlayerInteractionCtrl>(instance);
+        DisableBehaviour<PlayerAnimationCtrl>(instance);
+        DisableBehaviour<FirstPersonCameraCtrl>(instance);
+        DisableBehaviour<FirstPersonCameraMotionCtrl>(instance);
+        DisableBehaviour<PlayerCollisionCtrl>(instance);
+        if (instance.TryGetComponent(out CharacterController controller))
         {
-            body = instance.AddComponent<CapsuleCollider>();
-            body.center = new Vector3(0f, 0.9f, 0f);
-            body.height = 1.8f;
-            body.radius = 0.35f;
+            controller.enabled = false;
         }
-        Rigidbody physics = instance.GetComponent<Rigidbody>();
-        if (!physics)
-        {
-            physics = instance.AddComponent<Rigidbody>();
-        }
-        physics.isKinematic = true;
-        physics.useGravity = false;
-        if (instance.TryGetComponent(out RoomPlayerIdentity identity))
+        EnsureAvatarCollider(instance);
+        RoomPlayerIdentity identity = RoomPlayerIdentity.Ensure(instance);
+        if (identity)
         {
             identity.SetParticipantId(entry.ParticipantId);
         }
@@ -336,6 +308,22 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
         AttachRemoteAnimation(instance);
         PlaceAtSpawnPoint(entry.ParticipantId, instance);
         ApplyModel(instance, entry.ModelId, mode);
+    }
+
+    private static void EnsureAvatarCollider(GameObject instance)
+    {
+        if (instance.TryGetComponent(out CharacterController _) ||
+            instance.GetComponentInChildren<Collider>(true))
+        {
+            return;
+        }
+        CapsuleCollider body = instance.AddComponent<CapsuleCollider>();
+        body.center = new Vector3(0f, 0.9f, 0f);
+        body.height = 1.8f;
+        body.radius = 0.35f;
+        Rigidbody physics = instance.AddComponent<Rigidbody>();
+        physics.isKinematic = true;
+        physics.useGravity = false;
     }
 
     private async void ApplyModel(GameObject avatar, string modelId, byte mode)

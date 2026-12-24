@@ -89,14 +89,26 @@ public sealed class LobbyCombatModeInteraction : MonoBehaviour, IWorldInteractio
                 rangePlayerHealth.PreventLethalThrowableDamage = true;
             }
             CopyRoomPlayerIdentity(current, replacement);
+            bool replaceCurrent = _destroyCurrentPlayer && current && current != replacement;
+            if (replaceCurrent)
+            {
+                current.SetActive(false);
+            }
             bool modelApplied = await ApplyModelAsync(replacement, currentModelId);
             if (!modelApplied)
             {
                 Debug.LogError($"{name} 切换到 {_targetMode} 失败：无法在新玩家上应用模型 {currentModelId}，保留原玩家。", this);
                 Destroy(replacement);
+                if (replaceCurrent)
+                {
+                    current.SetActive(true);
+                }
                 return;
             }
-            if (_destroyCurrentPlayer && current && current != replacement) Destroy(current);
+            if (replaceCurrent)
+            {
+                Destroy(current);
+            }
             RebuildModeUi(_targetMode);
             _activeMode = _targetMode;
             StartCoroutine(RestoreCursorAfterSwitch());
@@ -182,7 +194,8 @@ public sealed class LobbyCombatModeInteraction : MonoBehaviour, IWorldInteractio
             if (!string.IsNullOrWhiteSpace(lobby.CurrentModelId)) return lobby.CurrentModelId;
         }
         PlayerCharacterModelCtrl combat = player.GetComponent<PlayerCharacterModelCtrl>();
-        return combat ? combat.CurrentModelId : string.Empty;
+        if (combat && !string.IsNullOrWhiteSpace(combat.CurrentModelId)) return combat.CurrentModelId;
+        return "character.anbi";
     }
 
     private static string ResolveVisibleLobbyModel(GameObject player)

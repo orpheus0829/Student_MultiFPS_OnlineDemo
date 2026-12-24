@@ -415,7 +415,6 @@ public sealed class MatchManager : BaseMgr<MatchManager>
             {
                 continue;
             }
-            bool wasAlive = participant.IsAlive;
             bool isAlive = (entity.Flags & 1) != 0;
             participant.ApplyNetworkStats(entity.Kills, entity.Deaths,
                 entity.Assists, entity.Score);
@@ -436,13 +435,16 @@ public sealed class MatchManager : BaseMgr<MatchManager>
             {
                 participant.Info.TryGetComponent(out life);
             }
-            if (wasAlive && !isAlive && life)
+            if (life && isAlive == life.IsDead)
             {
-                life.ApplyNetworkDeath();
-            }
-            else if (!wasAlive && isAlive && life)
-            {
-                life.ApplyNetworkRespawn();
+                if (isAlive)
+                {
+                    life.ApplyNetworkRespawn();
+                }
+                else
+                {
+                    life.ApplyNetworkDeath();
+                }
             }
             ParticipantStatChanged?.Invoke(participant);
         }

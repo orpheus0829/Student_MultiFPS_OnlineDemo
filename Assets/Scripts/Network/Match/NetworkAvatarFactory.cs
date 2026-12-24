@@ -11,8 +11,6 @@ public sealed class NetworkAvatarFactory : MonoBehaviour
 
     private readonly List<GameObject> _spawned = new List<GameObject>();
     private readonly List<int> _spawnedSlots = new List<int>();
-    private readonly Dictionary<GameObject, Vector3> _lastPositions =
-        new Dictionary<GameObject, Vector3>();
     private readonly HashSet<int> _pending = new HashSet<int>();
     private NetworkMgr _manager;
     private NetEntityRegistry _registry;
@@ -40,10 +38,6 @@ public sealed class NetworkAvatarFactory : MonoBehaviour
         if (_manager == null || _manager.State != NetworkState.InMatch)
         {
             return;
-        }
-        if (_manager.IsHost)
-        {
-            DriveSpawnedAnimations();
         }
         if (Time.unscaledTime < _nextSync)
         {
@@ -147,6 +141,11 @@ public sealed class NetworkAvatarFactory : MonoBehaviour
         {
             characterController.enabled = hostAuthority;
         }
+        if (!hostAuthority)
+        {
+            SetComponentEnabled<PlayerAnimationCtrl>(instance, false);
+            AttachRemoteAnimation(instance);
+        }
         PlayerInfo info = instance.GetComponent<PlayerInfo>();
         if (info)
         {
@@ -155,7 +154,47 @@ public sealed class NetworkAvatarFactory : MonoBehaviour
         PlayerCharacterModelCtrl models = instance.GetComponent<PlayerCharacterModelCtrl>();
         if (models && !string.IsNullOrWhiteSpace(participant.ConfiguredModelId))
         {
-            _ = models.SwitchModelAsync(participant.ConfiguredModelId);
+            if (hostAuthority)
+            {
+                _ = models.SwitchModelAsync(participant.ConfiguredModelId);
+            }
+            else
+            {
+                _ = ApplyRemoteModelAsync(models, participant.ConfiguredModelId);
+            }
+        }
+    }
+
+    private static void AttachRemoteAnimation(GameObject instance)
+    {
+        LobbyPlayerAnimationCtrl animation = instance.GetComponent<LobbyPlayerAnimationCtrl>();
+        if (!animation)
+        {
+            animation = instance.AddComponent<LobbyPlayerAnimationCtrl>();
+        }
+        animation.RemoteDriven = true;
+        PlayerCharacterModelCtrl models = instance.GetComponent<PlayerCharacterModelCtrl>();
+        Animator body = models ? models.CurrentBodyAnimator : null;
+        if (!body)
+        {
+            body = instance.GetComponentInChildren<Animator>(true);
+        }
+        if (body)
+        {
+            animation.SetAnimator(body);
+        }
+    }
+
+    private static async Task ApplyRemoteModelAsync(PlayerCharacterModelCtrl models, string modelId)
+    {
+        if (!models || string.IsNullOrWhiteSpace(modelId))
+        {
+            return;
+        }
+        await models.SwitchModelAsync(modelId);
+        if (models)
+        {
+            AttachRemoteAnimation(models.gameObject);
         }
     }
 
@@ -166,29 +205,6 @@ public sealed class NetworkAvatarFactory : MonoBehaviour
         if (component)
         {
             component.enabled = enabled;
-        }
-    }
-
-    private void DriveSpawnedAnimations()
-    {
-        float deltaTime = Mathf.Max(0.0001f, Time.unscaledDeltaTime);
-        for (int i = 0; i < _spawned.Count; i++)
-        {
-            GameObject actor = _spawned[i];
-            if (!actor) continue;
-            Vector3 previous;
-            if (!_lastPositions.TryGetValue(actor, out previous))
-            {
-                _lastPositions[actor] = actor.transform.position;
-                continue;
-            }
-            Vector3 velocity = (actor.transform.position - previous) / deltaTime;
-            _lastPositions[actor] = actor.transform.position;
-            PlayerCharacterModelCtrl models = actor.GetComponent<PlayerCharacterModelCtrl>();
-            Animator animator = models ? models.CurrentBodyAnimator : null;
-            if (!animator) animator = actor.GetComponentInChildren<Animator>(true);
-            LobbyPlayerAnimationCtrl.DriveAnimatorFromVelocity(
-                animator, actor.transform, velocity, deltaTime);
         }
     }
 
@@ -216,7 +232,6 @@ public sealed class NetworkAvatarFactory : MonoBehaviour
         }
         _spawned.Clear();
         _spawnedSlots.Clear();
-        _lastPositions.Clear();
         _pending.Clear();
         if (_registry)
         {

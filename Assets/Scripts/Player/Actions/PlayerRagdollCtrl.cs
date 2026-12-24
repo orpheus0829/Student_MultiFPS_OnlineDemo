@@ -101,19 +101,12 @@ public sealed class PlayerRagdollCtrl : MonoBehaviour
                 Destroy(_colliders[i].gameObject);
             }
         }
-        for (int i = 0; i < _joints.Count; i++)
-        {
-            if (_joints[i])
-            {
-                Destroy(_joints[i]);
-            }
-        }
         for (int i = 0; i < _bodies.Count; i++)
         {
             if (_bodies[i])
             {
                 _bodies[i].isKinematic = true;
-                Destroy(_bodies[i]);
+                _bodies[i].useGravity = false;
             }
         }
         _colliders.Clear();
@@ -204,6 +197,7 @@ public sealed class PlayerRagdollCtrl : MonoBehaviour
             _colliders[i].enabled = true;
         }
         IgnoreSelfCollisions();
+        IgnoreOwnCharacterColliders();
         CharacterHealth[] characters = FindObjectsByType<CharacterHealth>(FindObjectsSortMode.None);
         for (int i = 0; i < characters.Length; i++)
         {
@@ -252,6 +246,26 @@ public sealed class PlayerRagdollCtrl : MonoBehaviour
         }
     }
 
+    private void IgnoreOwnCharacterColliders()
+    {
+        Collider[] ownColliders = GetComponentsInChildren<Collider>(true);
+        for (int i = 0; i < ownColliders.Length; i++)
+        {
+            Collider own = ownColliders[i];
+            if (!own || _colliders.Contains(own))
+            {
+                continue;
+            }
+            for (int j = 0; j < _colliders.Count; j++)
+            {
+                if (_colliders[j])
+                {
+                    Physics.IgnoreCollision(_colliders[j], own, true);
+                }
+            }
+        }
+    }
+
     private void IgnoreCharacterColliders(Collider[] characterColliders)
     {
         for (int i = 0; i < _colliders.Count; i++)
@@ -280,7 +294,11 @@ public sealed class PlayerRagdollCtrl : MonoBehaviour
             return;
         }
 
-        Rigidbody body = bone.gameObject.AddComponent<Rigidbody>();
+        Rigidbody body = bone.GetComponent<Rigidbody>();
+        if (!body)
+        {
+            body = bone.gameObject.AddComponent<Rigidbody>();
+        }
         body.mass = mass;
         body.interpolation = RigidbodyInterpolation.None;
         body.linearDamping = 0.5f;
@@ -329,7 +347,11 @@ public sealed class PlayerRagdollCtrl : MonoBehaviour
 
         if (connectedBody)
         {
-            CharacterJoint joint = bone.gameObject.AddComponent<CharacterJoint>();
+            CharacterJoint joint = bone.GetComponent<CharacterJoint>();
+            if (!joint)
+            {
+                joint = bone.gameObject.AddComponent<CharacterJoint>();
+            }
             joint.connectedBody = connectedBody;
             joint.enablePreprocessing = false;
             joint.lowTwistLimit = new SoftJointLimit { limit = -20f };

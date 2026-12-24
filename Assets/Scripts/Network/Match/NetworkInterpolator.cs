@@ -78,6 +78,10 @@ public sealed class NetworkInterpolator : MonoBehaviour
             {
                 continue;
             }
+            if (IsDeadActor(actor))
+            {
+                continue;
+            }
             Transform transform = actor.transform;
             bool local = slot == _localSlot;
             if (local && SkipLocalPlayer)
@@ -124,14 +128,18 @@ public sealed class NetworkInterpolator : MonoBehaviour
     private static void DriveAnimation(GameObject actor, Vector3 previousPosition)
     {
         if (!actor) return;
-        PlayerCharacterModelCtrl models = actor.GetComponent<PlayerCharacterModelCtrl>();
-        Animator animator = models ? models.CurrentBodyAnimator : null;
-        if (!animator) animator = actor.GetComponentInChildren<Animator>(true);
-        if (!animator) return;
         Vector3 velocity = (actor.transform.position - previousPosition) /
             Mathf.Max(0.0001f, Time.unscaledDeltaTime);
-        LobbyPlayerAnimationCtrl.DriveAnimatorFromVelocity(
-            animator, actor.transform, velocity, Time.unscaledDeltaTime);
+        LobbyPlayerAnimationCtrl.DriveFromVelocity(actor, velocity);
+    }
+
+    private static bool IsDeadActor(GameObject actor)
+    {
+        if (actor.TryGetComponent(out PlayerLifeCtrl life) && life.IsDead)
+        {
+            return true;
+        }
+        return actor.TryGetComponent(out CharacterHealth health) && health.IsDead;
     }
 
     private static void Evaluate(Track track, float renderTime,

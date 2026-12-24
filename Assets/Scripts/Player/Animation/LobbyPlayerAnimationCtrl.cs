@@ -16,6 +16,7 @@ public sealed class LobbyPlayerAnimationCtrl : MonoBehaviour
     private bool _remoteSprinting;
     private float _idleVariantTimer;
     private float _idleVariantEndTime;
+    private PlayerAnimationView _thirdPersonView;
 
     public Animator CurrentAnimator => _animator;
 
@@ -28,27 +29,28 @@ public sealed class LobbyPlayerAnimationCtrl : MonoBehaviour
         _remoteSprinting = sprinting;
     }
 
-    public static void DriveAnimatorFromVelocity(
-        Animator animator,
-        Transform root,
-        Vector3 velocity,
-        float deltaTime)
+    public static void DriveFromVelocity(GameObject avatar, Vector3 velocity)
     {
-        if (!animator) return;
-        Vector3 local = root ? root.InverseTransformDirection(velocity) : velocity;
+        if (!avatar || !avatar.TryGetComponent(out LobbyPlayerAnimationCtrl animation))
+        {
+            return;
+        }
+        Vector3 local = avatar.transform.InverseTransformDirection(velocity);
         Vector2 input = new Vector2(local.x, local.z);
         float speed = input.magnitude;
-        if (speed > 0.001f) input /= speed;
-        input = Vector2.ClampMagnitude(input, 1f);
-        animator.SetFloat(MoveX, input.x, 0.12f, deltaTime);
-        animator.SetFloat(MoveY, input.y, 0.12f, deltaTime);
-        animator.SetFloat(Speed, Mathf.Clamp(speed, 0f, 12.75f), 0.12f, deltaTime);
-        animator.SetBool(Sprinting, speed > 5.5f);
+        if (speed > 0.001f)
+        {
+            input /= speed;
+        }
+        animation.RemoteDriven = true;
+        animation.ApplyRemoteMotion(Vector2.ClampMagnitude(input, 1f),
+            Mathf.Clamp(speed, 0f, 12.75f), speed > 5.5f);
     }
 
     public void SetAnimator(Animator animator)
     {
         _animator = animator;
+        ResolveThirdPersonView();
         _wasMoving = false;
         _wasSprinting = false;
         _lastMoveDirection = Vector2.zero;
@@ -60,11 +62,33 @@ public sealed class LobbyPlayerAnimationCtrl : MonoBehaviour
     {
         if (!_moveCtrl) TryGetComponent(out _moveCtrl);
         if (!_animator) _animator = GetComponentInChildren<Animator>(true);
+        ResolveThirdPersonView();
     }
 
-    private void Update()
+    private void ResolveThirdPersonView()
     {
-        if (!_animator) return;
+        if (_thirdPersonView)
+        {
+            return;
+        }
+        PlayerAnimationView[] views = GetComponentsInChildren<PlayerAnimationView>(true);
+        for (int i = 0; i < views.Length; i++)
+        {
+            if (views[i] && views[i].ViewType == PlayerViewType.ThirdPerson)
+            {
+                _thirdPersonView = views[i];
+                return;
+            }
+        }
+    }
+
+    private void LateUpdate()
+    {
+        Animator animator = _thirdPersonView ? _thirdPersonView.CharacterAnimator : _animator;
+        if (!animator || !animator.enabled)
+        {
+            return;
+        }
         Vector2 input;
         float speed;
         bool isSprinting;
@@ -76,19 +100,31 @@ public sealed class LobbyPlayerAnimationCtrl : MonoBehaviour
         }
         else
         {
-            if (!_moveCtrl) return;
+            if (!_moveCtrl)
+            {
+                return;
+            }
             Vector3 localVelocity = _moveCtrl.LocalVelocity;
             input = new Vector2(localVelocity.x, localVelocity.z);
-            if (input.sqrMagnitude > 0.0001f) input /= Mathf.Max(_moveCtrl.Speed, 0.001f);
+            if (input.sqrMagnitude > 0.0001f)
+            {
+                input /= Mathf.Max(_moveCtrl.Speed, 0.001f);
+            }
             input = Vector2.ClampMagnitude(input, 1f);
             speed = _moveCtrl.Speed;
             isSprinting = _moveCtrl.IsSprinting;
         }
+        if (_thirdPersonView)
+        {
+            _thirdPersonView.ApplyFrame(new PlayerAnimationFrame(
+                input, speed, true, 0f, isSprinting, 0f, false, false, false, 1f));
+            return;
+        }
         bool isMoving = speed > 0.15f && input.sqrMagnitude > 0.01f;
-        _animator.SetFloat(MoveX, input.x, 0.12f, Time.deltaTime);
-        _animator.SetFloat(MoveY, input.y, 0.12f, Time.deltaTime);
-        _animator.SetFloat(Speed, speed, 0.12f, Time.deltaTime);
-        _animator.SetBool(Sprinting, isSprinting);
+        animator.SetFloat(MoveX, input.x, 0.12f, Time.deltaTime);
+        animator.SetFloat(MoveY, input.y, 0.12f, Time.deltaTime);
+        animator.SetFloat(Speed, speed, 0.12f, Time.deltaTime);
+        animator.SetBool(Sprinting, isSprinting);
 
         if (isMoving && !_wasMoving)
         {

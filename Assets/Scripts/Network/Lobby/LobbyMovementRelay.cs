@@ -289,6 +289,10 @@ public sealed class LobbyMovementRelay : MonoBehaviour
             {
                 continue;
             }
+            if (IsDeadAvatar(avatar))
+            {
+                continue;
+            }
             NetLobbyPosition entry = pair.Value;
             bool modeChanged = _avatarModes.TryGetValue(pair.Key, out byte previousMode) &&
                 previousMode != entry.Mode;
@@ -316,6 +320,15 @@ public sealed class LobbyMovementRelay : MonoBehaviour
                     entry.Speed, entry.Sprinting);
             }
         }
+    }
+
+    private static bool IsDeadAvatar(GameObject avatar)
+    {
+        if (avatar.TryGetComponent(out PlayerLifeCtrl life) && life.IsDead)
+        {
+            return true;
+        }
+        return avatar.TryGetComponent(out CharacterHealth health) && health.IsDead;
     }
 
     private static bool TryGetLocalPose(
@@ -368,6 +381,12 @@ public sealed class LobbyMovementRelay : MonoBehaviour
                 }
                 moveInput = Vector2.ClampMagnitude(moveInput, 1f);
             }
+        }
+        if (local.TryGetComponent(out CharacterHealth localHealth) && localHealth.IsDead)
+        {
+            moveInput = Vector2.zero;
+            speed = 0f;
+            sprinting = false;
         }
         return IsSanePosition(position);
     }

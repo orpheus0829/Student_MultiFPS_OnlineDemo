@@ -1,10 +1,8 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 [DisallowMultipleComponent]
 public sealed class NetworkClientSimulationGate : MonoBehaviour
 {
-    private readonly List<Behaviour> _disabled = new List<Behaviour>();
     private NetworkMgr _manager;
     private NetEntityRegistry _registry;
     private GameObject _localPlayer;
@@ -63,45 +61,33 @@ public sealed class NetworkClientSimulationGate : MonoBehaviour
 
     private void ApplyGate()
     {
-        Disable<PlayerActionCtrl>();
-        Disable<PlayerAimCtrl>();
-        Disable<WeaponCombatCtrl>();
-        Disable<WeaponActionCtrl>();
-        Disable<PlayerLifeCtrl>();
         if (_registry)
         {
             _registry.Register(_localSlot, _localPlayer);
         }
         _gated = true;
-    }
-
-    private void Disable<T>() where T : Behaviour
-    {
-        T component = _localPlayer.GetComponent<T>();
-        if (component && component.enabled)
-        {
-            component.enabled = false;
-            _disabled.Add(component);
-        }
+        ApplyLocalAuthority();
     }
 
     private void Restore()
     {
-        for (int i = 0; i < _disabled.Count; i++)
-        {
-            if (_disabled[i])
-            {
-                _disabled[i].enabled = true;
-            }
-        }
-        _disabled.Clear();
         if (_registry && _localSlot >= 0)
         {
             _registry.Unregister(_localSlot);
         }
+        _gated = false;
+        ApplyLocalAuthority();
         _localPlayer = null;
         _localSlot = -1;
-        _gated = false;
+    }
+
+    private void ApplyLocalAuthority()
+    {
+        if (_localPlayer &&
+            _localPlayer.TryGetComponent(out PlayerControlAuthorityApplier applier))
+        {
+            applier.ApplyAuthority();
+        }
     }
 
     private void HandleStateChanged(NetworkState previous, NetworkState current)

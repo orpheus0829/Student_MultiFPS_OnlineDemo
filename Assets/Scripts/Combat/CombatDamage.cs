@@ -41,21 +41,34 @@ public static class CombatDamage
 
     private static bool AllowsDamage(PlayerInfo instigator, PlayerInfo victim)
     {
+        return AllowsDamage(instigator, victim, false);
+    }
+
+    private static bool AllowsDamage(PlayerInfo instigator, PlayerInfo victim, bool allowFriendlyFire)
+    {
         if (instigator && victim && !GameplaySimulation.SameWorld(instigator, victim))
+        {
+            return false;
+        }
+        if (RoomPlayerIdentity.IsProtectedTeammateDamage(instigator, victim))
         {
             return false;
         }
         GameplaySimulationContext context = GameplaySimulation.GetContext(victim);
         if (context != null && context.IsReplay)
         {
+            if (allowFriendlyFire)
+            {
+                return true;
+            }
             int attackerTeam = context.GetTeam(instigator);
             int victimTeam = context.GetTeam(victim);
             return context.Mode == ModeKind.Solo || !instigator || instigator == victim || attackerTeam < 0 ||
                 victimTeam < 0 || attackerTeam != victimTeam;
         }
-        if (RoomPlayerIdentity.IsProtectedTeammateDamage(instigator, victim))
+        if (allowFriendlyFire)
         {
-            return false;
+            return true;
         }
         MatchManager match = MatchManager.Current;
         return !match || !instigator || !victim || match.CanDamage(instigator, victim);
@@ -128,7 +141,7 @@ public static class CombatDamage
     private static DamageResult Resolve(DamageRequest request, CharacterHealth target)
     {
         PlayerInfo victim = target.PlayerInfo;
-        if (!request.AllowFriendlyFire && !AllowsDamage(request.Instigator, victim))
+        if (!AllowsDamage(request.Instigator, victim, request.AllowFriendlyFire))
         {
             return CreateIgnoredResult(request);
         }

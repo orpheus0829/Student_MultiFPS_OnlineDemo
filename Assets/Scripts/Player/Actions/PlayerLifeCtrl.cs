@@ -330,6 +330,16 @@ public sealed class PlayerLifeCtrl : MonoBehaviour
         _ragdoll?.FallWithoutImpulse();
     }
 
+    private bool IsNetworkMirrorClient()
+    {
+        if (GameplaySimulation.IsReplay(this))
+        {
+            return false;
+        }
+        MatchManager match = MatchManager.Current;
+        return match && match.IsNetworkMirror;
+    }
+
     internal void ApplyNetworkRespawn()
     {
         if (_isClosing || !_health || !_isDead)
@@ -444,7 +454,8 @@ public sealed class PlayerLifeCtrl : MonoBehaviour
 
     private void HandleDamageResolved(DamageResult result)
     {
-        if (_isDead || result == null || !result.WasKill || result.Target != _health)
+        if (IsNetworkMirrorClient() || _isDead || result == null || !result.WasKill ||
+            result.Target != _health)
         {
             return;
         }
