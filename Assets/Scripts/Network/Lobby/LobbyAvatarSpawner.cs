@@ -248,6 +248,7 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
         if (applier)
         {
             applier.ApplyAuthority();
+            applier.enabled = false;
         }
         DisableBehaviour<AIPlayerCtrl>(instance);
         DisableBehaviour<PlayerActionCtrl>(instance);
@@ -260,6 +261,7 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
         DisableBehaviour<FirstPersonCameraMotionCtrl>(instance);
         DisableBehaviour<PlayerCollisionCtrl>(instance);
         DisableBehaviour<PlayerViewEndpoint>(instance);
+        DisableBehaviour<PlayerSignalCtrl>(instance);
         if (instance.TryGetComponent(out WeaponActionCtrl weaponAction))
         {
             weaponAction.SetRemoteDriven();

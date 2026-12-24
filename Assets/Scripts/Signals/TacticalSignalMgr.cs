@@ -32,15 +32,30 @@ public sealed class TacticalSignalMgr : BaseMgr<TacticalSignalMgr>
 {
     private const float MaxNetworkSignalDistance = 200f;
     private const int MaxMessagesPerScene = 16;
+    private const int MaxPendingRequests = 8;
+
+    private readonly struct PendingSignalRequest
+    {
+        public readonly NetworkParticipant Participant;
+        public readonly NetPacket Packet;
+
+        public PendingSignalRequest(NetworkParticipant participant, NetPacket packet)
+        {
+            Participant = participant;
+            Packet = packet;
+        }
+    }
 
     private readonly List<SignalMessage> _messages = new List<SignalMessage>();
     private readonly Dictionary<PlayerInfo, float> _nextSendTimes = new Dictionary<PlayerInfo, float>();
     private readonly List<PlayerInfo> _expiredSenders = new List<PlayerInfo>();
+    private readonly List<PendingSignalRequest> _pendingRequests = new List<PendingSignalRequest>();
     private NetworkMgr _manager;
     private SignalCatalogSO _networkCatalog;
     private long _sequence;
     private ResourceScope _resources;
     private bool _subscribed;
+    private bool _catalogLoading;
 
     protected override bool Ddol
     {
@@ -103,7 +118,7 @@ public sealed class TacticalSignalMgr : BaseMgr<TacticalSignalMgr>
 
     private void EnsureNetworkCatalog()
     {
-        if (_manager != null && _manager.IsHost && !_networkCatalog)
+        if (_manager != null && _manager.IsHost && !_networkCatalog && !_catalogLoading)
         {
             _ = LoadNetworkCatalogAsync();
         }
@@ -111,6 +126,11 @@ public sealed class TacticalSignalMgr : BaseMgr<TacticalSignalMgr>
 
     private void HandleStateChanged(NetworkState previous, NetworkState current)
     {
+        if (_manager == null || !_manager.IsHost)
+        {
+            _pendingRequests.Clear();
+            return;
+        }
         EnsureNetworkCatalog();
     }
 
@@ -345,7 +365,40 @@ public sealed class TacticalSignalMgr : BaseMgr<TacticalSignalMgr>
         }
         if (!_networkCatalog)
         {
+            DeferRequest(participant, packet);
             EnsureNetworkCatalog();
+            return;
+        }
+        ProcessHostRequest(participant, packet);
+    }
+
+    private void DeferRequest(NetworkParticipant participant, NetPacket packet)
+    {
+        if (_pendingRequests.Count >= MaxPendingRequests)
+        {
+            _pendingRequests.RemoveAt(0);
+        }
+        _pendingRequests.Add(new PendingSignalRequest(participant, packet));
+    }
+
+    private void FlushPendingRequests()
+    {
+        while (_pendingRequests.Count > 0)
+        {
+            PendingSignalRequest pending = _pendingRequests[0];
+            _pendingRequests.RemoveAt(0);
+            if (!_networkCatalog)
+            {
+                continue;
+            }
+            ProcessHostRequest(pending.Participant, pending.Packet);
+        }
+    }
+
+    private void ProcessHostRequest(NetworkParticipant participant, NetPacket packet)
+    {
+        if (participant == null || packet == null || _manager == null || !_manager.IsHost || !_networkCatalog)
+        {
             return;
         }
         if (!NetProtocol.TryDecodeTacticalSignalRequest(packet.Payload, 0,
@@ -581,10 +634,11 @@ public sealed class TacticalSignalMgr : BaseMgr<TacticalSignalMgr>
 
     private async Task LoadNetworkCatalogAsync()
     {
-        if (_networkCatalog || _resources == null || _resources.IsDisposed)
+        if (_networkCatalog || _catalogLoading || _resources == null || _resources.IsDisposed)
         {
             return;
         }
+        _catalogLoading = true;
         try
         {
             _networkCatalog = await _resources.LoadAsync<SignalCatalogSO>(SignalCatalogSO.ResourceId);
@@ -593,6 +647,15 @@ public sealed class TacticalSignalMgr : BaseMgr<TacticalSignalMgr>
         {
             Debug.LogWarning("读取网络信号目录失败：" + exception.Message);
         }
+        finally
+        {
+            _catalogLoading = false;
+        }
+        if (!this)
+        {
+            return;
+        }
+        FlushPendingRequests();
     }
 
     private void CleanExpiredSenders(UnityEngine.SceneManagement.Scene scene)
