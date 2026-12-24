@@ -7,14 +7,18 @@ public sealed class NetworkMatchHost : MonoBehaviour
 {
     private const int MaxTrackedTeams = 16;
     private const float MaxHealthValue = 65535f;
+    private const float FullSnapshotInterval = 1f;
 
     private NetworkMgr _manager;
     private NetEntityRegistry _registry;
     private NetworkPossessionAuthority _possession;
     private readonly Dictionary<string, uint> _inputSequences =
         new Dictionary<string, uint>();
+    private readonly Dictionary<byte, NetEntitySnapshot> _lastEntities =
+        new Dictionary<byte, NetEntitySnapshot>();
     private uint _sequence;
     private float _nextSnapshot;
+    private float _lastFullSnapshot = -1f;
 
     private void OnEnable()
     {
@@ -56,9 +60,48 @@ public sealed class NetworkMatchHost : MonoBehaviour
             return;
         }
         _sequence++;
-        NetSnapshotMessage snapshot = BuildSnapshot(match, _sequence, _registry);
+        NetSnapshotMessage snapshot = BuildOutgoing(match);
         _manager.BroadcastUdp(NetMessageId.Snapshot,
             NetProtocol.EncodeSnapshot(snapshot));
+    }
+
+    private NetSnapshotMessage BuildOutgoing(MatchManager match)
+    {
+        NetSnapshotMessage full = BuildSnapshot(match, _sequence, _registry);
+        bool forceFull = Time.unscaledTime - _lastFullSnapshot >=
+            FullSnapshotInterval;
+        if (forceFull)
+        {
+            _lastFullSnapshot = Time.unscaledTime;
+        }
+        List<NetEntitySnapshot> delta = new List<NetEntitySnapshot>();
+        for (int i = 0; i < full.Entities.Count; i++)
+        {
+            NetEntitySnapshot entity = full.Entities[i];
+            bool changed = forceFull ||
+                !_lastEntities.TryGetValue(entity.Slot,
+                    out NetEntitySnapshot previous) ||
+                HasChanged(previous, entity);
+            _lastEntities[entity.Slot] = entity;
+            if (changed)
+            {
+                delta.Add(entity);
+            }
+        }
+        return new NetSnapshotMessage(_sequence, full.State, full.RoundIndex,
+            full.RoundTimeRemaining, full.Teams, delta, forceFull);
+    }
+
+    private static bool HasChanged(NetEntitySnapshot previous, NetEntitySnapshot current)
+    {
+        return (previous.Position - current.Position).sqrMagnitude > 0.0001f ||
+            previous.Yaw != current.Yaw ||
+            previous.Health != current.Health ||
+            previous.Flags != current.Flags ||
+            previous.Kills != current.Kills ||
+            previous.Deaths != current.Deaths ||
+            previous.Assists != current.Assists ||
+            previous.Score != current.Score;
     }
 
     public static NetSnapshotMessage BuildSnapshot(
@@ -208,6 +251,8 @@ public sealed class NetworkMatchHost : MonoBehaviour
         if (previous != current)
         {
             _inputSequences.Clear();
+            _lastEntities.Clear();
+            _lastFullSnapshot = -1f;
         }
     }
 

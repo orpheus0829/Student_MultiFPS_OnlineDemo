@@ -282,10 +282,19 @@ public sealed class NetSnapshotMessage
     public float RoundTimeRemaining { get; }
     public IReadOnlyList<NetTeamSnapshot> Teams { get; }
     public IReadOnlyList<NetEntitySnapshot> Entities { get; }
+    public bool Full { get; }
 
     public NetSnapshotMessage(uint sequence, byte state, byte roundIndex,
         float roundTimeRemaining, IEnumerable<NetTeamSnapshot> teams,
         IEnumerable<NetEntitySnapshot> entities)
+        : this(sequence, state, roundIndex, roundTimeRemaining, teams,
+            entities, true)
+    {
+    }
+
+    public NetSnapshotMessage(uint sequence, byte state, byte roundIndex,
+        float roundTimeRemaining, IEnumerable<NetTeamSnapshot> teams,
+        IEnumerable<NetEntitySnapshot> entities, bool full)
     {
         Sequence = sequence;
         State = state;
@@ -293,6 +302,7 @@ public sealed class NetSnapshotMessage
         RoundTimeRemaining = roundTimeRemaining;
         Teams = teams != null ? new List<NetTeamSnapshot>(teams) : new List<NetTeamSnapshot>();
         Entities = entities != null ? new List<NetEntitySnapshot>(entities) : new List<NetEntitySnapshot>();
+        Full = full;
     }
 }
 
@@ -1662,6 +1672,7 @@ public static class NetProtocol
             writer.WriteInt32(entity.Assists);
             writer.WriteInt32(entity.Score);
         }
+        writer.WriteBool(message.Full);
         return writer.ToArray();
     }
 
@@ -1722,12 +1733,17 @@ public static class NetProtocol
             entities.Add(new NetEntitySnapshot(slot, position, yaw, health,
                 flags, kills, deaths, assists, score));
         }
+        bool full = true;
+        if (!reader.Failed && reader.Remaining >= 1)
+        {
+            full = reader.ReadBool();
+        }
         if (reader.Failed)
         {
             return false;
         }
         message = new NetSnapshotMessage(sequence, state, roundIndex,
-            roundTime, teams, entities);
+            roundTime, teams, entities, full);
         return true;
     }
 

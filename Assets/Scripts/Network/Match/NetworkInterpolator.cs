@@ -136,7 +136,8 @@ public sealed class NetworkInterpolator : MonoBehaviour
         {
             position = samples[last].Position;
             rotation = samples[last].Rotation;
-            if (last > 0)
+            float stale = renderTime - samples[last].Time;
+            if (last > 0 && stale <= NetConstants.ExtrapolationLimit)
             {
                 float delta = samples[last].Time - samples[last - 1].Time;
                 if (delta > 0.0001f)
@@ -144,10 +145,7 @@ public sealed class NetworkInterpolator : MonoBehaviour
                     Vector3 velocity = (samples[last].Position -
                         samples[last - 1].Position) / delta;
                     velocity = Vector3.ClampMagnitude(velocity, MaxExtrapolationSpeed);
-                    float duration = Mathf.Min(
-                        renderTime - samples[last].Time,
-                        NetConstants.ExtrapolationLimit);
-                    position += velocity * duration;
+                    position += velocity * stale;
                 }
             }
             return;

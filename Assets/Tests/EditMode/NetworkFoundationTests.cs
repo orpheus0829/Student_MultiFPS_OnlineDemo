@@ -1227,6 +1227,31 @@ namespace GunDemo.Tests
         }
 
         [Test]
+        public void SnapshotCarriesFullFlag()
+        {
+            Type teamType = RuntimeType("NetTeamSnapshot");
+            Array teams = Array.CreateInstance(teamType, 1);
+            teams.SetValue(New("NetTeamSnapshot", (byte)0, 1, 0), 0);
+            Type entityType = RuntimeType("NetEntitySnapshot");
+            Array entities = Array.CreateInstance(entityType, 1);
+            entities.SetValue(New("NetEntitySnapshot", (byte)0, Vector3.zero,
+                (ushort)0, (ushort)100, (byte)1, 0, 0, 0, 0), 0);
+            object message = New("NetSnapshotMessage", (uint)5, (byte)1,
+                (byte)0, 10f, teams, entities, false);
+            byte[] payload = (byte[])Static("NetProtocol", "EncodeSnapshot", message);
+            object[] args = { payload, 0, payload.Length, null };
+            Assert.That(Static("NetProtocol", "TryDecodeSnapshot", args), Is.True);
+            Assert.That(Get(args[3], "Full"), Is.False);
+            byte[] legacy = (byte[])payload.Clone();
+            Array.Resize(ref legacy, payload.Length - 1);
+            object[] legacyArgs = { legacy, 0, legacy.Length, null };
+            Assert.That(Static("NetProtocol", "TryDecodeSnapshot", legacyArgs), Is.True);
+            Assert.That(Get(legacyArgs[3], "Full"), Is.True);
+            Assert.That(RuntimeType("NetworkMatchHost").GetField("_lastEntities",
+                BindingFlags.NonPublic | BindingFlags.Instance), Is.Not.Null);
+        }
+
+        [Test]
         public void ClientPredictionExposesCorrectionContract()
         {
             Type prediction = RuntimeType("NetworkClientPrediction");
