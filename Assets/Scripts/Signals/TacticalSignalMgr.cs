@@ -40,6 +40,15 @@ public sealed class TacticalSignalMgr : BaseMgr<TacticalSignalMgr>
     private SignalCatalogSO _networkCatalog;
     private long _sequence;
     private ResourceScope _resources;
+    private bool _subscribed;
+
+    protected override bool Ddol
+    {
+        get
+        {
+            return true;
+        }
+    }
 
     public IReadOnlyList<SignalMessage> Messages { get { return _messages; } }
     public Task PendingPublication { get; private set; } = Task.CompletedTask;
@@ -49,21 +58,24 @@ public sealed class TacticalSignalMgr : BaseMgr<TacticalSignalMgr>
     {
         base.Awake();
         _resources = new ResourceScope(ResourceMgr.instance);
-        _manager = NetworkMgr.Existing != null ? NetworkMgr.Existing : NetworkMgr.instance;
+        ResolveManager();
     }
 
     private void OnEnable()
     {
+        ResolveManager();
         if (_manager == null)
         {
             return;
         }
-        _manager.HostPacketReceived += HandleHostPacketReceived;
-        _manager.ClientPacketReceived += HandleClientPacketReceived;
-        if (_manager.IsHost)
+        if (!_subscribed)
         {
-            _ = LoadNetworkCatalogAsync();
+            _manager.HostPacketReceived += HandleHostPacketReceived;
+            _manager.ClientPacketReceived += HandleClientPacketReceived;
+            _manager.StateChanged += HandleStateChanged;
+            _subscribed = true;
         }
+        EnsureNetworkCatalog();
     }
 
     private void OnDisable()
@@ -72,8 +84,34 @@ public sealed class TacticalSignalMgr : BaseMgr<TacticalSignalMgr>
         {
             return;
         }
-        _manager.HostPacketReceived -= HandleHostPacketReceived;
-        _manager.ClientPacketReceived -= HandleClientPacketReceived;
+        if (_subscribed)
+        {
+            _manager.HostPacketReceived -= HandleHostPacketReceived;
+            _manager.ClientPacketReceived -= HandleClientPacketReceived;
+            _manager.StateChanged -= HandleStateChanged;
+            _subscribed = false;
+        }
+    }
+
+    private void ResolveManager()
+    {
+        if (_manager == null)
+        {
+            _manager = NetworkMgr.Existing != null ? NetworkMgr.Existing : NetworkMgr.instance;
+        }
+    }
+
+    private void EnsureNetworkCatalog()
+    {
+        if (_manager != null && _manager.IsHost && !_networkCatalog)
+        {
+            _ = LoadNetworkCatalogAsync();
+        }
+    }
+
+    private void HandleStateChanged(NetworkState previous, NetworkState current)
+    {
+        EnsureNetworkCatalog();
     }
 
     private void OnDestroy()
@@ -301,8 +339,13 @@ public sealed class TacticalSignalMgr : BaseMgr<TacticalSignalMgr>
     private void HandleHostPacketReceived(NetworkParticipant participant, NetPacket packet)
     {
         if (participant == null || packet == null || packet.Type != NetMessageId.SignalRequest ||
-            _manager == null || !_manager.IsHost || !_networkCatalog)
+            _manager == null || !_manager.IsHost)
         {
+            return;
+        }
+        if (!_networkCatalog)
+        {
+            EnsureNetworkCatalog();
             return;
         }
         if (!NetProtocol.TryDecodeTacticalSignalRequest(packet.Payload, 0,

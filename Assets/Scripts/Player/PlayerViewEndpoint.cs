@@ -14,12 +14,24 @@ public sealed class PlayerViewEndpoint : MonoBehaviour
     [SerializeField] private PlayerKinemationViewCtrl _kinemationView;
 
     private readonly HashSet<object> _observers = new HashSet<object>();
+    private static readonly List<PlayerViewEndpoint> ActiveEndpoints = new List<PlayerViewEndpoint>();
     private static Camera _activeViewCamera;
+    private bool _outputVisible;
 
     public Camera ViewCamera { get { return _viewCamera; } }
     public bool IsObserved { get { return _observers.Count > 0; } }
     public bool IsThirdPerson { get { return _cameraController && _cameraController.IsThirdPerson; } }
-    public static Camera ActiveViewCamera { get { return _activeViewCamera; } }
+    public static Camera ActiveViewCamera
+    {
+        get
+        {
+            if (_activeViewCamera && _activeViewCamera.isActiveAndEnabled)
+            {
+                return _activeViewCamera;
+            }
+            return ResolveFallbackCamera();
+        }
+    }
 
     public static event Action<Camera> ActiveViewCameraChanged;
 
@@ -31,12 +43,17 @@ public sealed class PlayerViewEndpoint : MonoBehaviour
     private void OnEnable()
     {
         CacheReferences();
+        if (!ActiveEndpoints.Contains(this))
+        {
+            ActiveEndpoints.Add(this);
+        }
         if (_authority) _authority.AuthorityChanged += HandleAuthorityChanged;
         RefreshAuthorityOutput();
     }
 
     private void OnDisable()
     {
+        ActiveEndpoints.Remove(this);
         if (_authority) _authority.AuthorityChanged -= HandleAuthorityChanged;
         ApplyOutput(false);
         if (_weaponView) _weaponView.SetObservedPresentation(false);
@@ -123,6 +140,7 @@ public sealed class PlayerViewEndpoint : MonoBehaviour
 
     private void ApplyOutput(bool visible)
     {
+        _outputVisible = visible;
         if (_viewCamera) _viewCamera.enabled = visible;
         if (_weaponOverlay) _weaponOverlay.SetOutputEnabled(visible);
         if (_audioListener) _audioListener.enabled = visible;
@@ -133,8 +151,36 @@ public sealed class PlayerViewEndpoint : MonoBehaviour
         }
         else if (!visible && _activeViewCamera == _viewCamera)
         {
-            SetActiveViewCamera(null);
+            SetActiveViewCamera(ResolveFallbackCamera());
         }
+    }
+
+    private static Camera ResolveFallbackCamera()
+    {
+        for (int i = 0; i < ActiveEndpoints.Count; i++)
+        {
+            PlayerViewEndpoint endpoint = ActiveEndpoints[i];
+            if (!endpoint || !endpoint._outputVisible || !endpoint._viewCamera ||
+                !endpoint._viewCamera.enabled || !endpoint._viewCamera.gameObject.activeInHierarchy)
+            {
+                continue;
+            }
+            if (endpoint._authority && endpoint._authority.IsLocallyControlled)
+            {
+                return endpoint._viewCamera;
+            }
+        }
+        for (int i = 0; i < ActiveEndpoints.Count; i++)
+        {
+            PlayerViewEndpoint endpoint = ActiveEndpoints[i];
+            if (!endpoint || !endpoint._outputVisible || !endpoint._viewCamera ||
+                !endpoint._viewCamera.enabled || !endpoint._viewCamera.gameObject.activeInHierarchy)
+            {
+                continue;
+            }
+            return endpoint._viewCamera;
+        }
+        return null;
     }
 
     private void CacheReferences()
@@ -164,6 +210,7 @@ public sealed class PlayerViewEndpoint : MonoBehaviour
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
     private static void ResetStaticState()
     {
+        ActiveEndpoints.Clear();
         _activeViewCamera = null;
         ActiveViewCameraChanged = null;
     }

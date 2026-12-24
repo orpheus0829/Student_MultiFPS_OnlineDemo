@@ -44,6 +44,8 @@ public enum NetMessageId : byte
     PossessionResult = 48,
     PossessionEnd = 49,
     AppearanceDetail = 50,
+    LobbyDamageRequest = 51,
+    LobbyTargetHealth = 52,
 
     UdpBind = 80,
     UdpBindAck = 81,

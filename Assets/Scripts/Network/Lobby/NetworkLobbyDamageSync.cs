@@ -1,0 +1,188 @@
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+[DisallowMultipleComponent]
+public sealed class NetworkLobbyDamageSync : MonoBehaviour
+{
+    private const string LobbySceneName = "Lobby";
+
+    private NetworkMgr _manager;
+    private bool _subscribed;
+
+    private void OnEnable()
+    {
+        _manager = NetworkMgr.Existing != null ? NetworkMgr.Existing : NetworkMgr.instance;
+        if (_manager == null)
+        {
+            return;
+        }
+        _manager.HostPacketReceived += HandleHostPacket;
+        _manager.ClientPacketReceived += HandleClientPacket;
+        CombatDamage.DamageResolved += HandleDamageResolved;
+        _subscribed = true;
+    }
+
+    private void OnDisable()
+    {
+        if (_subscribed && _manager != null)
+        {
+            _manager.HostPacketReceived -= HandleHostPacket;
+            _manager.ClientPacketReceived -= HandleClientPacket;
+            CombatDamage.DamageResolved -= HandleDamageResolved;
+            _subscribed = false;
+        }
+        _manager = null;
+    }
+
+    public static bool TryForwardDamage(DamageRequest request)
+    {
+        if (request == null || !request.Target)
+        {
+            return false;
+        }
+        NetworkMgr manager = NetworkMgr.Existing;
+        if (manager == null || !manager.IsClient || !IsLobbySession(manager) ||
+            GameplaySimulation.IsReplay(request.Target))
+        {
+            return false;
+        }
+        int targetIndex = ResolveTargetIndex(request.Target);
+        if (targetIndex < 0)
+        {
+            return false;
+        }
+        float damage = Mathf.Max(0f, request.BaseDamage) * Mathf.Max(0f, request.BodyDamageFactor);
+        if (damage <= 0f)
+        {
+            return false;
+        }
+        NetLobbyDamageRequest message = new NetLobbyDamageRequest(targetIndex, damage,
+            (byte)request.BodyPart, request.HitPoint, request.HitDirection);
+        manager.SendToHost(NetMessageId.LobbyDamageRequest,
+            NetProtocol.EncodeLobbyDamageRequest(message));
+        return true;
+    }
+
+    private void HandleDamageResolved(DamageResult result)
+    {
+        if (_manager == null || !_manager.IsHost || !IsLobbySession(_manager) ||
+            result == null || !result.WasApplied || !result.Target)
+        {
+            return;
+        }
+        int targetIndex = ResolveTargetIndex(result.Target);
+        if (targetIndex < 0)
+        {
+            return;
+        }
+        ushort health = (ushort)Mathf.Clamp(
+            Mathf.RoundToInt(result.Target.CurrentHealth), 0, ushort.MaxValue);
+        _manager.BroadcastToParticipants(NetMessageId.LobbyTargetHealth,
+            NetProtocol.EncodeLobbyTargetHealth(new NetLobbyTargetHealth(targetIndex, health)));
+    }
+
+    private void HandleHostPacket(NetworkParticipant participant, NetPacket packet)
+    {
+        if (participant == null || packet == null || packet.Type != NetMessageId.LobbyDamageRequest ||
+            _manager == null || !_manager.IsHost || !IsLobbySession(_manager))
+        {
+            return;
+        }
+        if (!NetProtocol.TryDecodeLobbyDamageRequest(packet.Payload, 0, packet.Payload.Length,
+                out NetLobbyDamageRequest message))
+        {
+            return;
+        }
+        RangeTargetCtrl target = ResolveTarget(message.TargetIndex);
+        CharacterHealth health = target ? target.GetComponent<CharacterHealth>() : null;
+        if (!health || health.IsDead)
+        {
+            return;
+        }
+        DamageRequest request = new DamageRequest(health, message.Damage);
+        request.Instigator = ResolveInstigator(participant.ParticipantId);
+        request.BodyPart = (BodyPart)message.BodyPart;
+        request.HitPoint = message.HitPoint;
+        request.HitDirection = message.HitDirection;
+        CombatDamage.Apply(request);
+    }
+
+    private void HandleClientPacket(NetPacket packet)
+    {
+        if (packet == null || packet.Type != NetMessageId.LobbyTargetHealth ||
+            _manager == null || !_manager.IsClient || !IsLobbySession(_manager))
+        {
+            return;
+        }
+        if (!NetProtocol.TryDecodeLobbyTargetHealth(packet.Payload, 0, packet.Payload.Length,
+                out NetLobbyTargetHealth message))
+        {
+            return;
+        }
+        RangeTargetCtrl target = ResolveTarget(message.TargetIndex);
+        CharacterHealth health = target ? target.GetComponent<CharacterHealth>() : null;
+        if (health)
+        {
+            health.ApplyNetworkHealth(message.Health);
+        }
+    }
+
+    private static bool IsLobbySession(NetworkMgr manager)
+    {
+        if (manager == null || manager.Role == NetworkRole.Offline)
+        {
+            return false;
+        }
+        return manager.IsInRoomLobby && SceneManager.GetActiveScene().name == LobbySceneName;
+    }
+
+    private static int ResolveTargetIndex(CharacterHealth health)
+    {
+        if (!health)
+        {
+            return -1;
+        }
+        RangeTargetCtrl target = health.GetComponentInParent<RangeTargetCtrl>();
+        if (!target)
+        {
+            return -1;
+        }
+        RangeTargetManagerInteraction interaction = FindFirstObjectByType<RangeTargetManagerInteraction>();
+        return interaction ? interaction.GetTargetIndex(target) : -1;
+    }
+
+    private static RangeTargetCtrl ResolveTarget(int targetIndex)
+    {
+        if (targetIndex < 0)
+        {
+            return null;
+        }
+        RangeTargetManagerInteraction interaction = FindFirstObjectByType<RangeTargetManagerInteraction>();
+        if (!interaction)
+        {
+            return null;
+        }
+        IReadOnlyList<RangeTargetCtrl> targets = interaction.GetTargets();
+        return targets != null && targetIndex < targets.Count ? targets[targetIndex] : null;
+    }
+
+    private static PlayerInfo ResolveInstigator(string participantId)
+    {
+        if (string.IsNullOrEmpty(participantId))
+        {
+            return null;
+        }
+        IReadOnlyList<RoomPlayerIdentity> identities = RoomPlayerIdentity.Active;
+        for (int i = 0; i < identities.Count; i++)
+        {
+            RoomPlayerIdentity identity = identities[i];
+            if (identity && string.Equals(identity.ParticipantId, participantId, StringComparison.Ordinal))
+            {
+                return identity.GetComponent<PlayerInfo>();
+            }
+        }
+        return null;
+    }
+}

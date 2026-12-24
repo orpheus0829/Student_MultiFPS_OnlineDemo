@@ -150,6 +150,43 @@ public readonly struct NetUdpPacket
     }
 }
 
+public readonly struct NetLobbyPoseState
+{
+    public bool Grounded { get; }
+    public float VerticalSpeed { get; }
+    public float AimPitch { get; }
+    public float AimProgress { get; }
+    public bool Crouching { get; }
+    public bool Sliding { get; }
+    public bool Vaulting { get; }
+
+    public static NetLobbyPoseState Default
+    {
+        get
+        {
+            return new NetLobbyPoseState(true, 0f, 0f, 0f, false, false, false);
+        }
+    }
+
+    public NetLobbyPoseState(
+        bool grounded,
+        float verticalSpeed,
+        float aimPitch,
+        float aimProgress,
+        bool crouching,
+        bool sliding,
+        bool vaulting)
+    {
+        Grounded = grounded;
+        VerticalSpeed = verticalSpeed;
+        AimPitch = aimPitch;
+        AimProgress = aimProgress;
+        Crouching = crouching;
+        Sliding = sliding;
+        Vaulting = vaulting;
+    }
+}
+
 public readonly struct NetLobbyPosition
 {
     public string ParticipantId { get; }
@@ -161,9 +198,10 @@ public readonly struct NetLobbyPosition
     public float Speed { get; }
     public bool Sprinting { get; }
     public bool Teleport { get; }
+    public NetLobbyPoseState State { get; }
 
     public NetLobbyPosition(string participantId, Vector3 position, ushort yaw)
-        : this(participantId, position, yaw, 0, 0f, 0f, 0f, false, false)
+        : this(participantId, position, yaw, 0, 0f, 0f, 0f, false, false, NetLobbyPoseState.Default)
     {
     }
 
@@ -176,7 +214,8 @@ public readonly struct NetLobbyPosition
         float moveY = 0f,
         float speed = 0f,
         bool sprinting = false,
-        bool teleport = false)
+        bool teleport = false,
+        NetLobbyPoseState state = default(NetLobbyPoseState))
     {
         ParticipantId = participantId ?? string.Empty;
         Position = position;
@@ -187,6 +226,7 @@ public readonly struct NetLobbyPosition
         Speed = speed;
         Sprinting = sprinting;
         Teleport = teleport;
+        State = state;
     }
 }
 
@@ -194,14 +234,18 @@ public enum NetRoomFxKind : byte
 {
     Shot = 1,
     Throw = 2,
-    TargetDied = 3,
     Impact = 4,
     BloodMist = 5,
     Melee = 6,
     Projectile = 7,
     Explosion = 8,
-    ThrowableDetonate = 9,
-    TargetPose = 10
+    TargetPose = 10,
+    WeaponAction = 11,
+    WeaponChanged = 12,
+    PunchStart = 13,
+    PunchEnd = 14,
+    ThrowStart = 15,
+    ThrowCancel = 16
 }
 
 public sealed class NetRoomFxMessage
@@ -236,6 +280,41 @@ public sealed class NetRoomFxMessage
         TargetIndex = targetIndex;
         Scale = scale;
         Surface = surface;
+    }
+}
+
+public sealed class NetLobbyDamageRequest
+{
+    public int TargetIndex { get; }
+    public float Damage { get; }
+    public byte BodyPart { get; }
+    public Vector3 HitPoint { get; }
+    public Vector3 HitDirection { get; }
+
+    public NetLobbyDamageRequest(
+        int targetIndex,
+        float damage,
+        byte bodyPart,
+        Vector3 hitPoint,
+        Vector3 hitDirection)
+    {
+        TargetIndex = targetIndex;
+        Damage = damage;
+        BodyPart = bodyPart;
+        HitPoint = hitPoint;
+        HitDirection = hitDirection;
+    }
+}
+
+public sealed class NetLobbyTargetHealth
+{
+    public int TargetIndex { get; }
+    public ushort Health { get; }
+
+    public NetLobbyTargetHealth(int targetIndex, ushort health)
+    {
+        TargetIndex = targetIndex;
+        Health = health;
     }
 }
 
@@ -1034,6 +1113,35 @@ public static class NetProtocol
         return value / 255f * 12.75f;
     }
 
+    private static byte QuantizeLobbyRange(float value, float range)
+    {
+        float normalized = Mathf.Clamp01((Mathf.Clamp(value, -range, range) + range) / (range * 2f));
+        return (byte)Mathf.RoundToInt(normalized * 255f);
+    }
+
+    private static float DequantizeLobbyRange(byte value, float range)
+    {
+        return value / 255f * range * 2f - range;
+    }
+
+    private static byte QuantizeLobbyUnit(float value)
+    {
+        return (byte)Mathf.RoundToInt(Mathf.Clamp01(value) * 255f);
+    }
+
+    private static float DequantizeLobbyUnit(byte value)
+    {
+        return value / 255f;
+    }
+
+    private const byte LobbyPoseExtendedFlag = 0x80;
+    private const byte LobbyPoseGroundedFlag = 4;
+    private const byte LobbyPoseCrouchingFlag = 8;
+    private const byte LobbyPoseSlidingFlag = 16;
+    private const byte LobbyPoseVaultingFlag = 32;
+    private const float LobbyVerticalSpeedRange = 24f;
+    private const float LobbyAimPitchRange = 90f;
+
     private static void WriteLobbyPoseExtension(
         NetWriter writer,
         byte mode,
@@ -1041,16 +1149,24 @@ public static class NetProtocol
         float moveY,
         float speed,
         bool sprinting,
-        bool teleport)
+        bool teleport,
+        NetLobbyPoseState state)
     {
         writer.WriteByte(mode);
         writer.WriteByte(unchecked((byte)QuantizeAxis(moveX)));
         writer.WriteByte(unchecked((byte)QuantizeAxis(moveY)));
         writer.WriteByte(QuantizeLobbySpeed(speed));
-        byte flags = 0;
+        byte flags = LobbyPoseExtendedFlag;
         if (sprinting) flags |= 1;
         if (teleport) flags |= 2;
+        if (state.Grounded) flags |= LobbyPoseGroundedFlag;
+        if (state.Crouching) flags |= LobbyPoseCrouchingFlag;
+        if (state.Sliding) flags |= LobbyPoseSlidingFlag;
+        if (state.Vaulting) flags |= LobbyPoseVaultingFlag;
         writer.WriteByte(flags);
+        writer.WriteByte(QuantizeLobbyRange(state.VerticalSpeed, LobbyVerticalSpeedRange));
+        writer.WriteByte(QuantizeLobbyRange(state.AimPitch, LobbyAimPitchRange));
+        writer.WriteByte(QuantizeLobbyUnit(state.AimProgress));
     }
 
     private static void ReadLobbyPoseExtension(
@@ -1060,8 +1176,10 @@ public static class NetProtocol
         out float moveY,
         out float speed,
         out bool sprinting,
-        out bool teleport)
+        out bool teleport,
+        out NetLobbyPoseState state)
     {
+        state = NetLobbyPoseState.Default;
         if (reader.Remaining >= 5)
         {
             mode = reader.ReadByte();
@@ -1071,6 +1189,20 @@ public static class NetProtocol
             byte flags = reader.ReadByte();
             sprinting = (flags & 1) != 0;
             teleport = (flags & 2) != 0;
+            if ((flags & LobbyPoseExtendedFlag) != 0 && reader.Remaining >= 3)
+            {
+                byte verticalSpeed = reader.ReadByte();
+                byte aimPitch = reader.ReadByte();
+                byte aimProgress = reader.ReadByte();
+                state = new NetLobbyPoseState(
+                    (flags & LobbyPoseGroundedFlag) != 0,
+                    DequantizeLobbyRange(verticalSpeed, LobbyVerticalSpeedRange),
+                    DequantizeLobbyRange(aimPitch, LobbyAimPitchRange),
+                    DequantizeLobbyUnit(aimProgress),
+                    (flags & LobbyPoseCrouchingFlag) != 0,
+                    (flags & LobbyPoseSlidingFlag) != 0,
+                    (flags & LobbyPoseVaultingFlag) != 0);
+            }
             return;
         }
         mode = 0;
@@ -1083,7 +1215,7 @@ public static class NetProtocol
 
     public static byte[] EncodeLobbyPosition(Vector3 position, ushort yaw)
     {
-        return EncodeLobbyPosition(position, yaw, 0, 0f, 0f, 0f, false, false);
+        return EncodeLobbyPosition(position, yaw, 0, 0f, 0f, 0f, false, false, NetLobbyPoseState.Default);
     }
 
     public static byte[] EncodeLobbyPosition(
@@ -1096,10 +1228,25 @@ public static class NetProtocol
         bool sprinting = false,
         bool teleport = false)
     {
+        return EncodeLobbyPosition(position, yaw, mode, moveX, moveY, speed, sprinting, teleport,
+            NetLobbyPoseState.Default);
+    }
+
+    public static byte[] EncodeLobbyPosition(
+        Vector3 position,
+        ushort yaw,
+        byte mode,
+        float moveX,
+        float moveY,
+        float speed,
+        bool sprinting,
+        bool teleport,
+        NetLobbyPoseState state)
+    {
         NetWriter writer = new NetWriter(24);
         writer.WriteVector3(position);
         writer.WriteUInt16(yaw);
-        WriteLobbyPoseExtension(writer, mode, moveX, moveY, speed, sprinting, teleport);
+        WriteLobbyPoseExtension(writer, mode, moveX, moveY, speed, sprinting, teleport, state);
         return writer.ToArray();
     }
 
@@ -1116,8 +1263,9 @@ public static class NetProtocol
         float speed;
         bool sprinting;
         bool teleport;
+        NetLobbyPoseState state;
         return TryDecodeLobbyPosition(data, offset, length, out position, out yaw,
-            out mode, out moveX, out moveY, out speed, out sprinting, out teleport);
+            out mode, out moveX, out moveY, out speed, out sprinting, out teleport, out state);
     }
 
     public static bool TryDecodeLobbyPosition(
@@ -1133,6 +1281,25 @@ public static class NetProtocol
         out bool sprinting,
         out bool teleport)
     {
+        NetLobbyPoseState state;
+        return TryDecodeLobbyPosition(data, offset, length, out position, out yaw,
+            out mode, out moveX, out moveY, out speed, out sprinting, out teleport, out state);
+    }
+
+    public static bool TryDecodeLobbyPosition(
+        byte[] data,
+        int offset,
+        int length,
+        out Vector3 position,
+        out ushort yaw,
+        out byte mode,
+        out float moveX,
+        out float moveY,
+        out float speed,
+        out bool sprinting,
+        out bool teleport,
+        out NetLobbyPoseState state)
+    {
         position = Vector3.zero;
         yaw = 0;
         mode = 0;
@@ -1141,6 +1308,7 @@ public static class NetProtocol
         speed = 0f;
         sprinting = false;
         teleport = false;
+        state = NetLobbyPoseState.Default;
         if (data == null || length < 14)
         {
             return false;
@@ -1151,7 +1319,7 @@ public static class NetProtocol
         if (!reader.Failed)
         {
             ReadLobbyPoseExtension(reader, out mode, out moveX, out moveY,
-                out speed, out sprinting, out teleport);
+                out speed, out sprinting, out teleport, out state);
         }
         return !reader.Failed;
     }
@@ -1172,7 +1340,7 @@ public static class NetProtocol
             writer.WriteVector3(entry.Position);
             writer.WriteUInt16(entry.Yaw);
             WriteLobbyPoseExtension(writer, entry.Mode, entry.MoveX, entry.MoveY,
-                entry.Speed, entry.Sprinting, entry.Teleport);
+                entry.Speed, entry.Sprinting, entry.Teleport, entry.State);
         }
         return writer.ToArray();
     }
@@ -1206,14 +1374,15 @@ public static class NetProtocol
             float speed;
             bool sprinting;
             bool teleport;
+            NetLobbyPoseState state;
             ReadLobbyPoseExtension(reader, out mode, out moveX, out moveY,
-                out speed, out sprinting, out teleport);
+                out speed, out sprinting, out teleport, out state);
             if (reader.Failed)
             {
                 return false;
             }
             parsed.Add(new NetLobbyPosition(participantId, position, yaw,
-                mode, moveX, moveY, speed, sprinting, teleport));
+                mode, moveX, moveY, speed, sprinting, teleport, state));
         }
         entries = parsed;
         return !reader.Failed;
@@ -1261,6 +1430,72 @@ public static class NetProtocol
         }
         message = new NetRoomFxMessage(kind, participantId, position, direction,
             resourceId, fuse, targetIndex, scale, surface);
+        return true;
+    }
+
+    public static byte[] EncodeLobbyDamageRequest(NetLobbyDamageRequest message)
+    {
+        NetWriter writer = new NetWriter(32);
+        writer.WriteInt32(message.TargetIndex);
+        writer.WriteFloat(message.Damage);
+        writer.WriteByte(message.BodyPart);
+        writer.WriteVector3(message.HitPoint);
+        writer.WriteVector3(message.HitDirection);
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeLobbyDamageRequest(
+        byte[] data,
+        int offset,
+        int length,
+        out NetLobbyDamageRequest message)
+    {
+        message = null;
+        if (data == null || length < 29)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        int targetIndex = reader.ReadInt32();
+        float damage = reader.ReadFloat();
+        byte bodyPart = reader.ReadByte();
+        Vector3 hitPoint = reader.ReadVector3();
+        Vector3 hitDirection = reader.ReadVector3();
+        if (reader.Failed || targetIndex < 0 || damage < 0f || damage > 100000f || bodyPart > 3)
+        {
+            return false;
+        }
+        message = new NetLobbyDamageRequest(targetIndex, damage, bodyPart, hitPoint, hitDirection);
+        return true;
+    }
+
+    public static byte[] EncodeLobbyTargetHealth(NetLobbyTargetHealth message)
+    {
+        NetWriter writer = new NetWriter(8);
+        writer.WriteInt32(message.TargetIndex);
+        writer.WriteUInt16(message.Health);
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeLobbyTargetHealth(
+        byte[] data,
+        int offset,
+        int length,
+        out NetLobbyTargetHealth message)
+    {
+        message = null;
+        if (data == null || length < 6)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        int targetIndex = reader.ReadInt32();
+        ushort health = reader.ReadUInt16();
+        if (reader.Failed || targetIndex < 0)
+        {
+            return false;
+        }
+        message = new NetLobbyTargetHealth(targetIndex, health);
         return true;
     }
 

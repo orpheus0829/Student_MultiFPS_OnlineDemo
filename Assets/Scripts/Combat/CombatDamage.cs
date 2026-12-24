@@ -100,6 +100,10 @@ public static class CombatDamage
         {
             return CreateIgnoredResult(request);
         }
+        if (NetworkLobbyDamageSync.TryForwardDamage(request))
+        {
+            return CreateIgnoredResult(request);
+        }
         if (target.IsDead || !ResolvingTargets.Add(target))
         {
             return CreateIgnoredResult(request);

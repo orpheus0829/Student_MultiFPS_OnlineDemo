@@ -242,17 +242,7 @@ public sealed class RangeTargetCtrl : MonoBehaviour
         transform.position += step;
     }
 
-    public void ApplyRemoteDeath()
-    {
-        HandleDied(false);
-    }
-
     private void HandleDied()
-    {
-        HandleDied(true);
-    }
-
-    private void HandleDied(bool publish)
     {
         if (_dead) return;
         _dead = true;
@@ -262,11 +252,6 @@ public sealed class RangeTargetCtrl : MonoBehaviour
         _recoveryPivot = ResolveBottomPivot();
         _recoveryPhase = RecoveryPhase.Falling;
         BeginRecoveryRotation(Quaternion.AngleAxis(-_fallAngle, transform.right) * _standingRotation);
-        if (!publish) return;
-        RangeTargetManagerInteraction manager = FindFirstObjectByType<RangeTargetManagerInteraction>();
-        int index = manager ? manager.GetTargetIndex(this) : -1;
-        NetRoomFxTransport.Publish(NetRoomFxKind.TargetDied, this,
-            transform.position, Vector3.zero, targetIndex: index);
     }
 
     private void IgnoreActorCollisions()

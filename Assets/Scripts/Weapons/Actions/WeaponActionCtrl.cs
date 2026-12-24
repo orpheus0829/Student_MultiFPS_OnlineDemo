@@ -35,6 +35,8 @@ public sealed class WeaponActionCtrl : MonoBehaviour
     private bool _startedWhileAiming;
     private bool _perRoundSessionActive;
     private int _loadVersion;
+    private bool _remoteDriven;
+    private string _requestedWeaponResourceId = string.Empty;
 
     public event Action<WeaponDefinitionSO> WeaponChanged;
     public event Action<WeaponActionDefinition, bool> ActionStarted;
@@ -86,6 +88,129 @@ public sealed class WeaponActionCtrl : MonoBehaviour
         {
             return _startingWeaponResourceId;
         }
+    }
+
+    public bool RemoteDriven
+    {
+        get
+        {
+            return _remoteDriven;
+        }
+    }
+
+    public void SetRemoteDriven()
+    {
+        _remoteDriven = true;
+    }
+
+    public void ApplyRemoteWeapon(string weaponResourceId)
+    {
+        if (string.IsNullOrWhiteSpace(weaponResourceId))
+        {
+            return;
+        }
+        if (string.Equals(weaponResourceId, _requestedWeaponResourceId, StringComparison.Ordinal) ||
+            string.Equals(weaponResourceId, _ownedWeaponResourceId, StringComparison.Ordinal))
+        {
+            return;
+        }
+        _ = LoadWeaponAsync(weaponResourceId);
+    }
+
+    public void ApplyRemoteWeaponAction(
+        byte phase,
+        WeaponActionType actionType,
+        bool startedWhileAiming,
+        float progress)
+    {
+        if (!_currentActionSet)
+        {
+            return;
+        }
+        if (phase == 0)
+        {
+            StartRemoteAction(actionType, startedWhileAiming);
+        }
+        else if (phase == 1)
+        {
+            SkipRemoteAction(actionType, startedWhileAiming, progress);
+        }
+        else if (phase == 2)
+        {
+            CompleteRemoteAction(actionType);
+        }
+        else if (phase == 3)
+        {
+            CancelRemoteAction(actionType);
+        }
+    }
+
+    private void StartRemoteAction(WeaponActionType actionType, bool startedWhileAiming)
+    {
+        if (_currentAction != null && _currentAction.ActionType != actionType)
+        {
+            CancelCurrentAction(WeaponActionCancelReason.Manual, true);
+        }
+        TryStartAction(actionType, startedWhileAiming);
+    }
+
+    private void SkipRemoteAction(
+        WeaponActionType actionType,
+        bool startedWhileAiming,
+        float progress)
+    {
+        if (!_currentActionSet.TryGetAction(actionType, out WeaponActionDefinition action))
+        {
+            return;
+        }
+        if (_currentAction != null && _currentAction.ActionType != actionType)
+        {
+            CancelCurrentAction(WeaponActionCancelReason.Manual, true);
+        }
+        _currentAction = action;
+        _startedWhileAiming = startedWhileAiming;
+        _progress = Mathf.Clamp01(progress);
+        float duration = action.ActionType == WeaponActionType.Inspect
+            ? Mathf.Max(MinimumInspectDuration, action.Duration)
+            : action.Duration;
+        _elapsed = duration * _progress;
+        _triggeredMarkers = new bool[action.Markers.Count];
+        ActionProgressSkipped?.Invoke(action, _startedWhileAiming, _progress);
+    }
+
+    private void CompleteRemoteAction(WeaponActionType actionType)
+    {
+        if (_currentAction == null || _currentAction.ActionType != actionType)
+        {
+            return;
+        }
+        CompleteCurrentAction();
+    }
+
+    private void CancelRemoteAction(WeaponActionType actionType)
+    {
+        if (_currentAction == null || _currentAction.ActionType != actionType)
+        {
+            return;
+        }
+        WeaponActionType canceledType = _currentAction.ActionType;
+        ClearCurrentAction();
+        ActionCanceled?.Invoke(canceledType, WeaponActionCancelReason.Manual);
+    }
+
+    private void PublishRemoteAction(
+        byte phase,
+        WeaponActionType actionType,
+        bool startedWhileAiming,
+        float progress)
+    {
+        if (_remoteDriven || GameplaySimulation.IsReplay(this))
+        {
+            return;
+        }
+        NetRoomFxTransport.Publish(NetRoomFxKind.WeaponAction, this,
+            transform.position, transform.forward, string.Empty,
+            progress, (int)actionType, startedWhileAiming ? 1f : 0f, phase);
     }
 
     public WeaponDefinitionSO CurrentWeaponData
@@ -238,6 +363,7 @@ public sealed class WeaponActionCtrl : MonoBehaviour
     public async Task<bool> LoadWeaponAsync(string weaponResourceId)
     {
         int loadVersion = ++_loadVersion;
+        _requestedWeaponResourceId = weaponResourceId ?? string.Empty;
         if (string.IsNullOrWhiteSpace(weaponResourceId))
         {
             return false;
@@ -399,6 +525,7 @@ public sealed class WeaponActionCtrl : MonoBehaviour
 
         ClearCurrentAction();
         ActionCanceled?.Invoke(canceledType, reason);
+        PublishRemoteAction(3, canceledType, false, 0f);
         return true;
     }
 
@@ -440,6 +567,7 @@ public sealed class WeaponActionCtrl : MonoBehaviour
             _currentAction,
             _startedWhileAiming,
             closingProgress);
+        PublishRemoteAction(1, _currentAction.ActionType, _startedWhileAiming, closingProgress);
         return true;
     }
 
@@ -479,6 +607,7 @@ public sealed class WeaponActionCtrl : MonoBehaviour
         _progress = 0f;
         _triggeredMarkers = new bool[action.Markers.Count];
         ActionStarted?.Invoke(action, _startedWhileAiming);
+        PublishRemoteAction(0, action.ActionType, _startedWhileAiming, 0f);
         TriggerMarkers(-1f, 0f);
     }
 
@@ -492,6 +621,7 @@ public sealed class WeaponActionCtrl : MonoBehaviour
 
         ClearCurrentAction();
         ActionCompleted?.Invoke(completedType);
+        PublishRemoteAction(2, completedType, false, 1f);
     }
 
     private void TriggerMarkers(float previousProgress, float currentProgress)
@@ -530,6 +660,12 @@ public sealed class WeaponActionCtrl : MonoBehaviour
         _currentActionSet = actionSet;
         _perRoundSessionActive = false;
         WeaponChanged?.Invoke(_currentWeaponData);
+        if (!_remoteDriven && !GameplaySimulation.IsReplay(this) &&
+            !string.IsNullOrWhiteSpace(_ownedWeaponResourceId))
+        {
+            NetRoomFxTransport.Publish(NetRoomFxKind.WeaponChanged, this,
+                transform.position, transform.forward, _ownedWeaponResourceId);
+        }
     }
 
     private void ReleaseOwnedResources()

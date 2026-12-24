@@ -133,8 +133,16 @@ public sealed class NetworkAvatarFactory : MonoBehaviour
         SetComponentEnabled<PlayerMoveCtrl>(instance, hostAuthority);
         SetComponentEnabled<PlayerAimCtrl>(instance, hostAuthority);
         SetComponentEnabled<WeaponCombatCtrl>(instance, hostAuthority);
-        SetComponentEnabled<WeaponActionCtrl>(instance, hostAuthority);
         SetComponentEnabled<FirstPersonCameraCtrl>(instance, hostAuthority);
+        WeaponActionCtrl weaponAction = instance.GetComponent<WeaponActionCtrl>();
+        if (weaponAction)
+        {
+            weaponAction.enabled = true;
+            if (!hostAuthority)
+            {
+                weaponAction.SetRemoteDriven();
+            }
+        }
         CharacterController characterController =
             instance.GetComponent<CharacterController>();
         if (characterController)
@@ -143,8 +151,8 @@ public sealed class NetworkAvatarFactory : MonoBehaviour
         }
         if (!hostAuthority)
         {
-            SetComponentEnabled<PlayerAnimationCtrl>(instance, false);
-            AttachRemoteAnimation(instance);
+            SetComponentEnabled<PlayerViewEndpoint>(instance, false);
+            LobbyPlayerAnimationCtrl.Attach(instance);
         }
         PlayerInfo info = instance.GetComponent<PlayerInfo>();
         if (info)
@@ -165,36 +173,21 @@ public sealed class NetworkAvatarFactory : MonoBehaviour
         }
     }
 
-    private static void AttachRemoteAnimation(GameObject instance)
-    {
-        LobbyPlayerAnimationCtrl animation = instance.GetComponent<LobbyPlayerAnimationCtrl>();
-        if (!animation)
-        {
-            animation = instance.AddComponent<LobbyPlayerAnimationCtrl>();
-        }
-        animation.RemoteDriven = true;
-        PlayerCharacterModelCtrl models = instance.GetComponent<PlayerCharacterModelCtrl>();
-        Animator body = models ? models.CurrentBodyAnimator : null;
-        if (!body)
-        {
-            body = instance.GetComponentInChildren<Animator>(true);
-        }
-        if (body)
-        {
-            animation.SetAnimator(body);
-        }
-    }
-
-    private static async Task ApplyRemoteModelAsync(PlayerCharacterModelCtrl models, string modelId)
+    private static Task ApplyRemoteModelAsync(PlayerCharacterModelCtrl models, string modelId)
     {
         if (!models || string.IsNullOrWhiteSpace(modelId))
         {
-            return;
+            return Task.CompletedTask;
         }
+        return ApplyRemoteModelCoreAsync(models, modelId);
+    }
+
+    private static async Task ApplyRemoteModelCoreAsync(PlayerCharacterModelCtrl models, string modelId)
+    {
         await models.SwitchModelAsync(modelId);
         if (models)
         {
-            AttachRemoteAnimation(models.gameObject);
+            LobbyPlayerAnimationCtrl.Attach(models.gameObject);
         }
     }
 

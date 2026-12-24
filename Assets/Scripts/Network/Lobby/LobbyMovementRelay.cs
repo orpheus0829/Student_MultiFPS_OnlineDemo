@@ -160,14 +160,15 @@ public sealed class LobbyMovementRelay : MonoBehaviour
         }
         _sendTimer = 0f;
         if (!TryGetLocalPose(out Vector3 position, out float yaw,
-                out byte mode, out Vector2 moveInput, out float speed, out bool sprinting))
+                out byte mode, out Vector2 moveInput, out float speed, out bool sprinting,
+                out NetLobbyPoseState poseState))
         {
             return;
         }
         bool teleport = ConsumeLocalTeleport(position, mode);
         byte[] payload = NetProtocol.EncodeLobbyPosition(
             position, NetProtocol.QuantizeYaw(yaw), mode,
-            moveInput.x, moveInput.y, speed, sprinting, teleport);
+            moveInput.x, moveInput.y, speed, sprinting, teleport, poseState);
         _manager.SendUdpToHost(NetMessageId.LobbyPos, payload);
     }
 
@@ -175,7 +176,8 @@ public sealed class LobbyMovementRelay : MonoBehaviour
     {
         string hostId = _manager.HostParticipantId ?? string.Empty;
         if (TryGetLocalPose(out Vector3 localPosition, out float localYaw,
-                out byte mode, out Vector2 moveInput, out float speed, out bool sprinting))
+                out byte mode, out Vector2 moveInput, out float speed, out bool sprinting,
+                out NetLobbyPoseState poseState))
         {
             bool teleport = ConsumeLocalTeleport(localPosition, mode);
             _targets[hostId] = new NetLobbyPosition(
@@ -187,7 +189,8 @@ public sealed class LobbyMovementRelay : MonoBehaviour
                 moveInput.y,
                 speed,
                 sprinting,
-                teleport);
+                teleport,
+                poseState);
         }
         _broadcastTimer += deltaTime;
         if (_broadcastTimer < MinHostBroadcastInterval)
@@ -227,7 +230,7 @@ public sealed class LobbyMovementRelay : MonoBehaviour
         if (!NetProtocol.TryDecodeLobbyPosition(packet.Payload, 0, packet.Payload.Length,
                 out Vector3 position, out ushort yaw, out byte mode,
                 out float moveX, out float moveY, out float speed,
-                out bool sprinting, out bool teleport))
+                out bool sprinting, out bool teleport, out NetLobbyPoseState poseState))
         {
             return;
         }
@@ -244,7 +247,7 @@ public sealed class LobbyMovementRelay : MonoBehaviour
             return;
         }
         _targets[participantId] = new NetLobbyPosition(
-            participantId, position, yaw, mode, moveX, moveY, speed, sprinting, teleport);
+            participantId, position, yaw, mode, moveX, moveY, speed, sprinting, teleport, poseState);
     }
 
     private void HandleClientUdp(NetUdpPacket packet)
@@ -316,8 +319,8 @@ public sealed class LobbyMovementRelay : MonoBehaviour
             if (animation)
             {
                 animation.RemoteDriven = true;
-                animation.ApplyRemoteMotion(new Vector2(entry.MoveX, entry.MoveY),
-                    entry.Speed, entry.Sprinting);
+                animation.ApplyRemotePose(new Vector2(entry.MoveX, entry.MoveY),
+                    entry.Speed, entry.Sprinting, entry.State);
             }
         }
     }
@@ -337,7 +340,8 @@ public sealed class LobbyMovementRelay : MonoBehaviour
         out byte mode,
         out Vector2 moveInput,
         out float speed,
-        out bool sprinting)
+        out bool sprinting,
+        out NetLobbyPoseState poseState)
     {
         position = Vector3.zero;
         yaw = 0f;
@@ -345,6 +349,7 @@ public sealed class LobbyMovementRelay : MonoBehaviour
         moveInput = Vector2.zero;
         speed = 0f;
         sprinting = false;
+        poseState = NetLobbyPoseState.Default;
         if (!RoomPlayerIdentity.TryGetLocal(out RoomPlayerIdentity local) || !local)
         {
             return false;
@@ -353,6 +358,12 @@ public sealed class LobbyMovementRelay : MonoBehaviour
         position = transform.position;
         yaw = transform.eulerAngles.y;
         GameObject player = local.gameObject;
+        bool grounded = true;
+        float verticalSpeed = 0f;
+        bool crouching = false;
+        bool sliding = false;
+        bool vaulting = false;
+        float aimProgress = 0f;
         LobbyPlayerMoveCtrl lobbyMove = player.GetComponent<LobbyPlayerMoveCtrl>();
         if (lobbyMove)
         {
@@ -375,19 +386,46 @@ public sealed class LobbyMovementRelay : MonoBehaviour
                 moveInput = new Vector2(localVelocity.x, localVelocity.z);
                 speed = new Vector2(localVelocity.x, localVelocity.z).magnitude;
                 sprinting = combatMove.IsSprinting;
+                grounded = combatMove.IsGrounded;
+                verticalSpeed = combatMove.VerticalSpeed;
+                crouching = combatMove.IsCrouching;
+                sliding = combatMove.IsSliding;
+                vaulting = combatMove.IsVaulting;
                 if (speed > 0.001f && moveInput.sqrMagnitude > 0.00001f)
                 {
                     moveInput /= speed;
                 }
                 moveInput = Vector2.ClampMagnitude(moveInput, 1f);
             }
+            PlayerAimCtrl aim = player.GetComponent<PlayerAimCtrl>();
+            if (aim)
+            {
+                aimProgress = aim.AimProgress;
+            }
+        }
+        float aimPitch = 0f;
+        PlayerViewEndpoint endpoint = player.GetComponent<PlayerViewEndpoint>();
+        Camera viewCamera = endpoint ? endpoint.ViewCamera : null;
+        if (viewCamera)
+        {
+            Vector3 forward = viewCamera.transform.forward;
+            aimPitch = Mathf.Asin(Mathf.Clamp(forward.y, -1f, 1f)) * Mathf.Rad2Deg;
         }
         if (local.TryGetComponent(out CharacterHealth localHealth) && localHealth.IsDead)
         {
             moveInput = Vector2.zero;
             speed = 0f;
             sprinting = false;
+            grounded = true;
+            verticalSpeed = 0f;
+            crouching = false;
+            sliding = false;
+            vaulting = false;
+            aimProgress = 0f;
+            aimPitch = 0f;
         }
+        poseState = new NetLobbyPoseState(grounded, verticalSpeed, aimPitch, aimProgress,
+            crouching, sliding, vaulting);
         return IsSanePosition(position);
     }
 

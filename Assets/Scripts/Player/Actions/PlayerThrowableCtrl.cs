@@ -283,6 +283,11 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
         _activeAction = action;
         _elapsed = 0f;
         _isThrowing = true;
+        if (!GameplaySimulation.IsReplay(this))
+        {
+            NetRoomFxTransport.Publish(NetRoomFxKind.ThrowStart, this,
+                transform.position, transform.forward);
+        }
         _action.BeginThrowableAction();
         _ = BeginThrowAsync(_version);
         return true;
@@ -1228,6 +1233,11 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
         }
         _version++;
         _isThrowing = false;
+        if (!playEquip && !GameplaySimulation.IsReplay(this))
+        {
+            NetRoomFxTransport.Publish(NetRoomFxKind.ThrowCancel, this,
+                transform.position, transform.forward);
+        }
         _presentation.Finish();
         if (playEquip && _weaponAction && !_weaponAction.IsBusy)
         {

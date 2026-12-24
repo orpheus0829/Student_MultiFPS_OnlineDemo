@@ -155,6 +155,7 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
         gameObject.AddComponent<LobbyAvatarSpawner>();
         gameObject.AddComponent<LobbyMovementRelay>();
         gameObject.AddComponent<NetRoomFxTransport>();
+        gameObject.AddComponent<NetworkLobbyDamageSync>();
         gameObject.AddComponent<NetworkChatRelay>();
         gameObject.AddComponent<NetworkRoomLifecycle>();
         gameObject.AddComponent<NetworkRoomHud>();

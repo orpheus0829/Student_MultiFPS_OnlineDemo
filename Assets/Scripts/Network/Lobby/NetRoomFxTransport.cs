@@ -45,7 +45,7 @@ public sealed class NetRoomFxTransport : MonoBehaviour
         float scale = 1f,
         int surface = 0)
     {
-        NetworkMgr manager = NetworkMgr.Existing != null ? NetworkMgr.Existing : NetworkMgr.instance;
+        NetworkMgr manager = NetworkMgr.Existing;
         if (manager == null || !IsSessionActive(manager))
         {
             return;
@@ -118,6 +118,7 @@ public sealed class NetRoomFxTransport : MonoBehaviour
         {
             return;
         }
+        ApplyRemote(message);
         _manager.BroadcastToParticipants(NetMessageId.RoomFx, packet.Payload);
     }
 
@@ -158,10 +159,6 @@ public sealed class NetRoomFxTransport : MonoBehaviour
                 ThrowableEffectBase.ApplyRemoteLaunch(
                     message.Position, message.Direction, message.ResourceId, message.Fuse);
                 break;
-            case NetRoomFxKind.TargetDied:
-                RangeTargetManagerInteraction.ApplyRemoteTargetDeath(
-                    message.TargetIndex, message.Position);
-                break;
             case NetRoomFxKind.Impact:
                 BulletImpactCtrl.ApplyRemoteImpact(
                     message.Position, message.Direction, message.Surface);
@@ -176,9 +173,115 @@ public sealed class NetRoomFxTransport : MonoBehaviour
             case NetRoomFxKind.Explosion:
                 BombExplosionEffect.ApplyRemote(message.Position, message.Scale);
                 break;
-            case NetRoomFxKind.ThrowableDetonate:
-                ThrowableEffectBase.ApplyRemoteDetonation(message.Position, message.ResourceId);
+            case NetRoomFxKind.WeaponAction:
+            {
+                GameObject avatar = ResolveRemoteAvatar(message.ParticipantId);
+                WeaponActionCtrl action = avatar ? avatar.GetComponent<WeaponActionCtrl>() : null;
+                if (action)
+                {
+                    action.ApplyRemoteWeaponAction((byte)message.Surface,
+                        (WeaponActionType)message.TargetIndex, message.Scale > 0.5f, message.Fuse);
+                }
                 break;
+            }
+            case NetRoomFxKind.WeaponChanged:
+            {
+                GameObject avatar = ResolveRemoteAvatar(message.ParticipantId);
+                WeaponActionCtrl action = avatar ? avatar.GetComponent<WeaponActionCtrl>() : null;
+                if (action)
+                {
+                    action.ApplyRemoteWeapon(message.ResourceId);
+                }
+                break;
+            }
+            case NetRoomFxKind.PunchStart:
+            {
+                PlayerAnimationCtrl animation = ResolveRemoteAnimation(message.ParticipantId);
+                if (animation)
+                {
+                    if (!animation.RemoteDriven)
+                    {
+                        animation.EnterRemoteDrive();
+                    }
+                    animation.ApplyRemotePunch(true);
+                }
+                break;
+            }
+            case NetRoomFxKind.PunchEnd:
+            {
+                PlayerAnimationCtrl animation = ResolveRemoteAnimation(message.ParticipantId);
+                if (animation)
+                {
+                    animation.ApplyRemotePunch(false);
+                }
+                break;
+            }
+            case NetRoomFxKind.ThrowStart:
+            {
+                PlayerAnimationCtrl animation = ResolveRemoteAnimation(message.ParticipantId);
+                if (animation)
+                {
+                    if (!animation.RemoteDriven)
+                    {
+                        animation.EnterRemoteDrive();
+                    }
+                    animation.ApplyRemoteThrow(true);
+                }
+                break;
+            }
+            case NetRoomFxKind.ThrowCancel:
+            {
+                PlayerAnimationCtrl animation = ResolveRemoteAnimation(message.ParticipantId);
+                if (animation)
+                {
+                    animation.ApplyRemoteThrow(false);
+                }
+                break;
+            }
         }
+    }
+
+    private static PlayerAnimationCtrl ResolveRemoteAnimation(string participantId)
+    {
+        GameObject avatar = ResolveRemoteAvatar(participantId);
+        return avatar ? avatar.GetComponent<PlayerAnimationCtrl>() : null;
+    }
+
+    private static GameObject ResolveRemoteAvatar(string participantId)
+    {
+        if (string.IsNullOrEmpty(participantId))
+        {
+            return null;
+        }
+        NetworkMgr manager = NetworkMgr.Existing != null ? NetworkMgr.Existing : NetworkMgr.instance;
+        if (manager == null)
+        {
+            return null;
+        }
+        LobbyAvatarSpawner spawner = manager.GetComponent<LobbyAvatarSpawner>();
+        if (spawner && spawner.TryGetAvatar(participantId, out GameObject lobbyAvatar) && lobbyAvatar)
+        {
+            return lobbyAvatar;
+        }
+        MatchManager match = MatchManager.Current;
+        NetEntityRegistry registry = manager.GetComponent<NetEntityRegistry>();
+        if (match && registry)
+        {
+            IReadOnlyList<MatchParticipant> roster = match.Roster;
+            for (int i = 0; i < roster.Count; i++)
+            {
+                MatchParticipant participant = roster[i];
+                if (participant == null)
+                {
+                    continue;
+                }
+                if (string.Equals(participant.ParticipantId, participantId, StringComparison.Ordinal) &&
+                    registry.TryGet(participant.Slot, out GameObject actor) && actor)
+                {
+                    return actor;
+                }
+            }
+        }
+        return null;
     }
 }

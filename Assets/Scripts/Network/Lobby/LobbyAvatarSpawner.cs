@@ -227,36 +227,6 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
         }
     }
 
-    private static Animator ResolveBodyAnimator(GameObject instance)
-    {
-        PlayerCharacterModelCtrl combatModels = instance.GetComponent<PlayerCharacterModelCtrl>();
-        if (combatModels && combatModels.CurrentBodyAnimator)
-        {
-            return combatModels.CurrentBodyAnimator;
-        }
-        LobbyCharacterModelCtrl lobbyModels = instance.GetComponent<LobbyCharacterModelCtrl>();
-        if (lobbyModels && lobbyModels.CurrentBodyAnimator)
-        {
-            return lobbyModels.CurrentBodyAnimator;
-        }
-        return instance.GetComponentInChildren<Animator>(true);
-    }
-
-    private static void AttachRemoteAnimation(GameObject instance)
-    {
-        LobbyPlayerAnimationCtrl animation = instance.GetComponent<LobbyPlayerAnimationCtrl>();
-        if (!animation)
-        {
-            animation = instance.AddComponent<LobbyPlayerAnimationCtrl>();
-        }
-        animation.RemoteDriven = true;
-        Animator body = ResolveBodyAnimator(instance);
-        if (body)
-        {
-            animation.SetAnimator(body);
-        }
-    }
-
     private void ConfigureAvatar(GameObject instance, NetParticipantEntry entry, byte mode)
     {
         DisableBehaviour<LobbyPlayerInputCtrl>(instance);
@@ -284,13 +254,16 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
         DisableBehaviour<PlayerMoveCtrl>(instance);
         DisableBehaviour<PlayerAimCtrl>(instance);
         DisableBehaviour<WeaponCombatCtrl>(instance);
-        DisableBehaviour<WeaponActionCtrl>(instance);
         DisableBehaviour<PlayerThrowableCtrl>(instance);
         DisableBehaviour<PlayerInteractionCtrl>(instance);
-        DisableBehaviour<PlayerAnimationCtrl>(instance);
         DisableBehaviour<FirstPersonCameraCtrl>(instance);
         DisableBehaviour<FirstPersonCameraMotionCtrl>(instance);
         DisableBehaviour<PlayerCollisionCtrl>(instance);
+        DisableBehaviour<PlayerViewEndpoint>(instance);
+        if (instance.TryGetComponent(out WeaponActionCtrl weaponAction))
+        {
+            weaponAction.SetRemoteDriven();
+        }
         if (instance.TryGetComponent(out CharacterController controller))
         {
             controller.enabled = false;
@@ -305,7 +278,7 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
         {
             info.SetPlayerName(entry.DisplayName);
         }
-        AttachRemoteAnimation(instance);
+        LobbyPlayerAnimationCtrl.Attach(instance);
         PlaceAtSpawnPoint(entry.ParticipantId, instance);
         ApplyModel(instance, entry.ModelId, mode);
     }
@@ -340,7 +313,7 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
                 if (combatModel)
                 {
                     await combatModel.SwitchModelAsync(modelId);
-                    AttachRemoteAnimation(avatar);
+                    LobbyPlayerAnimationCtrl.Attach(avatar);
                     return;
                 }
             }
@@ -348,7 +321,7 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
             if (lobbyModel)
             {
                 await lobbyModel.SwitchModelAsync(modelId);
-                AttachRemoteAnimation(avatar);
+                LobbyPlayerAnimationCtrl.Attach(avatar);
             }
         }
         catch (Exception exception)

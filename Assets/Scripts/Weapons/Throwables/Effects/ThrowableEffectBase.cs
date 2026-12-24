@@ -695,28 +695,17 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
         ThrowableEffectAudio.Play(Definition, transform.position, this,
             _instigator ? _instigator.transform : transform);
         Detonate();
-        if (!_visualOnly && !GameplaySimulation.IsReplay(this))
-        {
-            NetRoomFxTransport.Publish(NetRoomFxKind.ThrowableDetonate, this,
-                transform.position, Vector3.zero, _definition.Basic.WeaponId);
-        }
     }
 
     public static void ApplyRemoteLaunch(
         Vector3 position, Vector3 velocity, string weaponId, float fuse)
     {
         if (string.IsNullOrWhiteSpace(weaponId)) return;
-        _ = InstantiateRemoteAsync(position, velocity, weaponId, fuse, false);
-    }
-
-    public static void ApplyRemoteDetonation(Vector3 position, string weaponId)
-    {
-        if (string.IsNullOrWhiteSpace(weaponId)) return;
-        _ = InstantiateRemoteAsync(position, Vector3.zero, weaponId, 0f, true);
+        _ = InstantiateRemoteAsync(position, velocity, weaponId, fuse);
     }
 
     private static async Task InstantiateRemoteAsync(
-        Vector3 position, Vector3 velocity, string weaponId, float fuse, bool detonateNow)
+        Vector3 position, Vector3 velocity, string weaponId, float fuse)
     {
         ResourceMgr resources = ResourceMgr.instance;
         if (!resources) return;
@@ -743,13 +732,6 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
             return;
         }
         effect._visualOnly = true;
-        if (detonateNow)
-        {
-            effect.Launch(definition, null, Vector3.zero);
-            effect.DetonateNow();
-            effect.StartCoroutine(effect.ReleaseRemote(instance, 6f));
-            return;
-        }
         effect.Launch(definition, null, velocity);
         effect.StartCoroutine(effect.ReleaseRemote(instance, Mathf.Max(1f, fuse + 3f)));
     }

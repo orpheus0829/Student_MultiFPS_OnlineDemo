@@ -1,5 +1,6 @@
 using UnityEngine;
 
+[DefaultExecutionOrder(-10)]
 public sealed class LobbyPlayerAnimationCtrl : MonoBehaviour
 {
     [SerializeField] private LobbyPlayerMoveCtrl _moveCtrl;
@@ -14,19 +15,24 @@ public sealed class LobbyPlayerAnimationCtrl : MonoBehaviour
     private Vector2 _remoteInput;
     private float _remoteSpeed;
     private bool _remoteSprinting;
+    private NetLobbyPoseState _remoteState = NetLobbyPoseState.Default;
     private float _idleVariantTimer;
     private float _idleVariantEndTime;
     private PlayerAnimationView _thirdPersonView;
+    private PlayerAnimationCtrl _playerAnimation;
+    private WeaponActionCtrl _weaponAction;
+    private PlayerMoveCtrl _combatMove;
 
     public Animator CurrentAnimator => _animator;
 
     public bool RemoteDriven { get; set; }
 
-    public void ApplyRemoteMotion(Vector2 input, float speed, bool sprinting)
+    public void ApplyRemotePose(Vector2 input, float speed, bool sprinting, NetLobbyPoseState state)
     {
         _remoteInput = Vector2.ClampMagnitude(input, 1f);
         _remoteSpeed = Mathf.Clamp(speed, 0f, 12.75f);
         _remoteSprinting = sprinting;
+        _remoteState = state;
     }
 
     public static void DriveFromVelocity(GameObject avatar, Vector3 velocity)
@@ -43,8 +49,45 @@ public sealed class LobbyPlayerAnimationCtrl : MonoBehaviour
             input /= speed;
         }
         animation.RemoteDriven = true;
-        animation.ApplyRemoteMotion(Vector2.ClampMagnitude(input, 1f),
-            Mathf.Clamp(speed, 0f, 12.75f), speed > 5.5f);
+        animation.ApplyRemotePose(Vector2.ClampMagnitude(input, 1f),
+            Mathf.Clamp(speed, 0f, 12.75f), speed > 5.5f, NetLobbyPoseState.Default);
+    }
+
+    public static LobbyPlayerAnimationCtrl Attach(GameObject instance)
+    {
+        if (!instance)
+        {
+            return null;
+        }
+        LobbyPlayerAnimationCtrl animation = instance.GetComponent<LobbyPlayerAnimationCtrl>();
+        if (!animation)
+        {
+            animation = instance.AddComponent<LobbyPlayerAnimationCtrl>();
+        }
+        animation.RemoteDriven = true;
+        animation.ResolveReferences();
+        Animator body = ResolveBodyAnimator(instance);
+        if (body)
+        {
+            animation.SetAnimator(body);
+        }
+        animation.EnterRemoteDrive();
+        return animation;
+    }
+
+    private static Animator ResolveBodyAnimator(GameObject instance)
+    {
+        PlayerCharacterModelCtrl combatModels = instance.GetComponent<PlayerCharacterModelCtrl>();
+        if (combatModels && combatModels.CurrentBodyAnimator)
+        {
+            return combatModels.CurrentBodyAnimator;
+        }
+        LobbyCharacterModelCtrl lobbyModels = instance.GetComponent<LobbyCharacterModelCtrl>();
+        if (lobbyModels && lobbyModels.CurrentBodyAnimator)
+        {
+            return lobbyModels.CurrentBodyAnimator;
+        }
+        return instance.GetComponentInChildren<Animator>(true);
     }
 
     public void SetAnimator(Animator animator)
@@ -60,8 +103,16 @@ public sealed class LobbyPlayerAnimationCtrl : MonoBehaviour
 
     private void Awake()
     {
+        ResolveReferences();
+    }
+
+    private void ResolveReferences()
+    {
         if (!_moveCtrl) TryGetComponent(out _moveCtrl);
         if (!_animator) _animator = GetComponentInChildren<Animator>(true);
+        if (!_playerAnimation) TryGetComponent(out _playerAnimation);
+        if (!_weaponAction) TryGetComponent(out _weaponAction);
+        if (!_combatMove) TryGetComponent(out _combatMove);
         ResolveThirdPersonView();
     }
 
@@ -82,8 +133,29 @@ public sealed class LobbyPlayerAnimationCtrl : MonoBehaviour
         }
     }
 
+    private void EnterRemoteDrive()
+    {
+        if (!_playerAnimation)
+        {
+            return;
+        }
+        _playerAnimation.EnterRemoteDrive();
+    }
+
     private void LateUpdate()
     {
+        if (_playerAnimation)
+        {
+            if (!_playerAnimation.RemoteDriven)
+            {
+                EnterRemoteDrive();
+            }
+            if (RemoteDriven)
+            {
+                _playerAnimation.ApplyRemoteFrame(BuildFrame(), _remoteState.AimPitch, CanApplyRemotePitch());
+            }
+            return;
+        }
         Animator animator = _thirdPersonView ? _thirdPersonView.CharacterAnimator : _animator;
         if (!animator || !animator.enabled)
         {
@@ -116,8 +188,7 @@ public sealed class LobbyPlayerAnimationCtrl : MonoBehaviour
         }
         if (_thirdPersonView)
         {
-            _thirdPersonView.ApplyFrame(new PlayerAnimationFrame(
-                input, speed, true, 0f, isSprinting, 0f, false, false, false, 1f));
+            _thirdPersonView.ApplyFrame(BuildFrame());
             return;
         }
         bool isMoving = speed > 0.15f && input.sqrMagnitude > 0.01f;
@@ -157,6 +228,44 @@ public sealed class LobbyPlayerAnimationCtrl : MonoBehaviour
         _wasMoving = isMoving;
         _wasSprinting = isSprinting;
         if (input.sqrMagnitude > 0.01f) _lastMoveDirection = input;
+    }
+
+    private PlayerAnimationFrame BuildFrame()
+    {
+        return new PlayerAnimationFrame(
+            _remoteInput,
+            _remoteSpeed,
+            _remoteState.Grounded,
+            _remoteState.VerticalSpeed,
+            _remoteSprinting,
+            _remoteState.AimProgress,
+            _remoteState.Vaulting,
+            _remoteState.Sliding,
+            _remoteState.Crouching,
+            CrouchTransitionSpeed());
+    }
+
+    private float CrouchTransitionSpeed()
+    {
+        if (!_combatMove || !_combatMove.PlayerData)
+        {
+            return 1f;
+        }
+        return 1f / Mathf.Max(0.0001f, _combatMove.PlayerData.CrouchTransitionDuration);
+    }
+
+    private bool CanApplyRemotePitch()
+    {
+        if (!_remoteState.Grounded || _remoteSprinting || _remoteState.Vaulting)
+        {
+            return false;
+        }
+        WeaponActionDefinition action = _weaponAction ? _weaponAction.CurrentAction : null;
+        if (action != null && !PlayerAnimationCtrl.AllowsStationaryUpperBodyPitch(action.ActionType))
+        {
+            return false;
+        }
+        return true;
     }
 
     private void UpdateIdleVariant()

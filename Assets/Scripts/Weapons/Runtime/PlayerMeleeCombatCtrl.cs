@@ -137,6 +137,11 @@ public sealed class PlayerMeleeCombatCtrl : MonoBehaviour
         _impactResolved = false;
         _isPunching = true;
         PunchStarted?.Invoke();
+        if (!GameplaySimulation.IsReplay(this))
+        {
+            NetRoomFxTransport.Publish(NetRoomFxKind.PunchStart, this,
+                transform.position, transform.forward);
+        }
         return true;
     }
 
@@ -156,7 +161,17 @@ public sealed class PlayerMeleeCombatCtrl : MonoBehaviour
         _elapsed = 0f;
         _impactResolved = false;
         PunchCanceled?.Invoke();
+        PublishPunchEnd();
         return true;
+    }
+
+    private void PublishPunchEnd()
+    {
+        if (!GameplaySimulation.IsReplay(this))
+        {
+            NetRoomFxTransport.Publish(NetRoomFxKind.PunchEnd, this,
+                transform.position, transform.forward);
+        }
     }
 
     public void SetWeaponDataForTests(WeaponDefinitionSO weaponData)
@@ -386,6 +401,7 @@ public sealed class PlayerMeleeCombatCtrl : MonoBehaviour
         _elapsed = 0f;
         _impactResolved = false;
         PunchCompleted?.Invoke();
+        PublishPunchEnd();
     }
 
     private void ResolveDependencies()
