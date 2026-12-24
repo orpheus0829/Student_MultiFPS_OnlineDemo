@@ -1188,6 +1188,36 @@ namespace GunDemo.Tests
         }
 
         [Test]
+        public void BombStateRoundTripsMoneyAndView()
+        {
+            Type moneyType = RuntimeType("NetBombMoney");
+            Array money = Array.CreateInstance(moneyType, 2);
+            money.SetValue(New("NetBombMoney", (byte)0, 800), 0);
+            money.SetValue(New("NetBombMoney", (byte)1, 3250), 1);
+            object message = New("NetBombStateMessage", (byte)2, (byte)255,
+                (byte)1, new Vector3(3f, 1f, -2f), 18.5f, 0.4f,
+                (byte)1, (byte)3, 0, 1, 4.5f, true, (byte)2, money);
+            byte[] payload = (byte[])Static("NetProtocol", "EncodeBombState", message);
+            object[] args = { payload, 0, payload.Length, null };
+            Assert.That(Static("NetProtocol", "TryDecodeBombState", args), Is.True);
+            object decoded = args[3];
+            Assert.That(Get(decoded, "State"), Is.EqualTo((byte)2));
+            Assert.That(Get(decoded, "FuseRemaining"), Is.EqualTo(18.5f));
+            Assert.That(Get(decoded, "InteractionSlot"), Is.EqualTo((byte)3));
+            System.Collections.IList restored =
+                (System.Collections.IList)Get(decoded, "Money");
+            Assert.That(restored.Count, Is.EqualTo(2));
+            Assert.That(Get(restored[1], "Money"), Is.EqualTo(3250));
+            Static("NetworkBombView", "Apply", decoded);
+            object[] viewArgs = { 1, 0 };
+            Assert.That(Static("NetworkBombView", "TryGetMoney", viewArgs), Is.True);
+            Assert.That(viewArgs[1], Is.EqualTo(3250));
+            Assert.That(RuntimeType("NetworkBombView").GetProperty("IsActive")
+                .GetValue(null), Is.True);
+            Static("NetworkBombView", "Clear");
+        }
+
+        [Test]
         public void RoomLifecycleUsesLobbySceneConstants()
         {
             Assert.That((string)RuntimeType("NetworkRoomLifecycle").GetField("LobbySceneName",

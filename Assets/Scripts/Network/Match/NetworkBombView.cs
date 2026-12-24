@@ -1,0 +1,40 @@
+using System.Collections.Generic;
+using UnityEngine;
+
+public static class NetworkBombView
+{
+    private static readonly Dictionary<int, int> Money = new Dictionary<int, int>();
+
+    public static NetBombStateMessage Current { get; private set; }
+
+    public static void Apply(NetBombStateMessage state)
+    {
+        Current = state;
+        Money.Clear();
+        if (state == null)
+        {
+            return;
+        }
+        for (int i = 0; i < state.Money.Count; i++)
+        {
+            NetBombMoney entry = state.Money[i];
+            Money[entry.Slot] = entry.Money;
+        }
+    }
+
+    public static bool TryGetMoney(int slot, out int money)
+    {
+        return Money.TryGetValue(slot, out money);
+    }
+
+    public static void Clear()
+    {
+        Current = null;
+        Money.Clear();
+    }
+
+    public static bool IsActive
+    {
+        get { return Current != null && Current.State <= (byte)BombEntityState.Defused; }
+    }
+}

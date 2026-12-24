@@ -41,7 +41,14 @@ public sealed class BombObjectiveHudUI : MonoBehaviour
             _localInteraction = null;
         }
 
-        RefreshMarker();
+        if (_match && _match.IsNetworkMirror)
+        {
+            RefreshNetworkMarker();
+        }
+        else
+        {
+            RefreshMarker();
+        }
         RefreshProgress();
     }
 
@@ -66,7 +73,31 @@ public sealed class BombObjectiveHudUI : MonoBehaviour
             return;
         }
 
-        Vector3 target = bomb.transform.position + Vector3.up * _markerHeight;
+        ShowMarker(bomb.transform.position + Vector3.up * _markerHeight, camera);
+    }
+
+    private void RefreshNetworkMarker()
+    {
+        NetBombStateMessage view = NetworkBombView.Current;
+        Camera camera = PlayerViewEndpoint.ActiveViewCamera;
+        if (view == null || view.State != (byte)BombEntityState.OnGround ||
+            _match == null || _match.LocalParticipant == null ||
+            _match.LocalParticipant.Team != view.AttackerTeam ||
+            !camera || !_canvasRect || !_droppedMarker)
+        {
+            SetMarkerVisible(false);
+            return;
+        }
+        ShowMarker(view.Position + Vector3.up * _markerHeight, camera);
+    }
+
+    private void ShowMarker(Vector3 target, Camera camera)
+    {
+        if (!camera || !_canvasRect || !_droppedMarker)
+        {
+            SetMarkerVisible(false);
+            return;
+        }
         Vector3 screen = camera.WorldToScreenPoint(target);
         if (screen.z <= 0f)
         {
@@ -92,8 +123,30 @@ public sealed class BombObjectiveHudUI : MonoBehaviour
         SetMarkerVisible(true);
     }
 
+    private void RefreshNetworkProgress()
+    {
+        NetBombStateMessage view = NetworkBombView.Current;
+        MatchParticipant local = _match ? _match.LocallyControlledParticipant : null;
+        if (view == null || view.Interaction == 0 || local == null ||
+            view.InteractionSlot != local.Slot ||
+            !_progressRoot || !_progressSlider || !_progressLabel)
+        {
+            SetProgressVisible(false);
+            return;
+        }
+        _progressLabel.text = view.Interaction == (byte)BombInteractionType.Plant
+            ? "安装炸弹中" : "拆除炸弹中";
+        _progressSlider.SetValueWithoutNotify(view.InteractionProgress);
+        SetProgressVisible(true);
+    }
+
     private void RefreshProgress()
     {
+        if (_match && _match.IsNetworkMirror)
+        {
+            RefreshNetworkProgress();
+            return;
+        }
         MatchParticipant participant = _match ? _match.LocallyControlledParticipant : null;
         PlayerInfo actor = participant != null ? participant.Info : null;
         if (_localActor != actor)

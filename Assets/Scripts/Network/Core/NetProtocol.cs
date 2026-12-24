@@ -414,6 +414,60 @@ public sealed class NetMatchResultMessage
     }
 }
 
+public readonly struct NetBombMoney
+{
+    public byte Slot { get; }
+    public int Money { get; }
+
+    public NetBombMoney(byte slot, int money)
+    {
+        Slot = slot;
+        Money = money;
+    }
+}
+
+public sealed class NetBombStateMessage
+{
+    public byte State { get; }
+    public byte CarrierSlot { get; }
+    public byte SiteIndex { get; }
+    public Vector3 Position { get; }
+    public float FuseRemaining { get; }
+    public float InteractionProgress { get; }
+    public byte Interaction { get; }
+    public byte InteractionSlot { get; }
+    public int AttackerTeam { get; }
+    public int DefenderTeam { get; }
+    public float BuyWindowRemaining { get; }
+    public bool BuyWindowOpen { get; }
+    public byte RoundIndex { get; }
+    public IReadOnlyList<NetBombMoney> Money { get; }
+
+    public NetBombStateMessage(byte state, byte carrierSlot, byte siteIndex,
+        Vector3 position, float fuseRemaining, float interactionProgress,
+        byte interaction, byte interactionSlot, int attackerTeam, int defenderTeam,
+        float buyWindowRemaining, bool buyWindowOpen, byte roundIndex,
+        IEnumerable<NetBombMoney> money)
+    {
+        State = state;
+        CarrierSlot = carrierSlot;
+        SiteIndex = siteIndex;
+        Position = position;
+        FuseRemaining = fuseRemaining;
+        InteractionProgress = interactionProgress;
+        Interaction = interaction;
+        InteractionSlot = interactionSlot;
+        AttackerTeam = attackerTeam;
+        DefenderTeam = defenderTeam;
+        BuyWindowRemaining = buyWindowRemaining;
+        BuyWindowOpen = buyWindowOpen;
+        RoundIndex = roundIndex;
+        Money = money != null
+            ? new List<NetBombMoney>(money)
+            : new List<NetBombMoney>();
+    }
+}
+
 public sealed class NetKillEventMessage
 {
     public byte KillerSlot { get; }
@@ -953,6 +1007,100 @@ public static class NetProtocol
         }
         message = new NetInputBatchMessage(sequence, slot, commands);
         return true;
+    }
+
+    public static byte[] EncodeBombState(NetBombStateMessage message)
+    {
+        NetWriter writer = new NetWriter(96);
+        writer.WriteByte(message.State);
+        writer.WriteByte(message.CarrierSlot);
+        writer.WriteByte(message.SiteIndex);
+        writer.WriteVector3(message.Position);
+        writer.WriteFloat(message.FuseRemaining);
+        writer.WriteFloat(message.InteractionProgress);
+        writer.WriteByte(message.Interaction);
+        writer.WriteByte(message.InteractionSlot);
+        writer.WriteInt32(message.AttackerTeam);
+        writer.WriteInt32(message.DefenderTeam);
+        writer.WriteFloat(message.BuyWindowRemaining);
+        writer.WriteBool(message.BuyWindowOpen);
+        writer.WriteByte(message.RoundIndex);
+        int count = Math.Min(message.Money.Count, byte.MaxValue);
+        writer.WriteByte((byte)count);
+        for (int i = 0; i < count; i++)
+        {
+            NetBombMoney entry = message.Money[i];
+            writer.WriteByte(entry.Slot);
+            writer.WriteInt32(entry.Money);
+        }
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeBombState(
+        byte[] data,
+        int offset,
+        int length,
+        out NetBombStateMessage message)
+    {
+        message = null;
+        if (data == null || length < 40)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        byte state = reader.ReadByte();
+        byte carrierSlot = reader.ReadByte();
+        byte siteIndex = reader.ReadByte();
+        Vector3 position = reader.ReadVector3();
+        float fuseRemaining = reader.ReadFloat();
+        float interactionProgress = reader.ReadFloat();
+        byte interaction = reader.ReadByte();
+        byte interactionSlot = reader.ReadByte();
+        int attackerTeam = reader.ReadInt32();
+        int defenderTeam = reader.ReadInt32();
+        float buyWindowRemaining = reader.ReadFloat();
+        bool buyWindowOpen = reader.ReadBool();
+        byte roundIndex = reader.ReadByte();
+        int count = reader.ReadByte();
+        if (reader.Failed || count > 16 || interaction > 2)
+        {
+            return false;
+        }
+        List<NetBombMoney> money = new List<NetBombMoney>(count);
+        for (int i = 0; i < count; i++)
+        {
+            byte slot = reader.ReadByte();
+            int amount = reader.ReadInt32();
+            if (reader.Failed)
+            {
+                return false;
+            }
+            money.Add(new NetBombMoney(slot, amount));
+        }
+        if (reader.Failed)
+        {
+            return false;
+        }
+        message = new NetBombStateMessage(state, carrierSlot, siteIndex,
+            position, fuseRemaining, interactionProgress, interaction,
+            interactionSlot, attackerTeam, defenderTeam,
+            buyWindowRemaining, buyWindowOpen,
+            roundIndex, money);
+        return true;
+    }
+
+    public static byte[] EncodeShopPurchase(string itemId)
+    {
+        return EncodeChatSend(itemId);
+    }
+
+    public static bool TryDecodeShopPurchase(
+        byte[] data,
+        int offset,
+        int length,
+        out string itemId)
+    {
+        return TryDecodeChatSend(data, offset, length, out itemId);
     }
 
     public static byte[] EncodePing(uint timestampMs)

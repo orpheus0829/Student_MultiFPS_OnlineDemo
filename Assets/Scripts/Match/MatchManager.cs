@@ -100,6 +100,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
     private bool _networkResultApplied;
     private float _networkRoundTimeRemaining;
     private MatchHistoryRecord _networkResultRecord;
+    private byte _networkBombState = 255;
 
     public static MatchManager Instance
     {
@@ -440,6 +441,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         _networkMirror = true;
         _networkResultApplied = false;
         _networkResultRecord = null;
+        _networkBombState = 255;
         _networkRoundTimeRemaining = 0f;
         _config = config;
         _historyAccountId = AccountDataService.ActiveAccountId;
@@ -505,6 +507,36 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         SetState(MatchState.MatchOver, result.WinningTeam);
         MatchFinished?.Invoke(result.WinningTeam);
         return true;
+    }
+
+    public void ApplyNetworkBombState(NetBombStateMessage state)
+    {
+        if (!_networkMirror || state == null)
+        {
+            return;
+        }
+        if (state.State == (byte)BombEntityState.Planted)
+        {
+            SimulationLifecycle.ConfigureRoundTimer(state.FuseRemaining);
+        }
+        if (state.State == _networkBombState)
+        {
+            return;
+        }
+        _networkBombState = state.State;
+        if (state.State == (byte)BombEntityState.Planted)
+        {
+            BombPlanted?.Invoke();
+        }
+        else if (state.State == (byte)BombEntityState.Defused)
+        {
+            BombDefused?.Invoke();
+        }
+        if (state.CarrierSlot != 255)
+        {
+            MatchParticipant carrier = GetParticipantBySlot(state.CarrierSlot);
+            BombCarrierChanged?.Invoke(carrier != null ? carrier.Info : null);
+        }
     }
 
     public void ApplyNetworkKill(NetKillEventMessage message)
