@@ -170,7 +170,7 @@ public sealed class ScoreboardUI : MonoBehaviour
             return;
         }
         int percent = Mathf.Clamp(Mathf.RoundToInt(_manager.PreparationProgress * 100f), 0, 100);
-        _preparingText.text = string.Format(PreparingMessage + " · 自由热身（不计战绩） {0}%", percent);
+        _preparingText.text = string.Format(PreparingMessage + " · 自由热身 {0}%", percent);
     }
 
     private void OnDisable()
