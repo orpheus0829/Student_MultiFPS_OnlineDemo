@@ -32,6 +32,25 @@ public sealed class NetParticipantEntry
     }
 }
 
+public sealed class NetAppearanceDetailMessage
+{
+    public string ParticipantId { get; }
+    public string ModelId { get; }
+    public string GloveSkinResourceId { get; }
+    public string AccessoriesJson { get; }
+    public string LoadoutJson { get; }
+
+    public NetAppearanceDetailMessage(string participantId, string modelId,
+        string gloveSkinResourceId, string accessoriesJson, string loadoutJson)
+    {
+        ParticipantId = participantId ?? string.Empty;
+        ModelId = modelId ?? string.Empty;
+        GloveSkinResourceId = gloveSkinResourceId ?? string.Empty;
+        AccessoriesJson = accessoriesJson ?? string.Empty;
+        LoadoutJson = loadoutJson ?? string.Empty;
+    }
+}
+
 public sealed class NetHelloMessage
 {
     private readonly ushort _protocolVersion;
@@ -887,6 +906,47 @@ public static class NetProtocol
         NetReader reader = new NetReader(data, offset, length);
         modelId = reader.ReadString(NetConstants.MaxModelIdLength);
         return !reader.Failed;
+    }
+
+    public static byte[] EncodeAppearanceDetail(NetAppearanceDetailMessage message)
+    {
+        NetWriter writer = new NetWriter(256);
+        writer.WriteString(Limit(message.ParticipantId,
+            NetConstants.MaxParticipantIdLength));
+        writer.WriteString(Limit(message.ModelId, NetConstants.MaxModelIdLength));
+        writer.WriteString(Limit(message.GloveSkinResourceId,
+            NetConstants.MaxResourceIdLength));
+        writer.WriteString(Limit(message.AccessoriesJson,
+            NetConstants.MaxAppearanceJsonLength));
+        writer.WriteString(Limit(message.LoadoutJson,
+            NetConstants.MaxAppearanceJsonLength));
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeAppearanceDetail(
+        byte[] data,
+        int offset,
+        int length,
+        out NetAppearanceDetailMessage message)
+    {
+        message = null;
+        if (data == null || length < 10)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        string participantId = reader.ReadString(NetConstants.MaxParticipantIdLength);
+        string modelId = reader.ReadString(NetConstants.MaxModelIdLength);
+        string gloveSkin = reader.ReadString(NetConstants.MaxResourceIdLength);
+        string accessories = reader.ReadString(NetConstants.MaxAppearanceJsonLength);
+        string loadout = reader.ReadString(NetConstants.MaxAppearanceJsonLength);
+        if (reader.Failed)
+        {
+            return false;
+        }
+        message = new NetAppearanceDetailMessage(
+            participantId, modelId, gloveSkin, accessories, loadout);
+        return true;
     }
 
     public static byte[] EncodePreparationState(NetPreparationStateMessage message)

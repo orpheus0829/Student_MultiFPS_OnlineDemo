@@ -146,6 +146,7 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
         gameObject.AddComponent<NetworkDiagnosticsUI>();
         gameObject.AddComponent<NetworkBombSync>();
         gameObject.AddComponent<NetworkBombShopCtrl>();
+        gameObject.AddComponent<NetworkAppearanceRelay>();
     }
 
     private void OnDestroy()

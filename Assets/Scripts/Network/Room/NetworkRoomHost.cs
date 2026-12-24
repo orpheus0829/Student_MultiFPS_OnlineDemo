@@ -477,6 +477,29 @@ public sealed class NetworkRoomHost : IDisposable
         BroadcastRoster();
     }
 
+    private void HandleAppearanceDetail(NetworkParticipant participant, NetPacket packet)
+    {
+        if (participant == null || packet == null ||
+            !NetProtocol.TryDecodeAppearanceDetail(packet.Payload, 0,
+                packet.Payload.Length, out NetAppearanceDetailMessage detail))
+        {
+            return;
+        }
+        if (!IsAllowedModelId(detail.ModelId))
+        {
+            return;
+        }
+        NetAppearanceDetailMessage authorized = new NetAppearanceDetailMessage(
+            participant.ParticipantId,
+            detail.ModelId,
+            detail.GloveSkinResourceId,
+            detail.AccessoriesJson,
+            detail.LoadoutJson);
+        byte[] payload = NetProtocol.EncodeAppearanceDetail(authorized);
+        Broadcast(NetMessageId.AppearanceDetail, payload);
+        NetworkAppearanceRelay.ApplyLocal(authorized);
+    }
+
     private void PollUdp()
     {
         UdpChannel udp = _transport.Udp;
@@ -568,6 +591,11 @@ public sealed class NetworkRoomHost : IDisposable
                 if (packet.Type == NetMessageId.AppearanceUpdate)
                 {
                     HandleAppearanceUpdate(participant, packet);
+                    continue;
+                }
+                if (packet.Type == NetMessageId.AppearanceDetail)
+                {
+                    HandleAppearanceDetail(participant, packet);
                     continue;
                 }
                 PacketReceived?.Invoke(participant, packet);

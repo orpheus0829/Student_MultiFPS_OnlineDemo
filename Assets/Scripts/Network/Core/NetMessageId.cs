@@ -43,6 +43,7 @@ public enum NetMessageId : byte
     PossessRequest = 47,
     PossessionResult = 48,
     PossessionEnd = 49,
+    AppearanceDetail = 50,
 
     UdpBind = 80,
     UdpBindAck = 81,

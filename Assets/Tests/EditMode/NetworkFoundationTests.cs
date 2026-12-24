@@ -1227,6 +1227,32 @@ namespace GunDemo.Tests
         }
 
         [Test]
+        public void AppearanceDetailRoundTripsAndBuildsLoadout()
+        {
+            object detail = New("NetAppearanceDetailMessage",
+                "p01", "character.anbi", "glove.default",
+                "{\"Version\":2,\"Bindings\":[],\"Hosts\":[]}",
+                "{\"Version\":1}");
+            byte[] payload = (byte[])Static("NetProtocol", "EncodeAppearanceDetail", detail);
+            object[] args = { payload, 0, payload.Length, null };
+            Assert.That(Static("NetProtocol", "TryDecodeAppearanceDetail", args), Is.True);
+            Assert.That(Get(args[3], "ParticipantId"), Is.EqualTo("p01"));
+            Assert.That(Get(args[3], "ModelId"), Is.EqualTo("character.anbi"));
+            Assert.That((string)Get(args[3], "AccessoriesJson"), Does.Contain("Bindings"));
+            Type dictType = typeof(Dictionary<,>).MakeGenericType(
+                typeof(string), RuntimeType("NetAppearanceDetailMessage"));
+            System.Collections.IDictionary details =
+                (System.Collections.IDictionary)Activator.CreateInstance(dictType);
+            details["p01"] = args[3];
+            IList participants = (IList)Static("NetworkRoomSync", "BuildParticipants",
+                CreateRoster(), "p01", details);
+            Assert.That(participants.Count, Is.EqualTo(2));
+            Assert.That(Get(participants[1], "Accessories"), Is.Not.Null);
+            Assert.That(Get(participants[1], "Loadout"), Is.Not.Null);
+            Assert.That(Get(participants[0], "Accessories"), Is.Not.Null);
+        }
+
+        [Test]
         public void InputBatchRoundTripsBaseSequence()
         {
             Type commandType = RuntimeType("NetInputCommand");

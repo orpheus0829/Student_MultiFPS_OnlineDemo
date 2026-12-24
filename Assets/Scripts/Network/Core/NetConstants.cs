@@ -10,6 +10,9 @@ public static class NetConstants
     public const int RoomCodePayloadLength = 7;
     public const int MaxNameLength = 24;
     public const int MaxModelIdLength = 64;
+    public const int MaxParticipantIdLength = 64;
+    public const int MaxResourceIdLength = 96;
+    public const int MaxAppearanceJsonLength = 4096;
     public const int MaxAppVersionLength = 32;
     public const int MaxChatLength = 200;
     public const int MaxReplayChunkSize = 8 * 1024;
@@ -29,6 +32,7 @@ public static class NetConstants
     public const float DiscoveryBroadcastInterval = 1f;
     public const float DiscoveryEntryTimeout = 3f;
     public const float RoomListRefreshInterval = 2f;
+    public const float AppearanceReportInterval = 2f;
     public const float InterpolationDelay = 0.1f;
     public const float ExtrapolationLimit = 0.25f;
     public const int InputRedundancyCommands = 12;
