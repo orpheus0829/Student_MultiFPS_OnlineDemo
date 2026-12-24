@@ -81,6 +81,10 @@ public sealed class MatchSetupTabletView : MonoBehaviour
     private bool _handlesLocalInput = true;
     private Page _page;
     private GameObject _dragGhost;
+    private Button _replaceMemberButton;
+    private readonly List<ScrollRect> _lockedScrolls = new List<ScrollRect>();
+    private bool _onlineRoom;
+    private bool _replaceMode;
 
     public string CurrentPageName { get { return _page.ToString(); } }
 
@@ -134,6 +138,7 @@ public sealed class MatchSetupTabletView : MonoBehaviour
             _service.Changed -= RefreshTeamPage;
         }
         _thirdPersonToggle?.onValueChanged.RemoveListener(SetAllowThirdPerson);
+        UnlockScrolls();
     }
 
     public void Configure(
@@ -145,6 +150,9 @@ public sealed class MatchSetupTabletView : MonoBehaviour
     {
         _interaction = interaction;
         _handlesLocalInput = handlesLocalInput;
+        _onlineRoom = NetworkMgr.Existing != null && NetworkMgr.Existing.IsOnline;
+        SetReplaceMode(false);
+        EnsureReplaceMemberButton();
         if (_service != null)
         {
             _service.Changed -= RefreshTeamPage;
@@ -298,7 +306,8 @@ public sealed class MatchSetupTabletView : MonoBehaviour
                 ? (slot.IsLocalPlayer ? _bluePlayerColor : _redPlayerColor)
                 : slot.Team == PoliceTeam ? _bluePlayerColor : _redPlayerColor;
             item.BindPlayer(slot, color, _playerSilhouette, solo);
-            item.Selected += SelectRosterItem;
+            item.DragRequiresLongPress = !_replaceMode;
+            if (!_onlineRoom) item.Selected += SelectRosterItem;
             item.DragBegan += HandleDragBegan;
             item.DragEnded += HandleDragEnded;
             item.gameObject.SetActive(true);
@@ -341,7 +350,8 @@ public sealed class MatchSetupTabletView : MonoBehaviour
         MatchSetupRosterItemView plus = Instantiate(_rosterItemPrefab, parent);
         plus.gameObject.SetActive(false);
         plus.BindPlus(team, color);
-        plus.Selected += SelectRosterItem;
+        plus.DragRequiresLongPress = !_replaceMode;
+        if (!_onlineRoom) plus.Selected += SelectRosterItem;
         plus.DragBegan += HandleDragBegan;
         plus.DragEnded += HandleDragEnded;
         plus.gameObject.SetActive(true);
@@ -350,6 +360,10 @@ public sealed class MatchSetupTabletView : MonoBehaviour
 
     private void HandleDragBegan(MatchSetupRosterItemView item, Vector2 screenPosition)
     {
+        if (_onlineRoom && !_replaceMode)
+        {
+            return;
+        }
         if (!item || item.IsPlus || item.Slot == null || _service == null)
         {
             return;
@@ -649,6 +663,10 @@ public sealed class MatchSetupTabletView : MonoBehaviour
 
     private void StartPreparation()
     {
+        if (_replaceMode)
+        {
+            return;
+        }
         MatchConfig config = _service?.BuildConfig();
         if (config == null)
         {
@@ -669,6 +687,11 @@ public sealed class MatchSetupTabletView : MonoBehaviour
         if (_aiModal && _aiModal.activeSelf)
         {
             CloseAiModal();
+            return;
+        }
+        if (_replaceMode)
+        {
+            SetReplaceMode(false);
             return;
         }
         if (_contextMenu && _contextMenu.gameObject.activeSelf)
@@ -705,6 +728,10 @@ public sealed class MatchSetupTabletView : MonoBehaviour
         {
             _teamPage.SetActive(page == Page.Team);
         }
+        if (page != Page.Team)
+        {
+            SetReplaceMode(false);
+        }
         SetContextVisible(false);
         CloseAiModal();
         SetTitle(page == Page.Mode
@@ -734,6 +761,110 @@ public sealed class MatchSetupTabletView : MonoBehaviour
         {
             _title.text = value;
         }
+    }
+
+    private void EnsureReplaceMemberButton()
+    {
+        if (!_onlineRoom || !_startButton || _replaceMemberButton)
+        {
+            return;
+        }
+        GameObject clone = Instantiate(_startButton.gameObject,
+            _startButton.transform.parent);
+        clone.name = "ReplaceMemberButton";
+        _replaceMemberButton = clone.GetComponent<Button>();
+        if (!_replaceMemberButton)
+        {
+            Destroy(clone);
+            return;
+        }
+        _replaceMemberButton.onClick.RemoveAllListeners();
+        _replaceMemberButton.onClick.AddListener(ToggleReplaceMode);
+        RectTransform rect = clone.transform as RectTransform;
+        NetworkUiFactory.Place(rect, new Vector2(0.5f, 0f), new Vector2(0.5f, 0.5f),
+            new Vector2(-260f, 38f), new Vector2(190f, 68f));
+        UpdateReplaceControls();
+    }
+
+    private void ToggleReplaceMode()
+    {
+        SetReplaceMode(!_replaceMode);
+    }
+
+    private void SetReplaceMode(bool enabled)
+    {
+        if (_replaceMode == enabled)
+        {
+            return;
+        }
+        _replaceMode = enabled;
+        if (_replaceMode)
+        {
+            SetContextVisible(false);
+            CloseAiModal();
+            LockScrolls();
+        }
+        else
+        {
+            DestroyDragGhost();
+            UnlockScrolls();
+        }
+        UpdateReplaceControls();
+        for (int i = 0; i < _rosterItems.Count; i++)
+        {
+            if (_rosterItems[i])
+            {
+                _rosterItems[i].DragRequiresLongPress = !_replaceMode;
+            }
+        }
+    }
+
+    private void UpdateReplaceControls()
+    {
+        if (_replaceMemberButton)
+        {
+            TMP_Text label = _replaceMemberButton.GetComponentInChildren<TMP_Text>(true);
+            if (label)
+            {
+                label.text = _replaceMode ? "完成替换" : "替换成员";
+            }
+        }
+        if (_startButton)
+        {
+            _startButton.interactable = !_replaceMode;
+        }
+    }
+
+    private void LockScrolls()
+    {
+        UnlockScrolls();
+        RectTransform[] contents = new RectTransform[] { _blueContent, _redContent };
+        for (int i = 0; i < contents.Length; i++)
+        {
+            RectTransform content = contents[i];
+            if (!content || !content.parent)
+            {
+                continue;
+            }
+            ScrollRect scroll = content.parent.GetComponent<ScrollRect>();
+            if (scroll && scroll.enabled)
+            {
+                scroll.enabled = false;
+                _lockedScrolls.Add(scroll);
+            }
+        }
+    }
+
+    private void UnlockScrolls()
+    {
+        for (int i = 0; i < _lockedScrolls.Count; i++)
+        {
+            if (_lockedScrolls[i])
+            {
+                _lockedScrolls[i].enabled = true;
+            }
+        }
+        _lockedScrolls.Clear();
     }
 
     private void SetContextVisible(bool visible)
@@ -778,6 +909,7 @@ public sealed class MatchSetupTabletView : MonoBehaviour
 
     private void HandlePresentationClosed()
     {
+        SetReplaceMode(false);
         _interaction?.NotifyPanelClosed(this);
     }
 }

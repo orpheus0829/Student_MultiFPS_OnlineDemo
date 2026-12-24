@@ -26,6 +26,8 @@ public sealed class MatchSetupRosterItemView : MonoBehaviour,
     private bool _suppressClick;
     private float _pressTime;
 
+    public bool DragRequiresLongPress { get; set; } = true;
+
     public event Action<MatchSetupRosterItemView, Vector2> Selected;
     public event Action<MatchSetupRosterItemView, Vector2> DragBegan;
     public event Action<MatchSetupRosterItemView, Vector2> DragEnded;
@@ -122,7 +124,8 @@ public sealed class MatchSetupRosterItemView : MonoBehaviour,
         {
             return;
         }
-        if (Time.unscaledTime - _pressTime < LongPressSeconds)
+        if (DragRequiresLongPress &&
+            Time.unscaledTime - _pressTime < LongPressSeconds)
         {
             return;
         }
