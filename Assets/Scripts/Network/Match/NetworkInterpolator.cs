@@ -29,6 +29,7 @@ public sealed class NetworkInterpolator : MonoBehaviour
     private int _localSlot = -1;
 
     public int TrackedCount { get { return _tracks.Count; } }
+    public bool SkipLocalPlayer { get; set; }
 
     private void OnEnable()
     {
@@ -79,6 +80,10 @@ public sealed class NetworkInterpolator : MonoBehaviour
             }
             Transform transform = actor.transform;
             bool local = slot == _localSlot;
+            if (local && SkipLocalPlayer)
+            {
+                continue;
+            }
             Vector3 position;
             Quaternion rotation;
             if (local)
@@ -198,6 +203,7 @@ public sealed class NetworkInterpolator : MonoBehaviour
     {
         _tracks.Clear();
         _localSlot = -1;
+        SkipLocalPlayer = false;
     }
 
     private void HandleStateChanged(NetworkState previous, NetworkState current)

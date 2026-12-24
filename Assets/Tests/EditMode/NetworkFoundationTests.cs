@@ -1227,6 +1227,20 @@ namespace GunDemo.Tests
         }
 
         [Test]
+        public void ClientPredictionExposesCorrectionContract()
+        {
+            Type prediction = RuntimeType("NetworkClientPrediction");
+            Assert.That(prediction.GetMethod("ApplyAuthoritative"), Is.Not.Null);
+            Assert.That(prediction.GetField("CorrectionThreshold",
+                BindingFlags.NonPublic | BindingFlags.Static), Is.Not.Null);
+            Assert.That(RuntimeType("NetworkInterpolator").GetProperty("SkipLocalPlayer"),
+                Is.Not.Null);
+            Assert.That(RuntimeType("NetworkClientSimulationGate").GetField(
+                "_disabledController", BindingFlags.NonPublic | BindingFlags.Instance),
+                Is.Null);
+        }
+
+        [Test]
         public void AppearanceDetailRoundTripsAndBuildsLoadout()
         {
             object detail = New("NetAppearanceDetailMessage",

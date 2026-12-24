@@ -8,7 +8,6 @@ public sealed class NetworkClientSimulationGate : MonoBehaviour
     private NetworkMgr _manager;
     private NetEntityRegistry _registry;
     private GameObject _localPlayer;
-    private CharacterController _disabledController;
     private int _localSlot = -1;
     private bool _gated;
 
@@ -65,17 +64,10 @@ public sealed class NetworkClientSimulationGate : MonoBehaviour
     private void ApplyGate()
     {
         Disable<PlayerActionCtrl>();
-        Disable<PlayerMoveCtrl>();
         Disable<PlayerAimCtrl>();
         Disable<WeaponCombatCtrl>();
         Disable<WeaponActionCtrl>();
         Disable<PlayerLifeCtrl>();
-        CharacterController controller = _localPlayer.GetComponent<CharacterController>();
-        if (controller && controller.enabled)
-        {
-            controller.enabled = false;
-            _disabledController = controller;
-        }
         if (_registry)
         {
             _registry.Register(_localSlot, _localPlayer);
@@ -103,11 +95,6 @@ public sealed class NetworkClientSimulationGate : MonoBehaviour
             }
         }
         _disabled.Clear();
-        if (_disabledController)
-        {
-            _disabledController.enabled = true;
-            _disabledController = null;
-        }
         if (_registry && _localSlot >= 0)
         {
             _registry.Unregister(_localSlot);

@@ -5,12 +5,14 @@ public sealed class NetworkMatchClient : MonoBehaviour
 {
     private NetworkMgr _manager;
     private NetworkInterpolator _interpolator;
+    private NetworkClientPrediction _prediction;
     private uint _lastSequence;
 
     private void OnEnable()
     {
         _manager = NetworkMgr.Existing != null ? NetworkMgr.Existing : NetworkMgr.instance;
         _interpolator = GetComponent<NetworkInterpolator>();
+        _prediction = GetComponent<NetworkClientPrediction>();
         if (_manager == null)
         {
             return;
@@ -56,10 +58,18 @@ public sealed class NetworkMatchClient : MonoBehaviour
         {
             return;
         }
+        if (!_prediction)
+        {
+            _prediction = GetComponent<NetworkClientPrediction>();
+        }
         for (int i = 0; i < snapshot.Entities.Count; i++)
         {
             NetEntitySnapshot entity = snapshot.Entities[i];
             _interpolator.SetTarget(entity.Slot, entity.Position, entity.Yaw);
+            if (_prediction)
+            {
+                _prediction.ApplyAuthoritative(entity.Slot, entity.Position);
+            }
         }
     }
 
