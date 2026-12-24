@@ -679,6 +679,17 @@ public sealed class PauseSettingsMenuUI : MonoBehaviour
     private void ReturnLobby()
     {
         Close();
+        NetworkMgr network = NetworkMgr.Existing;
+        if (network != null && network.IsOnline)
+        {
+            NetworkRoomLifecycle lifecycle = network.GetComponent<NetworkRoomLifecycle>();
+            if (lifecycle)
+            {
+                lifecycle.ReturnToOwnLobby();
+                return;
+            }
+            network.ReturnToOffline();
+        }
         SceneTransitionService.LoadScene(SceneTransitionService.LobbyResourceId);
     }
 
