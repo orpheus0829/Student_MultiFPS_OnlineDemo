@@ -384,6 +384,10 @@ public sealed class MatchManager : BaseMgr<MatchManager>
     }
 
     public bool IsNetworkMirror { get { return _networkMirror; } }
+    public float PreparationProgress
+    {
+        get { return _matchPrewarm != null ? _matchPrewarm.Progress01 : 0f; }
+    }
 
     public void ApplyNetworkSnapshot(NetSnapshotMessage snapshot)
     {
@@ -660,6 +664,11 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         _matchPrewarm?.Begin(_roster, _config);
         RosterChanged?.Invoke();
         BeginRound();
+        if (_state == MatchState.Preparing)
+        {
+            SetMovementLocked(false);
+            SetWarmupRespawnPolicy();
+        }
         return true;
     }
 
@@ -2886,6 +2895,18 @@ public sealed class MatchManager : BaseMgr<MatchManager>
                 _roster[i].Info.TryGetComponent(out PlayerLifeCtrl life))
             {
                 life.SetAutoRespawn(enabled);
+            }
+        }
+    }
+
+    private void SetWarmupRespawnPolicy()
+    {
+        for (int i = 0; i < _roster.Count; i++)
+        {
+            if (_roster[i].Info &&
+                _roster[i].Info.TryGetComponent(out PlayerLifeCtrl life))
+            {
+                life.SetAutoRespawn(true);
             }
         }
     }

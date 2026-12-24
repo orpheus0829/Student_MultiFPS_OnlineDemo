@@ -8,7 +8,7 @@ using UnityEngine;
 public sealed class ScoreboardUI : MonoBehaviour
 {
     private const string BombTimerIcon = "<size=80%><sprite name=\"c4\" tint=1></size>  ";
-    private const string PreparingMessage = "比赛准备中，请稍后.....";
+    private const string PreparingMessage = "比赛准备中";
 
     [Header("顶部比分（Prefab层级）")]
     [SerializeField] private GameObject _topScorePanel;
@@ -162,8 +162,15 @@ public sealed class ScoreboardUI : MonoBehaviour
     private void RefreshPreparingNotice()
     {
         if (!_preparingText) return;
-        _preparingText.gameObject.SetActive(!_replayOverride && !_postMatchCinematic &&
-            _manager && _manager.State == MatchState.Preparing && _manager.Config != null);
+        bool visible = !_replayOverride && !_postMatchCinematic &&
+            _manager && _manager.State == MatchState.Preparing && _manager.Config != null;
+        _preparingText.gameObject.SetActive(visible);
+        if (!visible)
+        {
+            return;
+        }
+        int percent = Mathf.Clamp(Mathf.RoundToInt(_manager.PreparationProgress * 100f), 0, 100);
+        _preparingText.text = string.Format(PreparingMessage + " · 自由热身（不计战绩） {0}%", percent);
     }
 
     private void OnDisable()

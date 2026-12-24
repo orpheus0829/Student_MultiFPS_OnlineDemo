@@ -1397,5 +1397,17 @@ namespace GunDemo.Tests
             Assert.That(shopCtrl.GetMethod("TryOpenShop",
                 BindingFlags.NonPublic | BindingFlags.Instance), Is.Not.Null);
         }
+
+        [Test]
+        public void PreparationProgressAndWarmupContracts()
+        {
+            Assert.That(RuntimeType("MatchPrewarmSystem").GetProperty("Progress01"), Is.Not.Null);
+            Assert.That(RuntimeType("MatchManager").GetProperty("PreparationProgress"), Is.Not.Null);
+            Assert.That((string)RuntimeType("ScoreboardUI").GetField("PreparingMessage",
+                BindingFlags.NonPublic | BindingFlags.Static).GetValue(null),
+                Is.EqualTo("比赛准备中"));
+            Assert.That(RuntimeType("MatchManager").GetMethod("SetWarmupRespawnPolicy",
+                BindingFlags.NonPublic | BindingFlags.Instance), Is.Not.Null);
+        }
     }
 }

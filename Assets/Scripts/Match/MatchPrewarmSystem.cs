@@ -90,7 +90,14 @@ public sealed class MatchPrewarmSystem : MonoBehaviour
     }
 
     public string CurrentStage { get; private set; } = "未开始";
+    public float Progress01 { get { return _progress; } }
     public MatchHighlightHeatData HighlightHeat { get; private set; }
+    private float _progress;
+
+    private void SetProgress(float value)
+    {
+        _progress = Mathf.Clamp(Mathf.Max(_progress, value), 0f, 1f);
+    }
 
     public void ResetForMatch()
     {
@@ -124,6 +131,7 @@ public sealed class MatchPrewarmSystem : MonoBehaviour
         _started = true;
         HasFailed = false;
         HighlightHeat = null;
+        _progress = 0f;
         _resources?.Dispose();
         _resources = ResourceMgr.instance ? new ResourceScope(ResourceMgr.instance) : null;
         ClearWarmedPools();
@@ -147,6 +155,7 @@ public sealed class MatchPrewarmSystem : MonoBehaviour
         _resources = null;
         CurrentStage = "未开始";
         HighlightHeat = null;
+        _progress = 0f;
     }
 
     private async Task PrepareAsync(
@@ -167,6 +176,7 @@ public sealed class MatchPrewarmSystem : MonoBehaviour
                     ? participants.Count : fallbackCount);
 
             CurrentStage = "全场最佳热度数据";
+            SetProgress(0.02f);
             MatchHighlightHeatData heat = await LoadAssetAsync<MatchHighlightHeatData>(
                 MatchHighlightHeatData.ResourceId);
             if (!IsCurrent(generation)) return;
@@ -175,23 +185,31 @@ public sealed class MatchPrewarmSystem : MonoBehaviour
             {
                 throw new InvalidOperationException("未加载到正式的全场最佳热度数据盒。");
             }
+            SetProgress(0.08f);
 
             CurrentStage = "公共资源";
             await PrepareCommonAssetsAsync(participants, config, participantCount, generation);
             if (!IsCurrent(generation)) return;
+            SetProgress(0.25f);
 
             CurrentStage = "投掷物资源";
             await PrepareThrowableAssetsAsync(participants, participantCount, fallbackCount,
                 config != null && config.Mode ? config.Mode.Kind : ModeKind.Solo, generation);
             if (!IsCurrent(generation)) return;
+            SetProgress(0.40f);
 
             CurrentStage = "武器资源";
             await PrepareWeaponAssetsAsync(participants, participantCount, generation);
             if (!IsCurrent(generation)) return;
+            SetProgress(0.90f);
 
             CurrentStage = "角色资源";
             await PrepareParticipantAssetsAsync(participants, generation);
-            if (IsCurrent(generation)) CurrentStage = "完成";
+            if (IsCurrent(generation))
+            {
+                CurrentStage = "完成";
+                SetProgress(1f);
+            }
         }
         catch (Exception exception)
         {
@@ -214,18 +232,24 @@ public sealed class MatchPrewarmSystem : MonoBehaviour
         {
             if (!IsCurrent(generation)) return;
             await LoadAssetAsync<GameObject>(CommonAssetPrefabResourceIds[i]);
+            SetProgress(Mathf.Lerp(0.08f, 0.14f,
+                (i + 1f) / Mathf.Max(1, CommonAssetPrefabResourceIds.Length)));
         }
 
         for (int i = 0; i < CommonAssetSpriteResourceIds.Length; i++)
         {
             if (!IsCurrent(generation)) return;
             await LoadAssetAsync<Sprite>(CommonAssetSpriteResourceIds[i]);
+            SetProgress(Mathf.Lerp(0.14f, 0.16f,
+                (i + 1f) / Mathf.Max(1, CommonAssetSpriteResourceIds.Length)));
         }
 
         for (int i = 0; i < CommonAudioResourceIds.Length; i++)
         {
             if (!IsCurrent(generation)) return;
             await LoadAssetAsync<AudioClip>(CommonAudioResourceIds[i]);
+            SetProgress(Mathf.Lerp(0.16f, 0.20f,
+                (i + 1f) / Mathf.Max(1, CommonAudioResourceIds.Length)));
         }
 
         ThrowableAnimationSO animation = await LoadAssetAsync<ThrowableAnimationSO>(
@@ -334,6 +358,8 @@ public sealed class MatchPrewarmSystem : MonoBehaviour
             string portraitId = catalog.FindResourceId(
                 participant.AvatarId, participant.ConfiguredModelId, participant.IsAI);
             await LoadAssetAsync<Sprite>(portraitId);
+            SetProgress(Mathf.Lerp(0.90f, 1f,
+                (i + 1f) / Mathf.Max(1, participants.Count)));
         }
     }
 
@@ -358,6 +384,8 @@ public sealed class MatchPrewarmSystem : MonoBehaviour
             await LoadAssetAsync<Sprite>(definition.WarningIconResourceId);
             await LoadAssetAsync<GameObject>(definition.ModelResourceId);
             await LoadThrowableAudioAsync(definition);
+            SetProgress(Mathf.Lerp(0.25f, 0.40f,
+                (i + 1f) / Mathf.Max(1, ThrowableDataResourceIds.Length)));
 
             int carrierCount = CountCarriers(definition, ThrowableDataResourceIds[i],
                 participants, mode);
@@ -472,12 +500,16 @@ public sealed class MatchPrewarmSystem : MonoBehaviour
                 }
             }
         }
+        int weaponIndex = 0;
+        float weaponTotal = Mathf.Max(1, weaponIds.Count);
         foreach (string weaponId in weaponIds)
         {
             if (!IsCurrent(generation)) return;
             carrierCounts.TryGetValue(weaponId, out int carrierCount);
             await PrepareWeaponDefinitionAsync(weaponId, participantCount, generation,
                 Mathf.Max(1, carrierCount));
+            weaponIndex++;
+            SetProgress(Mathf.Lerp(0.40f, 0.90f, weaponIndex / weaponTotal));
         }
     }
 
