@@ -30,6 +30,13 @@ public sealed class NetworkRoomHud : MonoBehaviour
     private PlayerAvatarCatalogSO _catalog;
     private float _nextRefresh;
     private bool _built;
+    private bool _panelOpen;
+
+    public void SetPanelOpen(bool open)
+    {
+        _panelOpen = open;
+        RefreshNow();
+    }
 
     private void OnEnable()
     {
@@ -146,8 +153,8 @@ public sealed class NetworkRoomHud : MonoBehaviour
         {
             return;
         }
-        bool show = _manager.Role != NetworkRole.Offline &&
-            (_manager.State == NetworkState.Lobby || _manager.State == NetworkState.Hosting) &&
+        bool show = _panelOpen &&
+            _manager.IsInRoomLobby &&
             SceneManager.GetActiveScene().name == LobbySceneName &&
             !SceneTransitionService.IsLoading;
         if (_canvas.gameObject.activeSelf != show)

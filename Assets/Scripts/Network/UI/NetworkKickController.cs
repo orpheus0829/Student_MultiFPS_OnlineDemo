@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.InputSystem;
 using UnityEngine.SceneManagement;
 
 [DisallowMultipleComponent]
@@ -17,9 +16,9 @@ public sealed class NetworkKickController : MonoBehaviour
     private GameObject _player;
     private string _pendingId = string.Empty;
     private string _pendingName = string.Empty;
-    private bool _holding;
+    private bool _open;
 
-    public bool IsHolding { get { return _holding; } }
+    public bool IsPanelOpen { get { return _open; } }
 
     private void OnEnable()
     {
@@ -29,7 +28,7 @@ public sealed class NetworkKickController : MonoBehaviour
 
     private void OnDisable()
     {
-        EndHold();
+        ClosePanel();
         CloseDialog();
         Active = null;
         _manager = null;
@@ -45,51 +44,66 @@ public sealed class NetworkKickController : MonoBehaviour
 
     private void Update()
     {
-        InputMgr input = InputMgr.instance;
-        bool hold = CanHold() && input != null && input.IsPressed(GJInputAction.Scoreboard);
-        if (hold && !_holding)
+        if (!CanOpenPanel())
         {
-            BeginHold();
+            if (_open || _dialog)
+            {
+                ClosePanel();
+                CloseDialog();
+            }
+            return;
         }
-        else if (!hold && _holding)
+        if (InputMgr.instance == null ||
+            !InputMgr.instance.WasPressedThisFrame(GJInputAction.Scoreboard))
         {
-            EndHold();
-        }
-        if (_holding && _modal == null && Mouse.current != null &&
-            Mouse.current.rightButton.wasPressedThisFrame)
-        {
-            AcquireCursor();
-        }
-    }
-
-    private bool CanHold()
-    {
-        if (_manager == null || !_manager.IsHost || _manager.State != NetworkState.Lobby)
-        {
-            return false;
-        }
-        return SceneManager.GetActiveScene().name == LobbySceneName &&
-            !SceneTransitionService.IsLoading;
-    }
-
-    private void BeginHold()
-    {
-        _holding = true;
-        ScoreboardUI.RoomRowClickHandler = HandleRowClick;
-        GameplayEventSystemUtility.Ensure();
-    }
-
-    private void EndHold()
-    {
-        _holding = false;
-        if (ScoreboardUI.RoomRowClickHandler == HandleRowClick)
-        {
-            ScoreboardUI.RoomRowClickHandler = null;
+            return;
         }
         ScoreboardUI scoreboard = FindFirstObjectByType<ScoreboardUI>();
         if (scoreboard)
         {
             scoreboard.ForceHide();
+        }
+        TogglePanel();
+    }
+
+    private bool CanOpenPanel()
+    {
+        if (_manager == null || !_manager.IsInRoomLobby ||
+            SceneManager.GetActiveScene().name != LobbySceneName ||
+            SceneTransitionService.IsLoading)
+        {
+            return false;
+        }
+        return true;
+    }
+
+    private void TogglePanel()
+    {
+        if (_open)
+        {
+            ClosePanel();
+            return;
+        }
+        _open = true;
+        NetworkRoomHud hud = FindFirstObjectByType<NetworkRoomHud>();
+        if (hud)
+        {
+            hud.SetPanelOpen(true);
+        }
+        AcquireCursor();
+    }
+
+    private void ClosePanel()
+    {
+        if (!_open)
+        {
+            return;
+        }
+        _open = false;
+        NetworkRoomHud hud = FindFirstObjectByType<NetworkRoomHud>();
+        if (hud)
+        {
+            hud.SetPanelOpen(false);
         }
         if (_dialog == null)
         {
@@ -140,7 +154,7 @@ public sealed class NetworkKickController : MonoBehaviour
     public bool CanKick(string participantId, out NetParticipantEntry entry)
     {
         entry = null;
-        if (_manager == null || !_manager.IsHost || _manager.State != NetworkState.Lobby)
+        if (_manager == null || !_manager.IsHost || !_manager.IsInRoomLobby)
         {
             return false;
         }
@@ -172,7 +186,7 @@ public sealed class NetworkKickController : MonoBehaviour
         {
             WordNote.ShowTransient("已将 " + name + " 移出房间", 3f);
         }
-        if (!_holding)
+        if (!_open)
         {
             ReleaseCursor();
         }
@@ -181,7 +195,7 @@ public sealed class NetworkKickController : MonoBehaviour
     private void HandleCancel()
     {
         CloseDialog();
-        if (!_holding)
+        if (!_open)
         {
             ReleaseCursor();
         }

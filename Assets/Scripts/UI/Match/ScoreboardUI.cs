@@ -233,6 +233,7 @@ public sealed class ScoreboardUI : MonoBehaviour
         if (_postMatchForcedVisible || _postMatchCinematic && !_postMatchInteractive ||
             !_postMatchInteractive && GameplayModalSession.IsAnyActiveOrReleasedThisFrame) return;
         if (command.Action != GJInputAction.Scoreboard) return;
+        if (NetworkMgr.Existing != null && NetworkMgr.Existing.IsInRoomLobby) return;
         if (command.Phase == PlayerInputPhase.Started) SetVisible(true);
         else if (command.Phase == PlayerInputPhase.Canceled) SetVisible(false);
     }
