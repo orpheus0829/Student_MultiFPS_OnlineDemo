@@ -318,6 +318,44 @@ public sealed class PlayerLifeCtrl : MonoBehaviour
     private Vector3 _recordedSpawnPosition;
     private Quaternion _recordedSpawnRotation;
 
+    internal void ApplyNetworkDeath()
+    {
+        if (_isClosing || _isDead || !_health)
+        {
+            return;
+        }
+
+        _isDead = true;
+        ApplyDeathPresentation();
+        _ragdoll?.FallWithoutImpulse();
+    }
+
+    internal void ApplyNetworkRespawn()
+    {
+        if (_isClosing || !_health || !_isDead)
+        {
+            return;
+        }
+
+        _ragdoll?.StandUp();
+        RestoreCamera();
+        ClearKillerTracking();
+        SetHitboxesEnabled(true);
+        RestoreControls();
+        if (_characterController)
+        {
+            _characterController.enabled = true;
+        }
+        _isDead = false;
+        _weaponViewCtrl?.SetWeaponModelsVisible(true);
+        if (_animationCtrl && _animationCtrl.FirstPersonView)
+        {
+            _animationCtrl.FirstPersonView.gameObject.SetActive(true);
+        }
+        Respawned?.Invoke();
+    }
+
+
     public bool ApplyRespawnOperation(Vector3 position, Quaternion rotation, bool roundReset)
     {
         if (!GameplaySimulation.IsReplay(this))

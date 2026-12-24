@@ -414,9 +414,15 @@ public sealed class MatchManager : BaseMgr<MatchManager>
             {
                 continue;
             }
+            bool wasAlive = participant.IsAlive;
+            bool isAlive = (entity.Flags & 1) != 0;
             participant.ApplyNetworkStats(entity.Kills, entity.Deaths,
                 entity.Assists, entity.Score);
-            if ((entity.Flags & 1) != 0)
+            if (participant.Health)
+            {
+                participant.Health.ApplyNetworkHealth(entity.Health);
+            }
+            if (isAlive)
             {
                 participant.MarkAlive();
             }
@@ -424,9 +430,18 @@ public sealed class MatchManager : BaseMgr<MatchManager>
             {
                 participant.MarkDead();
             }
-            if (participant.Health)
+            PlayerLifeCtrl life = null;
+            if (participant.Info)
             {
-                participant.Health.ApplyNetworkHealth(entity.Health);
+                participant.Info.TryGetComponent(out life);
+            }
+            if (wasAlive && !isAlive && life)
+            {
+                life.ApplyNetworkDeath();
+            }
+            else if (!wasAlive && isAlive && life)
+            {
+                life.ApplyNetworkRespawn();
             }
             ParticipantStatChanged?.Invoke(participant);
         }

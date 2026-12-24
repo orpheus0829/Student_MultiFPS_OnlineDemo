@@ -127,9 +127,14 @@ public sealed class CharacterHealth : MonoBehaviour
 
     public void ApplyNetworkHealth(ushort health)
     {
+        bool wasDead = _isDead;
         _currentHealth = Mathf.Clamp(health, 0f, _maxHealth);
         _isDead = _currentHealth <= 0f;
         HealthChanged?.Invoke(_currentHealth, _maxHealth);
+        if (!wasDead && _isDead)
+        {
+            Died?.Invoke();
+        }
     }
 
     public void ApplyNetworkDamage(float damage)
