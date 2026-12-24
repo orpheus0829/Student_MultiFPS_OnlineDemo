@@ -71,7 +71,7 @@ public sealed class CombatScore : MonoBehaviour
     private void AddScore(int score, string weaponId, string weaponName,
         string silhouetteResourceId, WeaponCategory? category)
     {
-        if (score <= 0)
+        if (score <= 0 || !CanRecordMatchStatistics())
         {
             return;
         }
@@ -93,7 +93,8 @@ public sealed class CombatScore : MonoBehaviour
     public void RecordWeaponKill(DamageResult result)
     {
         if (result == null || string.IsNullOrWhiteSpace(result.SourceId) ||
-            AccountWeaponProficiencyData.IsExcludedWeapon(result.SourceId)) return;
+            AccountWeaponProficiencyData.IsExcludedWeapon(result.SourceId) ||
+            !CanRecordMatchStatistics()) return;
         _currentKillStreak++;
         WeaponMatchStatistics statistics = GetOrCreateWeaponStatistics(
             result.SourceId, result.SourceName, result.SourceIconId,
@@ -105,7 +106,8 @@ public sealed class CombatScore : MonoBehaviour
     public void RecordThrowableEffect(ThrowableWeaponDefinitionSO definition)
     {
         if (!definition || definition.Basic.Category != WeaponCategory.Throwable ||
-            AccountWeaponProficiencyData.IsExcludedWeapon(definition.Basic.WeaponId))
+            AccountWeaponProficiencyData.IsExcludedWeapon(definition.Basic.WeaponId) ||
+            !CanRecordMatchStatistics())
         {
             return;
         }
@@ -145,6 +147,13 @@ public sealed class CombatScore : MonoBehaviour
         if (result == null || !_playerInfo) return;
         if (result.WasKill && result.Victim == _playerInfo) _currentKillStreak = 0;
         if (result.Instigator == _playerInfo) AddScore(result.AwardedScore, result);
+    }
+
+    private static bool CanRecordMatchStatistics()
+    {
+        MatchManager manager = MatchManager.Instance;
+        MatchState state = manager ? manager.State : MatchState.Idle;
+        return state == MatchState.Idle || state == MatchState.InRound;
     }
 
     private WeaponMatchStatistics GetOrCreateWeaponStatistics(string weaponId,
