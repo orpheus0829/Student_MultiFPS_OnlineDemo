@@ -11,6 +11,8 @@ public sealed class NetworkAvatarFactory : MonoBehaviour
 
     private readonly List<GameObject> _spawned = new List<GameObject>();
     private readonly List<int> _spawnedSlots = new List<int>();
+    private readonly Dictionary<GameObject, Vector3> _lastPositions =
+        new Dictionary<GameObject, Vector3>();
     private readonly HashSet<int> _pending = new HashSet<int>();
     private NetworkMgr _manager;
     private NetEntityRegistry _registry;
@@ -35,6 +37,7 @@ public sealed class NetworkAvatarFactory : MonoBehaviour
 
     private void Update()
     {
+        DriveSpawnedAnimations();
         if (_manager == null || _manager.State != NetworkState.InMatch)
         {
             return;
@@ -163,6 +166,29 @@ public sealed class NetworkAvatarFactory : MonoBehaviour
         }
     }
 
+    private void DriveSpawnedAnimations()
+    {
+        float deltaTime = Mathf.Max(0.0001f, Time.unscaledDeltaTime);
+        for (int i = 0; i < _spawned.Count; i++)
+        {
+            GameObject actor = _spawned[i];
+            if (!actor) continue;
+            Vector3 previous;
+            if (!_lastPositions.TryGetValue(actor, out previous))
+            {
+                _lastPositions[actor] = actor.transform.position;
+                continue;
+            }
+            Vector3 velocity = (actor.transform.position - previous) / deltaTime;
+            _lastPositions[actor] = actor.transform.position;
+            PlayerCharacterModelCtrl models = actor.GetComponent<PlayerCharacterModelCtrl>();
+            Animator animator = models ? models.CurrentBodyAnimator : null;
+            if (!animator) animator = actor.GetComponentInChildren<Animator>(true);
+            LobbyPlayerAnimationCtrl.DriveAnimatorFromVelocity(
+                animator, actor.transform, velocity, deltaTime);
+        }
+    }
+
     private void HandleStateChanged(NetworkState previous, NetworkState current)
     {
         if (current != NetworkState.InMatch)
@@ -187,6 +213,7 @@ public sealed class NetworkAvatarFactory : MonoBehaviour
         }
         _spawned.Clear();
         _spawnedSlots.Clear();
+        _lastPositions.Clear();
         _pending.Clear();
         if (_registry)
         {

@@ -28,6 +28,24 @@ public sealed class LobbyPlayerAnimationCtrl : MonoBehaviour
         _remoteSprinting = sprinting;
     }
 
+    public static void DriveAnimatorFromVelocity(
+        Animator animator,
+        Transform root,
+        Vector3 velocity,
+        float deltaTime)
+    {
+        if (!animator) return;
+        Vector3 local = root ? root.InverseTransformDirection(velocity) : velocity;
+        Vector2 input = new Vector2(local.x, local.z);
+        float speed = input.magnitude;
+        if (speed > 0.001f) input /= speed;
+        input = Vector2.ClampMagnitude(input, 1f);
+        animator.SetFloat(MoveX, input.x, 0.12f, deltaTime);
+        animator.SetFloat(MoveY, input.y, 0.12f, deltaTime);
+        animator.SetFloat(Speed, Mathf.Clamp(speed, 0f, 12.75f), 0.12f, deltaTime);
+        animator.SetBool(Sprinting, speed > 5.5f);
+    }
+
     public void SetAnimator(Animator animator)
     {
         _animator = animator;

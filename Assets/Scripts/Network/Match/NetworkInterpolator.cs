@@ -84,6 +84,7 @@ public sealed class NetworkInterpolator : MonoBehaviour
             {
                 continue;
             }
+            Vector3 before = transform.position;
             Vector3 position;
             Quaternion rotation;
             if (local)
@@ -105,14 +106,32 @@ public sealed class NetworkInterpolator : MonoBehaviour
                 {
                     transform.SetPositionAndRotation(position, rotation);
                 }
+                if (!local)
+                {
+                    DriveAnimation(actor, before);
+                }
                 continue;
             }
             transform.position = Vector3.Lerp(transform.position, position, rate);
             if (!local)
             {
                 transform.rotation = Quaternion.Slerp(transform.rotation, rotation, rate);
+                DriveAnimation(actor, before);
             }
         }
+    }
+
+    private static void DriveAnimation(GameObject actor, Vector3 previousPosition)
+    {
+        if (!actor) return;
+        PlayerCharacterModelCtrl models = actor.GetComponent<PlayerCharacterModelCtrl>();
+        Animator animator = models ? models.CurrentBodyAnimator : null;
+        if (!animator) animator = actor.GetComponentInChildren<Animator>(true);
+        if (!animator) return;
+        Vector3 velocity = (actor.transform.position - previousPosition) /
+            Mathf.Max(0.0001f, Time.unscaledDeltaTime);
+        LobbyPlayerAnimationCtrl.DriveAnimatorFromVelocity(
+            animator, actor.transform, velocity, Time.unscaledDeltaTime);
     }
 
     private static void Evaluate(Track track, float renderTime,
