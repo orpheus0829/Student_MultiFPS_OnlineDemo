@@ -1227,6 +1227,17 @@ namespace GunDemo.Tests
         }
 
         [Test]
+        public void RoomListPanelUsesConfiguredRefreshInterval()
+        {
+            Assert.That(RuntimeType("RoomListPanel").GetField("_nextRefresh",
+                BindingFlags.NonPublic | BindingFlags.Instance), Is.Not.Null);
+            Assert.That((float)RuntimeType("NetConstants").GetField(
+                "RoomListRefreshInterval",
+                BindingFlags.Public | BindingFlags.Static).GetValue(null),
+                Is.EqualTo(2f));
+        }
+
+        [Test]
         public void ReconnectAndDebugLoggingContracts()
         {
             Type service = RuntimeType("NetworkReconnectService");

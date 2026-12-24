@@ -23,6 +23,7 @@ public sealed class RoomListPanel : MonoBehaviour
     private RoomBrowserMode _mode;
     private bool _subscribed;
     private bool _joining;
+    private float _nextRefresh;
 
     public event Action BackRequested;
     public event Action CreateRequested;
@@ -59,6 +60,7 @@ public sealed class RoomListPanel : MonoBehaviour
     {
         _mode = mode;
         _joining = false;
+        _nextRefresh = Time.unscaledTime + NetConstants.RoomListRefreshInterval;
         if (_searchInput)
         {
             _searchInput.SetTextWithoutNotify(string.Empty);
@@ -78,6 +80,19 @@ public sealed class RoomListPanel : MonoBehaviour
         {
             NetworkMgr.instance.SetRoomBrowserFilter(string.Empty);
         }
+        RefreshList();
+    }
+
+    private void Update()
+    {
+        if (_mode != RoomBrowserMode.Public ||
+            Time.unscaledTime < _nextRefresh ||
+            NetworkMgr.Existing == null)
+        {
+            return;
+        }
+        _nextRefresh = Time.unscaledTime + NetConstants.RoomListRefreshInterval;
+        NetworkMgr.instance.RetryRoomBrowserQuery();
         RefreshList();
     }
 
