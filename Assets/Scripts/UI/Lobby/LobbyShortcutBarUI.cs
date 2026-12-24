@@ -32,6 +32,9 @@ public sealed class LobbyShortcutBarUI : MonoBehaviour
     private WeaponCharmTabletUI _accessoriesTablet;
     private GameplayModalSession _openingAccessoriesModal;
     private int _accessoriesRequestVersion;
+    private WorldModeSelectPanel _worldEntry;
+    private GameplayModalSession _openingWorldEntryModal;
+    private int _worldRequestVersion;
 
     private void Awake()
     {
@@ -104,6 +107,14 @@ public sealed class LobbyShortcutBarUI : MonoBehaviour
         if (_accessoriesTablet)
         {
             _accessoriesTablet.CloseImmediately();
+        }
+        _worldRequestVersion++;
+        _openingWorldEntryModal?.Release();
+        _openingWorldEntryModal = null;
+        if (_worldEntry)
+        {
+            _worldEntry.CloseImmediately();
+            ReleaseWorldEntry();
         }
         RestoreCountLayout();
         for (int i = 0; i < _buttons.Length; i++)
@@ -190,13 +201,21 @@ public sealed class LobbyShortcutBarUI : MonoBehaviour
     private void RefreshVisibility()
     {
         LobbyCombatMode mode = LobbyCombatModeInteraction.ActiveMode;
+        bool remoteRoom = IsInRemoteRoom();
         for (int i = 0; i < _buttons.Length; i++)
         {
             LobbyShortcutButtonUI button = _buttons[i];
             if (!button) continue;
             bool visible = button.IsVisibleIn(mode);
+            if (visible && button.Action == GJInputAction.LobbyWorld && remoteRoom) visible = false;
             if (button.gameObject.activeSelf != visible) button.gameObject.SetActive(visible);
         }
+    }
+
+    private static bool IsInRemoteRoom()
+    {
+        NetworkMgr mgr = NetworkMgr.Existing;
+        return mgr != null && mgr.Role == NetworkRole.Client;
     }
 
     private void ExecuteAction(GJInputAction action)
@@ -226,7 +245,77 @@ public sealed class LobbyShortcutBarUI : MonoBehaviour
             case GJInputAction.LobbyAccessories:
                 OpenAccessoriesTablet(interactor);
                 break;
+            case GJInputAction.LobbyWorld:
+                OpenWorldEntry(interactor);
+                break;
         }
+    }
+
+    private async void OpenWorldEntry(GameObject interactor)
+    {
+        if (_worldEntry || _openingWorldEntryModal != null || !interactor)
+        {
+            return;
+        }
+        int version = ++_worldRequestVersion;
+        GameplayModalSession pending = new GameplayModalSession(this, interactor);
+        _openingWorldEntryModal = pending;
+        pending.Acquire();
+        GameObject instance = null;
+        try
+        {
+            instance = await ResourceMgr.instance.InstantiateAsync(WorldModeSelectPanel.ResourceId);
+            if (!this || !isActiveAndEnabled || version != _worldRequestVersion || !interactor)
+            {
+                if (instance)
+                {
+                    ResourceMgr.instance.ReleaseInstance(instance);
+                }
+                return;
+            }
+            if (!instance || !instance.TryGetComponent(out _worldEntry))
+            {
+                throw new System.InvalidOperationException("世界入口预制体缺少 WorldModeSelectPanel。");
+            }
+            _worldEntry.Closed += ReleaseWorldEntry;
+            _worldEntry.Open(interactor);
+        }
+        catch (System.Exception exception)
+        {
+            if (_worldEntry)
+            {
+                _worldEntry.Closed -= ReleaseWorldEntry;
+                _worldEntry = null;
+            }
+            if (instance)
+            {
+                ResourceMgr.instance.ReleaseInstance(instance);
+            }
+            if (this)
+            {
+                Debug.LogError("打开世界入口失败：" + exception.Message, this);
+            }
+        }
+        finally
+        {
+            pending.Release();
+            if (ReferenceEquals(_openingWorldEntryModal, pending))
+            {
+                _openingWorldEntryModal = null;
+            }
+        }
+    }
+
+    private void ReleaseWorldEntry()
+    {
+        if (!_worldEntry)
+        {
+            return;
+        }
+        WorldModeSelectPanel panel = _worldEntry;
+        _worldEntry = null;
+        panel.Closed -= ReleaseWorldEntry;
+        ResourceMgr.instance.ReleaseInstance(panel.gameObject);
     }
 
     private async void OpenAccessoriesTablet(GameObject interactor)

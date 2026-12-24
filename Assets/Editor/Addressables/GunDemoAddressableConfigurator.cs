@@ -226,6 +226,14 @@ public static class GunDemoAddressableConfigurator
             "ui.lobby.shortcut.charm",
             new[] { "type.sprite", "type.ui" }, configuredGuids, report);
         Register(settings, groups[LocalCommonGroup],
+            "Assets/Resource/UI/LobbyButtons/Lobby_ReturnWorld.png",
+            "ui.lobby.shortcut.world",
+            new[] { "type.sprite", "type.ui" }, configuredGuids, report);
+        Register(settings, groups[LocalCommonGroup],
+            "Assets/Prefabs/UI/Network/WorldEntryTablet.prefab",
+            WorldModeSelectPanel.ResourceId,
+            new[] { "type.prefab", "type.ui" }, configuredGuids, report);
+        Register(settings, groups[LocalCommonGroup],
             "Assets/Prefabs/UI/Settings/PauseSettingsMenu.prefab",
             "ui.settings.pause_menu",
             new[] { "type.prefab", "type.ui" }, configuredGuids, report);

@@ -277,6 +277,13 @@ MonoBehaviour:
     - type.animation
     - type.player
     FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 5ac6ff7c21639a6489d23c3ec2dd3fb5
+    m_Address: ui.network.world_entry
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.prefab
+    - type.ui
+    FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: 5ba7503b4232aac46bdb3aadb70b05dc
     m_Address: animation.player.crouch.strafe.crouch_walkltstop_lu_new
     m_ReadOnly: 0
@@ -627,6 +634,14 @@ MonoBehaviour:
     m_SerializedLabels:
     - type.animation
     - type.player
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: cde60e74e814e1e47b12114177a59c05
+    m_Address: ui.lobby.shortcut.world
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - bundle.ui
+    - type.sprite
+    - type.ui
     FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: ce761e57cab39f44590ad28b2abbeffa
     m_Address: prop.equipment.armor_crate
