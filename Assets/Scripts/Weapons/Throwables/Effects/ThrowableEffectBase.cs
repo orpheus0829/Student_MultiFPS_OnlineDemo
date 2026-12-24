@@ -48,6 +48,8 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
     private float _nextThrowableObservationTime;
     public const float BounceFriction = 0.6f;
 
+    public bool VisualOnly { get; set; }
+
     private void Awake()
     {
         if (!_rigidbody)
@@ -386,6 +388,10 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
 
     private void ApplyRadiusDamageInternal(float radius, float damageScale, bool useDistanceFalloff)
     {
+        if (VisualOnly)
+        {
+            return;
+        }
         List<CharacterHealth> targets = CollectVisibleEffectTargets(radius);
         bool allowFriendlyFire = ShouldAffectTeammates(targets);
         for (int index = 0; index < targets.Count; index++)
@@ -676,9 +682,12 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
         if (simulation != null && !simulation.UsesLegacyTiming &&
             !GameplaySimulation.BeginStep(this, nameof(DetonateNow))) return;
         _hasDetonated = true;
-        DroppedEquipmentEntity.ApplyAreaImpact(
-            transform.position, _definition.EffectRadius,
-            _definition.Basic.RagdollImpulse, _definition.Damage > 0f, transform);
+        if (!VisualOnly)
+        {
+            DroppedEquipmentEntity.ApplyAreaImpact(
+                transform.position, _definition.EffectRadius,
+                _definition.Basic.RagdollImpulse, _definition.Damage > 0f, transform);
+        }
         DestroyWarningIcon();
         ThrowableEffectAudio.Play(Definition, transform.position, this,
             _instigator ? _instigator.transform : transform);

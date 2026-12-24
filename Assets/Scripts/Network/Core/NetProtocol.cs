@@ -162,6 +162,11 @@ public readonly struct NetLobbyPosition
     public bool Sprinting { get; }
     public bool Teleport { get; }
 
+    public NetLobbyPosition(string participantId, Vector3 position, ushort yaw)
+        : this(participantId, position, yaw, 0, 0f, 0f, 0f, false, false)
+    {
+    }
+
     public NetLobbyPosition(
         string participantId,
         Vector3 position,
@@ -182,6 +187,42 @@ public readonly struct NetLobbyPosition
         Speed = speed;
         Sprinting = sprinting;
         Teleport = teleport;
+    }
+}
+
+public enum NetRoomFxKind : byte
+{
+    Shot = 1,
+    Throw = 2,
+    TargetDied = 3
+}
+
+public sealed class NetRoomFxMessage
+{
+    public NetRoomFxKind Kind { get; }
+    public string ParticipantId { get; }
+    public Vector3 Position { get; }
+    public Vector3 Direction { get; }
+    public string ResourceId { get; }
+    public float Fuse { get; }
+    public int TargetIndex { get; }
+
+    public NetRoomFxMessage(
+        NetRoomFxKind kind,
+        string participantId,
+        Vector3 position,
+        Vector3 direction,
+        string resourceId,
+        float fuse,
+        int targetIndex)
+    {
+        Kind = kind;
+        ParticipantId = participantId ?? string.Empty;
+        Position = position;
+        Direction = direction;
+        ResourceId = resourceId ?? string.Empty;
+        Fuse = fuse;
+        TargetIndex = targetIndex;
     }
 }
 
@@ -916,6 +957,11 @@ public static class NetProtocol
         teleport = false;
     }
 
+    public static byte[] EncodeLobbyPosition(Vector3 position, ushort yaw)
+    {
+        return EncodeLobbyPosition(position, yaw, 0, 0f, 0f, 0f, false, false);
+    }
+
     public static byte[] EncodeLobbyPosition(
         Vector3 position,
         ushort yaw,
@@ -1047,6 +1093,47 @@ public static class NetProtocol
         }
         entries = parsed;
         return !reader.Failed;
+    }
+
+    public static byte[] EncodeRoomFx(NetRoomFxMessage message)
+    {
+        NetWriter writer = new NetWriter(64);
+        writer.WriteByte((byte)message.Kind);
+        writer.WriteString(Limit(message.ParticipantId, NetConstants.MaxNameLength + 8));
+        writer.WriteVector3(message.Position);
+        writer.WriteVector3(message.Direction);
+        writer.WriteString(Limit(message.ResourceId, 160));
+        writer.WriteFloat(message.Fuse);
+        writer.WriteInt32(message.TargetIndex);
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeRoomFx(
+        byte[] data,
+        int offset,
+        int length,
+        out NetRoomFxMessage message)
+    {
+        message = null;
+        if (data == null || length < 4)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        NetRoomFxKind kind = (NetRoomFxKind)reader.ReadByte();
+        string participantId = reader.ReadString(NetConstants.MaxNameLength + 8);
+        Vector3 position = reader.ReadVector3();
+        Vector3 direction = reader.ReadVector3();
+        string resourceId = reader.ReadString(160);
+        float fuse = reader.ReadFloat();
+        int targetIndex = reader.ReadInt32();
+        if (reader.Failed)
+        {
+            return false;
+        }
+        message = new NetRoomFxMessage(kind, participantId, position, direction,
+            resourceId, fuse, targetIndex);
+        return true;
     }
 
     public static byte[] EncodeAppearanceUpdate(string modelId)

@@ -79,6 +79,7 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
     private float _nextPreviewPreferenceRefresh;
 
     public event Action InventoryChanged;
+    public event Action<ThrowableWeaponDefinitionSO, Vector3, Vector3> ProjectileLaunched;
     public int TacticalCount { get { return SumCounts(_tacticalCounts); } }
     public int DamageCount { get { return SumCounts(_damageCounts); } }
     public bool IsThrowing { get { return _isThrowing; } }
@@ -760,7 +761,9 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
         }
         _projectile.transform.localScale = Vector3.one * modelScale;
         _projectile.SetActive(true);
-        effect.Launch(_activeDefinition, _playerInfo, GetThrowVelocity());
+        Vector3 throwVelocity = GetThrowVelocity();
+        effect.Launch(_activeDefinition, _playerInfo, throwVelocity);
+        ProjectileLaunched?.Invoke(_activeDefinition, pose.position, throwVelocity);
         _projectile = null;
         _presentation.MarkReleased();
         HideTrajectoryPreview();

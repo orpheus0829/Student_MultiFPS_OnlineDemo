@@ -52,7 +52,8 @@ public enum NetMessageId : byte
     LobbyPos = 84,
     Ping = 85,
     Pong = 86,
-    LanRoomBroadcast = 87
+    LanRoomBroadcast = 87,
+    RoomFx = 88
 }
 
 public enum NetRejectReason : byte

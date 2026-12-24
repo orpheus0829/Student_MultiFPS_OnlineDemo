@@ -132,6 +132,13 @@ public sealed class CharacterHealth : MonoBehaviour
         HealthChanged?.Invoke(_currentHealth, _maxHealth);
     }
 
+    public void ApplyNetworkDamage(float damage)
+    {
+        bool wasKilled;
+        float remainingHealth;
+        ApplyDamage(damage, out wasKilled, out remainingHealth);
+    }
+
     public void ResetHealth()
     {
         if (_isResolvingDamage)
