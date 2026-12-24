@@ -5104,6 +5104,7 @@ GameObject:
   m_Component:
   - component: {fileID: 485940801}
   - component: {fileID: 485940802}
+  - component: {fileID: 485940803}
   m_Layer: 0
   m_Name: ModeChoose
   m_TagString: Untagged
@@ -15121,6 +15122,7 @@ GameObject:
   m_Component:
   - component: {fileID: 985663178}
   - component: {fileID: 985663177}
+  - component: {fileID: 985663179}
   m_Layer: 0
   m_Name: WeaponReady
   m_TagString: Untagged
@@ -31016,3 +31018,27 @@ SceneRoots:
   - {fileID: 397023924}
   - {fileID: 1256012654}
   - {fileID: 707903326}
+--- !u!114 &485940803
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 485940800}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d4e5a15c99a48674cb2c304e595e58be, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::NetworkRoomSync
+--- !u!114 &985663179
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 985663176}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d4e5a15c99a48674cb2c304e595e58be, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::NetworkRoomSync

@@ -592,6 +592,36 @@ namespace GunDemo.Tests
             Assert.That(errors.Count, Is.Zero);
         }
 
+        [Test]
+        public void RoomSyncMapsNetworkRosterToSessionParticipants()
+        {
+            IList participants = (IList)Static("NetworkRoomSync", "BuildParticipants", CreateRoster(), "p01");
+            Assert.That(participants, Is.Not.Null);
+            Assert.That(participants.Count, Is.EqualTo(2));
+            Assert.That(Get(participants[0], "ParticipantId"), Is.EqualTo("host"));
+            Assert.That(Get(participants[0], "DisplayName"), Is.EqualTo("房主"));
+            Assert.That(Get(participants[0], "ModelId"), Is.EqualTo("character.anbi"));
+            Assert.That(Get(participants[0], "IsLocalPlayer"), Is.EqualTo(false));
+            Assert.That(Get(participants[1], "ParticipantId"), Is.EqualTo("p01"));
+            Assert.That(Get(participants[1], "DisplayName"), Is.EqualTo("玩家0001"));
+            Assert.That(Get(participants[1], "ModelId"), Is.EqualTo("character.belle"));
+            Assert.That(Get(participants[1], "IsLocalPlayer"), Is.EqualTo(true));
+        }
+
+        [Test]
+        public void RoomSyncSkipsEmptyEntriesAndNullRoster()
+        {
+            IList none = (IList)Static("NetworkRoomSync", "BuildParticipants", (object)null, "p01");
+            Assert.That(none, Is.Not.Null);
+            Assert.That(none.Count, Is.Zero);
+            Type entryType = RuntimeType("NetParticipantEntry");
+            Array roster = Array.CreateInstance(entryType, 2);
+            roster.SetValue(New("NetParticipantEntry", "", "空标识", "character.anbi", false, (ushort)0), 0);
+            roster.SetValue(null, 1);
+            IList result = (IList)Static("NetworkRoomSync", "BuildParticipants", roster, "");
+            Assert.That(result.Count, Is.Zero);
+        }
+
         private static Type RuntimeType(string name)
         {
             Type type = Type.GetType(name + ", Assembly-CSharp");
