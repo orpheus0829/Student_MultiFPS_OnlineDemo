@@ -28,14 +28,29 @@ public sealed class MatchPreparationCtrl : MonoBehaviour
     private bool _majority;
     private bool _active;
     private bool _ownsRuntimeHud;
+    private bool _launchOnComplete = true;
+    private string _destination = string.Empty;
 
     public bool IsPreparing { get { return _active; } }
     public float RemainingSeconds { get { return _remaining; } }
     public int InsideCount { get { return CountValidInside(); } }
     public int RequiredHumanCount { get { return _confirmedHumans.Count; } }
+    public bool HasMajority { get { return _majority; } }
+    public string DestinationName { get { return _destination; } }
+
+    public bool LaunchOnComplete
+    {
+        get { return _launchOnComplete; }
+        set { _launchOnComplete = value; }
+    }
 
     public event Action Completed;
     public event Action Canceled;
+
+    public static bool IsMajorityReached(int inside, int total)
+    {
+        return total > 0 && inside * 2 >= total;
+    }
 
     private void Awake()
     {
@@ -59,7 +74,7 @@ public sealed class MatchPreparationCtrl : MonoBehaviour
 
         int inside = CountValidInside();
         int total = _confirmedHumans.Count;
-        bool hasMajority = total > 0 && inside * 2 > total;
+        bool hasMajority = IsMajorityReached(inside, total);
         if (hasMajority && !_majority)
         {
             _remaining = Mathf.Min(_remaining, _majorityCountdown);
@@ -122,7 +137,7 @@ public sealed class MatchPreparationCtrl : MonoBehaviour
         }
         RoomPlayerIdentity identity = other.GetComponentInParent<RoomPlayerIdentity>();
         RoomParticipantState participant = _session
-            ? _session.FindParticipant(identity)
+            ? _session.FindParticipant(identity.ParticipantId)
             : null;
         if (!identity || participant == null ||
             !_confirmedHumans.Contains(participant.ParticipantId))
@@ -165,6 +180,7 @@ public sealed class MatchPreparationCtrl : MonoBehaviour
         CleanupState();
         _config = config;
         _session = session;
+        _destination = config.Map ? config.Map.DisplayName : string.Empty;
         for (int i = 0; i < session.Participants.Count; i++)
         {
             _confirmedHumans.Add(session.Participants[i].ParticipantId);
@@ -216,7 +232,7 @@ public sealed class MatchPreparationCtrl : MonoBehaviour
         MatchConfig config = _config;
         CleanupState();
         Completed?.Invoke();
-        if (!TestMatchLauncher.Launch(config))
+        if (_launchOnComplete && !TestMatchLauncher.Launch(config))
         {
             Debug.LogError("准备区倒计时结束，但对局加载失败。", this);
         }
@@ -229,6 +245,7 @@ public sealed class MatchPreparationCtrl : MonoBehaviour
         _confirmedHumans.Clear();
         _config = null;
         _session = null;
+        _destination = string.Empty;
         _remaining = 0f;
         _majority = false;
         SetVeilVisible(false);

@@ -220,6 +220,21 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
         {
             authority.SetAuthority(PlayerControlAuthority.RemotePlayer);
         }
+        CapsuleCollider body = instance.GetComponent<CapsuleCollider>();
+        if (!body)
+        {
+            body = instance.AddComponent<CapsuleCollider>();
+            body.center = new Vector3(0f, 0.9f, 0f);
+            body.height = 1.8f;
+            body.radius = 0.35f;
+        }
+        Rigidbody physics = instance.GetComponent<Rigidbody>();
+        if (!physics)
+        {
+            physics = instance.AddComponent<Rigidbody>();
+        }
+        physics.isKinematic = true;
+        physics.useGravity = false;
         if (instance.TryGetComponent(out RoomPlayerIdentity identity))
         {
             identity.SetParticipantId(entry.ParticipantId);

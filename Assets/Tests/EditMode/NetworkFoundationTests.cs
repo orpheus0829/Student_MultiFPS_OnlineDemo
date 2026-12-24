@@ -871,6 +871,26 @@ namespace GunDemo.Tests
         }
 
         [Test]
+        public void PreparationMajorityAcceptsExactlyHalf()
+        {
+            Assert.That(Static("MatchPreparationCtrl", "IsMajorityReached", 5, 10), Is.True);
+            Assert.That(Static("MatchPreparationCtrl", "IsMajorityReached", 4, 10), Is.False);
+            Assert.That(Static("MatchPreparationCtrl", "IsMajorityReached", 1, 1), Is.True);
+            Assert.That(Static("MatchPreparationCtrl", "IsMajorityReached", 0, 0), Is.False);
+        }
+
+        [Test]
+        public void PreparationZoneDefaultsToLocalLaunch()
+        {
+            GameObject zoneObject = new GameObject("准备区", typeof(BoxCollider));
+            Component zone = zoneObject.AddComponent(RuntimeType("MatchPreparationCtrl"));
+            Assert.That(Get(zone, "LaunchOnComplete"), Is.EqualTo(true));
+            Assert.That(Get(zone, "DestinationName"), Is.EqualTo(string.Empty));
+            Assert.That(Get(zone, "IsPreparing"), Is.EqualTo(false));
+            UnityEngine.Object.DestroyImmediate(zoneObject);
+        }
+
+        [Test]
         public void NetworkUiFactoryBuildsOverlayCanvas()
         {
             Canvas canvas = (Canvas)Static("NetworkUiFactory", "CreateOverlayCanvas", "测试界面", 70);
