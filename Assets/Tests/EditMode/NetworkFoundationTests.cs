@@ -1225,5 +1225,25 @@ namespace GunDemo.Tests
             Assert.That((string)RuntimeType("NetworkChatRelay").GetField("LobbyContext",
                 BindingFlags.Public | BindingFlags.Static).GetValue(null), Is.EqualTo("Lobby"));
         }
+
+        [Test]
+        public void BombShopPurchaseRoundTripsAndClientViewExposesCatalog()
+        {
+            byte[] payload = (byte[])Static("NetProtocol", "EncodeShopPurchase", "ak");
+            object[] args = { payload, 0, payload.Length, null };
+            Assert.That(Static("NetProtocol", "TryDecodeShopPurchase", args), Is.True);
+            Assert.That(args[3], Is.EqualTo("ak"));
+            object[] shortArgs = { new byte[2], 0, 2, null };
+            Assert.That(Static("NetProtocol", "TryDecodeShopPurchase", shortArgs), Is.False);
+            Type shopView = RuntimeType("NetworkBombShopView");
+            Assert.That(shopView.GetEvent("CatalogReady"), Is.Not.Null);
+            Assert.That(shopView.GetProperty("IsReady"), Is.Not.Null);
+            Assert.That(shopView.GetProperty("ShopItems"), Is.Not.Null);
+            Assert.That(RuntimeType("NetworkBombView").GetEvent("Updated"), Is.Not.Null);
+            Type shopCtrl = RuntimeType("NetworkBombShopCtrl");
+            Assert.That(shopCtrl, Is.Not.Null);
+            Assert.That(shopCtrl.GetMethod("TryOpenShop",
+                BindingFlags.NonPublic | BindingFlags.Instance), Is.Not.Null);
+        }
     }
 }

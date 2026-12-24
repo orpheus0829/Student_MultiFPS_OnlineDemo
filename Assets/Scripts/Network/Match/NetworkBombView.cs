@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -5,21 +6,23 @@ public static class NetworkBombView
 {
     private static readonly Dictionary<int, int> Money = new Dictionary<int, int>();
 
+    public static event Action Updated;
+
     public static NetBombStateMessage Current { get; private set; }
 
     public static void Apply(NetBombStateMessage state)
     {
         Current = state;
         Money.Clear();
-        if (state == null)
+        if (state != null)
         {
-            return;
+            for (int i = 0; i < state.Money.Count; i++)
+            {
+                NetBombMoney entry = state.Money[i];
+                Money[entry.Slot] = entry.Money;
+            }
         }
-        for (int i = 0; i < state.Money.Count; i++)
-        {
-            NetBombMoney entry = state.Money[i];
-            Money[entry.Slot] = entry.Money;
-        }
+        Updated?.Invoke();
     }
 
     public static bool TryGetMoney(int slot, out int money)
