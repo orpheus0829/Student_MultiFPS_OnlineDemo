@@ -339,12 +339,12 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
             error = "房间地址无效，请检查局域网连接或公网 IP。";
             return false;
         }
+        StopBrowsing();
         if (!PortMappingService.TryCheckPorts(out error))
         {
             return false;
         }
 
-        StopBrowsing();
         _lastError = string.Empty;
 
         string hostName = LocalPlayerNameService.CurrentName;

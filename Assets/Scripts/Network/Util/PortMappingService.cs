@@ -17,12 +17,15 @@ public static class PortMappingService
     public static bool TryCheckPorts(out string error)
     {
         error = string.Empty;
-        UdpClient udp = null;
+        Socket udp = null;
         TcpListener tcp = null;
         try
         {
-            udp = new UdpClient(new IPEndPoint(IPAddress.Any,
-                NetConstants.DiscoveryPort));
+            udp = new Socket(AddressFamily.InterNetwork,
+                SocketType.Dgram, ProtocolType.Udp);
+            udp.SetSocketOption(SocketOptionLevel.Socket,
+                SocketOptionName.ReuseAddress, true);
+            udp.Bind(new IPEndPoint(IPAddress.Any, NetConstants.DiscoveryPort));
             udp.Close();
             udp = null;
             tcp = new TcpListener(IPAddress.Any, NetConstants.DefaultPort);
@@ -30,6 +33,13 @@ public static class PortMappingService
             tcp.Stop();
             tcp = null;
             return true;
+        }
+        catch (SocketException exception)
+        {
+            error = exception.SocketErrorCode == SocketError.AddressAlreadyInUse
+                ? "端口自检失败：27777 端口已被其他程序占用。"
+                : "端口自检失败：" + exception.Message;
+            return false;
         }
         catch (Exception exception)
         {
