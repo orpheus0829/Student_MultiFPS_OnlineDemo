@@ -56,10 +56,24 @@ public sealed class NetworkRoomSync : MonoBehaviour
             return;
         }
 
+        SyncLocalIdentity();
         _session.ApplyExternalSnapshot(
             BuildParticipants(_manager.Roster, _manager.LocalParticipantId),
             _manager.HostParticipantId,
             _manager.LocalParticipantId);
+    }
+
+    private void SyncLocalIdentity()
+    {
+        if (_manager.Role == NetworkRole.Offline ||
+            string.IsNullOrWhiteSpace(_manager.LocalParticipantId))
+        {
+            return;
+        }
+        if (RoomPlayerIdentity.TryGetLocal(out RoomPlayerIdentity local))
+        {
+            local.SetParticipantId(_manager.LocalParticipantId);
+        }
     }
 
     public static List<RoomParticipantState> BuildParticipants(

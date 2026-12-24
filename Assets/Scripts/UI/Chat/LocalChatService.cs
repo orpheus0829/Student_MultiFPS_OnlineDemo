@@ -39,6 +39,8 @@ public static class LocalChatService
 
     public static event Action<string> Changed;
 
+    public static Func<string, string, string, string, ChatChannel, int, bool> SubmitInterceptor;
+
     public static IReadOnlyList<ChatEntry> GetRecords(string context)
     {
         return Records.TryGetValue(context, out List<ChatEntry> entries)
@@ -49,8 +51,14 @@ public static class LocalChatService
         string text, ChatChannel channel, int team)
     {
         if (string.IsNullOrWhiteSpace(text)) return;
+        string trimmed = text.Trim();
+        if (SubmitInterceptor != null &&
+            SubmitInterceptor(context, senderId, senderName, trimmed, channel, team))
+        {
+            return;
+        }
         PublishFromHost(context, new ChatEntry(senderId, senderName,
-            text.Trim(), channel, team, Time.unscaledTime));
+            trimmed, channel, team, Time.unscaledTime));
     }
 
     public static void PublishNotice(string context, string text)
@@ -90,5 +98,6 @@ public static class LocalChatService
     {
         Records.Clear();
         Changed = null;
+        SubmitInterceptor = null;
     }
 }

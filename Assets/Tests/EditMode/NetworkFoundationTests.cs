@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq.Expressions;
 using System.Net;
 using System.Reflection;
 using System.Text;
@@ -815,6 +816,67 @@ namespace GunDemo.Tests
             roster.SetValue(New("NetParticipantEntry", "host", "房主", "character.anbi", true, (ushort)0), 0);
             roster.SetValue(New("NetParticipantEntry", "p01", "玩家0001", "character.belle", false, (ushort)34), 1);
             return roster;
+        }
+
+        [Test]
+        public void ChatSubmitInterceptorDefersLocalPublish()
+        {
+            Type channelType = RuntimeType("ChatChannel");
+            Type funcType = typeof(Func<,,,,,,>).MakeGenericType(
+                typeof(string), typeof(string), typeof(string), typeof(string),
+                channelType, typeof(int), typeof(bool));
+            ParameterExpression[] parameters = new ParameterExpression[6];
+            for (int i = 0; i < 4; i++)
+            {
+                parameters[i] = Expression.Parameter(typeof(string));
+            }
+            parameters[4] = Expression.Parameter(channelType);
+            parameters[5] = Expression.Parameter(typeof(int));
+            Delegate interceptor = Expression.Lambda(funcType, Expression.Constant(true), parameters).Compile();
+            FieldInfo field = RuntimeType("LocalChatService").GetField("SubmitInterceptor");
+            Assert.That(field, Is.Not.Null);
+            field.SetValue(null, interceptor);
+            try
+            {
+                Static("LocalChatService", "Clear", "Lobby");
+                Static("LocalChatService", "SubmitLocal", "Lobby", "p01", "玩家0001", "你好",
+                    EnumValue("ChatChannel", "Global"), -1);
+                IList records = (IList)Static("LocalChatService", "GetRecords", "Lobby");
+                Assert.That(records.Count, Is.EqualTo(0));
+            }
+            finally
+            {
+                field.SetValue(null, null);
+                Static("LocalChatService", "Clear", "Lobby");
+            }
+        }
+
+        [Test]
+        public void ChatRelayEntryMappingRoundTrips()
+        {
+            object message = New("NetChatMessage", "p01", "玩家0001", "集合",
+                (byte)1, 2, 12.5f);
+            object entry = Static("NetworkChatRelay", "ToEntry", message);
+            Type entryType = entry.GetType();
+            Assert.That(entryType.GetField("SenderId").GetValue(entry), Is.EqualTo("p01"));
+            Assert.That(entryType.GetField("SenderName").GetValue(entry), Is.EqualTo("玩家0001"));
+            Assert.That(entryType.GetField("Text").GetValue(entry), Is.EqualTo("集合"));
+            Assert.That(entryType.GetField("Channel").GetValue(entry).ToString(), Is.EqualTo("Team"));
+            Assert.That(entryType.GetField("Team").GetValue(entry), Is.EqualTo(2));
+            object restored = Static("NetworkChatRelay", "FromEntry", entry);
+            Assert.That(Get(restored, "SenderId"), Is.EqualTo("p01"));
+            Assert.That(Get(restored, "Text"), Is.EqualTo("集合"));
+            Assert.That(Get(restored, "Channel"), Is.EqualTo((byte)1));
+            Assert.That(Get(restored, "Team"), Is.EqualTo(2));
+        }
+
+        [Test]
+        public void RoomLifecycleUsesLobbySceneConstants()
+        {
+            Assert.That((string)RuntimeType("NetworkRoomLifecycle").GetField("LobbySceneName",
+                BindingFlags.NonPublic | BindingFlags.Static).GetValue(null), Is.EqualTo("Lobby"));
+            Assert.That((string)RuntimeType("NetworkChatRelay").GetField("LobbyContext",
+                BindingFlags.Public | BindingFlags.Static).GetValue(null), Is.EqualTo("Lobby"));
         }
     }
 }

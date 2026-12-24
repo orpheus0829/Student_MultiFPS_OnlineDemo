@@ -123,6 +123,8 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
         _publicIpProbe.Completed += HandlePublicIpProbeCompleted;
         gameObject.AddComponent<LobbyAvatarSpawner>();
         gameObject.AddComponent<LobbyMovementRelay>();
+        gameObject.AddComponent<NetworkChatRelay>();
+        gameObject.AddComponent<NetworkRoomLifecycle>();
     }
 
     private void OnDestroy()

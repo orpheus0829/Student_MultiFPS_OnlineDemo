@@ -1,0 +1,137 @@
+using System;
+using UnityEngine;
+
+[DisallowMultipleComponent]
+public sealed class NetworkChatRelay : MonoBehaviour
+{
+    public const string LobbyContext = "Lobby";
+
+    private NetworkMgr _manager;
+
+    private void OnEnable()
+    {
+        _manager = NetworkMgr.Existing != null ? NetworkMgr.Existing : NetworkMgr.instance;
+        LocalChatService.SubmitInterceptor = HandleSubmitRequested;
+        _manager.HostPacketReceived += HandleHostPacketReceived;
+        _manager.ClientPacketReceived += HandleClientPacketReceived;
+        _manager.JoinedRoom += HandleJoinedRoom;
+        _manager.Disconnected += HandleDisconnected;
+    }
+
+    private void OnDisable()
+    {
+        if (LocalChatService.SubmitInterceptor == HandleSubmitRequested)
+        {
+            LocalChatService.SubmitInterceptor = null;
+        }
+        if (_manager == null)
+        {
+            return;
+        }
+        _manager.HostPacketReceived -= HandleHostPacketReceived;
+        _manager.ClientPacketReceived -= HandleClientPacketReceived;
+        _manager.JoinedRoom -= HandleJoinedRoom;
+        _manager.Disconnected -= HandleDisconnected;
+        _manager = null;
+    }
+
+    public static ChatEntry ToEntry(NetChatMessage message)
+    {
+        ChatChannel channel = ChatChannel.Global;
+        if (message.Channel == (byte)ChatChannel.Team)
+        {
+            channel = ChatChannel.Team;
+        }
+        else if (message.Channel == (byte)ChatChannel.Notice)
+        {
+            channel = ChatChannel.Notice;
+        }
+        else if (message.Channel == (byte)ChatChannel.TeamNotice)
+        {
+            channel = ChatChannel.TeamNotice;
+        }
+        return new ChatEntry(message.SenderId, message.SenderName, message.Text,
+            channel, message.Team, Time.unscaledTime);
+    }
+
+    public static NetChatMessage FromEntry(ChatEntry entry)
+    {
+        return new NetChatMessage(entry.SenderId, entry.SenderName, entry.Text,
+            (byte)entry.Channel, entry.Team, entry.CreatedAt);
+    }
+
+    private bool HandleSubmitRequested(string context, string senderId, string senderName,
+        string text, ChatChannel channel, int team)
+    {
+        if (_manager == null || _manager.Role == NetworkRole.Offline ||
+            !string.Equals(context, LobbyContext, StringComparison.Ordinal))
+        {
+            return false;
+        }
+        if (_manager.IsHost)
+        {
+            PublishLobby(senderId, senderName, text, channel, team, true);
+            return true;
+        }
+        if (_manager.SendToHost(NetMessageId.ChatSend, NetProtocol.EncodeChatSend(text)))
+        {
+            return true;
+        }
+        return false;
+    }
+
+    private void PublishLobby(string senderId, string senderName, string text,
+        ChatChannel channel, int team, bool broadcast)
+    {
+        NetChatMessage message = new NetChatMessage(senderId, senderName, text,
+            (byte)channel, team, Time.unscaledTime);
+        LocalChatService.PublishFromHost(LobbyContext, ToEntry(message));
+        if (broadcast && _manager != null)
+        {
+            _manager.BroadcastToParticipants(NetMessageId.ChatMessage,
+                NetProtocol.EncodeChatMessage(message));
+        }
+    }
+
+    private void HandleHostPacketReceived(NetworkParticipant participant, NetPacket packet)
+    {
+        if (participant == null || packet == null || packet.Type != NetMessageId.ChatSend)
+        {
+            return;
+        }
+        if (!NetProtocol.TryDecodeChatSend(packet.Payload, 0, packet.Payload.Length, out string text))
+        {
+            return;
+        }
+        PublishLobby(participant.ParticipantId, participant.DisplayName, text,
+            ChatChannel.Global, -1, true);
+    }
+
+    private void HandleClientPacketReceived(NetPacket packet)
+    {
+        if (packet == null || packet.Type != NetMessageId.ChatMessage)
+        {
+            return;
+        }
+        if (!NetProtocol.TryDecodeChatMessage(packet.Payload, 0, packet.Payload.Length,
+            out NetChatMessage message))
+        {
+            return;
+        }
+        LocalChatService.PublishFromHost(LobbyContext, ToEntry(message));
+    }
+
+    private void HandleJoinedRoom()
+    {
+        LocalChatService.Clear(LobbyContext);
+        if (_manager != null && !string.IsNullOrWhiteSpace(_manager.RoomName))
+        {
+            LocalChatService.PublishNotice(LobbyContext, "已进入房间：" + _manager.RoomName);
+        }
+    }
+
+    private void HandleDisconnected(NetDisconnectReason reason)
+    {
+        LocalChatService.Clear(LobbyContext);
+    }
+}
