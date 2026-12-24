@@ -18,7 +18,6 @@ public sealed class NetworkChatRelay : MonoBehaviour
     {
         _manager = NetworkMgr.Existing != null ? NetworkMgr.Existing : NetworkMgr.instance;
         LocalChatService.SubmitInterceptor = HandleSubmitRequested;
-        LocalChatService.SignalInterceptor = HandleSignalNotice;
         _manager.HostPacketReceived += HandleHostPacketReceived;
         _manager.ClientPacketReceived += HandleClientPacketReceived;
         _manager.JoinedRoom += HandleJoinedRoom;
@@ -30,10 +29,6 @@ public sealed class NetworkChatRelay : MonoBehaviour
         if (LocalChatService.SubmitInterceptor == HandleSubmitRequested)
         {
             LocalChatService.SubmitInterceptor = null;
-        }
-        if (LocalChatService.SignalInterceptor == HandleSignalNotice)
-        {
-            LocalChatService.SignalInterceptor = null;
         }
         if (_manager == null)
         {
@@ -91,27 +86,6 @@ public sealed class NetworkChatRelay : MonoBehaviour
             NetProtocol.EncodeChatMessage(message));
     }
 
-    private bool HandleSignalNotice(string context, string text, int team)
-    {
-        if (_manager == null || _manager.Role == NetworkRole.Offline ||
-            (!string.Equals(context, LobbyContext, StringComparison.Ordinal) &&
-            !string.Equals(context, MatchContext, StringComparison.Ordinal)))
-        {
-            return false;
-        }
-        ChatChannel channel = context == MatchContext
-            ? ChatChannel.TeamNotice : ChatChannel.Notice;
-        if (_manager.IsHost)
-        {
-            Publish(context, string.Empty, string.Empty, text, channel, team);
-            return true;
-        }
-        NetChatMessage message = new NetChatMessage(string.Empty, string.Empty, text,
-            (byte)channel, team, Time.unscaledTime);
-        return _manager.SendToHost(NetMessageId.SignalRequest,
-            NetProtocol.EncodeChatMessage(message));
-    }
-
     private void Publish(string context, string senderId, string senderName,
         string text, ChatChannel channel, int team)
     {
@@ -129,19 +103,6 @@ public sealed class NetworkChatRelay : MonoBehaviour
     {
         if (participant == null || packet == null)
         {
-            return;
-        }
-        if (packet.Type == NetMessageId.SignalRequest)
-        {
-            if (!NetProtocol.TryDecodeChatMessage(packet.Payload, 0,
-                packet.Payload.Length, out NetChatMessage notice))
-            {
-                return;
-            }
-            ChatChannel channel = notice.Channel == (byte)ChatChannel.TeamNotice
-                ? ChatChannel.TeamNotice : ChatChannel.Notice;
-            Publish(ResolveContext(_manager.State), string.Empty, string.Empty,
-                notice.Text, channel, notice.Team);
             return;
         }
         if (packet.Type != NetMessageId.ChatSend)

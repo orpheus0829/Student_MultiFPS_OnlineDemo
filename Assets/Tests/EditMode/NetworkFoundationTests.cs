@@ -714,6 +714,62 @@ namespace GunDemo.Tests
             Assert.That((Vector3)signalArgs[4], Is.EqualTo(new Vector3(1f, 2f, 3f)));
         }
 
+        [Test]
+        public void TacticalSignalMessagesRoundTrip()
+        {
+            object request = New("NetTacticalSignalRequest", "enemy",
+                new Vector3(1f, 1.5f, 2f), new Vector3(0f, 0f, 1f),
+                new Vector3(4f, 1.2f, 9f), (byte)1, (byte)3,
+                "character.anbi", "weapon.ak", true);
+            byte[] requestBytes = (byte[])Static("NetProtocol", "EncodeTacticalSignalRequest", request);
+            object[] requestArgs = { requestBytes, 0, requestBytes.Length, null };
+            Assert.That(Static("NetProtocol", "TryDecodeTacticalSignalRequest", requestArgs), Is.True);
+            object decodedRequest = requestArgs[3];
+            Assert.That(Get(decodedRequest, "SignalId"), Is.EqualTo("enemy"));
+            Assert.That((Vector3)Get(decodedRequest, "Position"), Is.EqualTo(new Vector3(4f, 1.2f, 9f)));
+            Assert.That(Get(decodedRequest, "TargetKind"), Is.EqualTo((byte)1));
+            Assert.That(Get(decodedRequest, "TargetSlot"), Is.EqualTo((byte)3));
+            Assert.That(Get(decodedRequest, "EnemyModelId"), Is.EqualTo("character.anbi"));
+            Assert.That(Get(decodedRequest, "WeaponResourceId"), Is.EqualTo("weapon.ak"));
+            Assert.That(Get(decodedRequest, "Recognized"), Is.EqualTo(true));
+
+            object[] badRequestArgs = { requestBytes, 0, 12, null };
+            Assert.That(Static("NetProtocol", "TryDecodeTacticalSignalRequest", badRequestArgs), Is.False);
+
+            object message = New("NetTacticalSignalMessage", 42L, (byte)3, "p03", "玩家0003",
+                1, (byte)2, "enemy", new Vector3(5f, 1f, 6f), new Color(0.2f, 0.4f, 0.6f, 1f),
+                6.5f, "ui.signal.enemy", "character.belle", "weapon.ak", "[玩家0003]发现敌人",
+                "发现敌人", "voice.anbi.enemy", (byte)1, (byte)7,
+                new Vector3(0.1f, 0.2f, 0.3f), true);
+            byte[] messageBytes = (byte[])Static("NetProtocol", "EncodeTacticalSignal", message);
+            object[] messageArgs = { messageBytes, 0, messageBytes.Length, null };
+            Assert.That(Static("NetProtocol", "TryDecodeTacticalSignal", messageArgs), Is.True);
+            object decoded = messageArgs[3];
+            Assert.That(Get(decoded, "Sequence"), Is.EqualTo(42L));
+            Assert.That(Get(decoded, "SenderSlot"), Is.EqualTo((byte)3));
+            Assert.That(Get(decoded, "SenderId"), Is.EqualTo("p03"));
+            Assert.That(Get(decoded, "SenderTeam"), Is.EqualTo(1));
+            Assert.That(Get(decoded, "RoundIndex"), Is.EqualTo((byte)2));
+            Assert.That(Get(decoded, "SignalId"), Is.EqualTo("enemy"));
+            Assert.That((Vector3)Get(decoded, "Position"), Is.EqualTo(new Vector3(5f, 1f, 6f)));
+            Assert.That((Color)Get(decoded, "Color"), Is.EqualTo(new Color(0.2f, 0.4f, 0.6f, 1f)));
+            Assert.That((float)Get(decoded, "Duration"), Is.EqualTo(6.5f).Within(0.001f));
+            Assert.That(Get(decoded, "IconResourceId"), Is.EqualTo("ui.signal.enemy"));
+            Assert.That(Get(decoded, "EnemyModelId"), Is.EqualTo("character.belle"));
+            Assert.That(Get(decoded, "WeaponResourceId"), Is.EqualTo("weapon.ak"));
+            Assert.That(Get(decoded, "Notice"), Is.EqualTo("[玩家0003]发现敌人"));
+            Assert.That(Get(decoded, "VoiceText"), Is.EqualTo("发现敌人"));
+            Assert.That(Get(decoded, "VoiceAudioResourceId"), Is.EqualTo("voice.anbi.enemy"));
+            Assert.That(Get(decoded, "TargetKind"), Is.EqualTo((byte)1));
+            Assert.That(Get(decoded, "TargetSlot"), Is.EqualTo((byte)7));
+            Assert.That((Vector3)Get(decoded, "FollowLocalPosition"),
+                Is.EqualTo(new Vector3(0.1f, 0.2f, 0.3f)));
+            Assert.That(Get(decoded, "Recognized"), Is.EqualTo(true));
+
+            object[] badMessageArgs = { messageBytes, 0, 20, null };
+            Assert.That(Static("NetProtocol", "TryDecodeTacticalSignal", badMessageArgs), Is.False);
+        }
+
         private static Type RuntimeType(string name)
         {
             Type type = Type.GetType(name + ", Assembly-CSharp");

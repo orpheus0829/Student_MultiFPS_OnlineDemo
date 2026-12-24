@@ -239,6 +239,87 @@ public sealed class NetRoomFxMessage
     }
 }
 
+public sealed class NetTacticalSignalRequest
+{
+    public string SignalId { get; }
+    public Vector3 RayOrigin { get; }
+    public Vector3 RayDirection { get; }
+    public Vector3 Position { get; }
+    public byte TargetKind { get; }
+    public byte TargetSlot { get; }
+    public string EnemyModelId { get; }
+    public string WeaponResourceId { get; }
+    public bool Recognized { get; }
+
+    public NetTacticalSignalRequest(string signalId, Vector3 rayOrigin, Vector3 rayDirection,
+        Vector3 position, byte targetKind, byte targetSlot, string enemyModelId,
+        string weaponResourceId, bool recognized)
+    {
+        SignalId = signalId ?? string.Empty;
+        RayOrigin = rayOrigin;
+        RayDirection = rayDirection;
+        Position = position;
+        TargetKind = targetKind;
+        TargetSlot = targetSlot;
+        EnemyModelId = enemyModelId ?? string.Empty;
+        WeaponResourceId = weaponResourceId ?? string.Empty;
+        Recognized = recognized;
+    }
+}
+
+public sealed class NetTacticalSignalMessage
+{
+    public long Sequence { get; }
+    public byte SenderSlot { get; }
+    public string SenderId { get; }
+    public string SenderName { get; }
+    public int SenderTeam { get; }
+    public byte RoundIndex { get; }
+    public string SignalId { get; }
+    public Vector3 Position { get; }
+    public Color Color { get; }
+    public float Duration { get; }
+    public string IconResourceId { get; }
+    public string EnemyModelId { get; }
+    public string WeaponResourceId { get; }
+    public string Notice { get; }
+    public string VoiceText { get; }
+    public string VoiceAudioResourceId { get; }
+    public byte TargetKind { get; }
+    public byte TargetSlot { get; }
+    public Vector3 FollowLocalPosition { get; }
+    public bool Recognized { get; }
+
+    public NetTacticalSignalMessage(long sequence, byte senderSlot, string senderId,
+        string senderName, int senderTeam, byte roundIndex, string signalId,
+        Vector3 position, Color color, float duration, string iconResourceId,
+        string enemyModelId, string weaponResourceId, string notice,
+        string voiceText, string voiceAudioResourceId, byte targetKind,
+        byte targetSlot, Vector3 followLocalPosition, bool recognized)
+    {
+        Sequence = sequence;
+        SenderSlot = senderSlot;
+        SenderId = senderId ?? string.Empty;
+        SenderName = senderName ?? string.Empty;
+        SenderTeam = senderTeam;
+        RoundIndex = roundIndex;
+        SignalId = signalId ?? string.Empty;
+        Position = position;
+        Color = color;
+        Duration = duration;
+        IconResourceId = iconResourceId ?? string.Empty;
+        EnemyModelId = enemyModelId ?? string.Empty;
+        WeaponResourceId = weaponResourceId ?? string.Empty;
+        Notice = notice ?? string.Empty;
+        VoiceText = voiceText ?? string.Empty;
+        VoiceAudioResourceId = voiceAudioResourceId ?? string.Empty;
+        TargetKind = targetKind;
+        TargetSlot = targetSlot;
+        FollowLocalPosition = followLocalPosition;
+        Recognized = recognized;
+    }
+}
+
 public sealed class NetPreparationStateMessage
 {
     public bool Active { get; }
@@ -1337,6 +1418,127 @@ public static class NetProtocol
         signalKind = reader.ReadByte();
         position = reader.ReadVector3();
         return !reader.Failed;
+    }
+
+    public static byte[] EncodeTacticalSignalRequest(NetTacticalSignalRequest message)
+    {
+        NetWriter writer = new NetWriter(128);
+        writer.WriteString(Limit(message.SignalId, 64));
+        writer.WriteVector3(message.RayOrigin);
+        writer.WriteVector3(message.RayDirection);
+        writer.WriteVector3(message.Position);
+        writer.WriteByte(message.TargetKind);
+        writer.WriteByte(message.TargetSlot);
+        writer.WriteString(Limit(message.EnemyModelId, NetConstants.MaxModelIdLength));
+        writer.WriteString(Limit(message.WeaponResourceId, NetConstants.MaxResourceIdLength));
+        writer.WriteBool(message.Recognized);
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeTacticalSignalRequest(
+        byte[] data,
+        int offset,
+        int length,
+        out NetTacticalSignalRequest message)
+    {
+        message = null;
+        if (data == null || length < 42)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        string signalId = reader.ReadString(64);
+        Vector3 rayOrigin = reader.ReadVector3();
+        Vector3 rayDirection = reader.ReadVector3();
+        Vector3 position = reader.ReadVector3();
+        byte targetKind = reader.ReadByte();
+        byte targetSlot = reader.ReadByte();
+        string enemyModelId = reader.ReadString(NetConstants.MaxModelIdLength);
+        string weaponResourceId = reader.ReadString(NetConstants.MaxResourceIdLength);
+        bool recognized = reader.ReadBool();
+        if (reader.Failed || targetKind > 3)
+        {
+            return false;
+        }
+        message = new NetTacticalSignalRequest(signalId, rayOrigin, rayDirection,
+            position, targetKind, targetSlot, enemyModelId, weaponResourceId, recognized);
+        return true;
+    }
+
+    public static byte[] EncodeTacticalSignal(NetTacticalSignalMessage message)
+    {
+        NetWriter writer = new NetWriter(512);
+        writer.WriteUInt64(unchecked((ulong)message.Sequence));
+        writer.WriteByte(message.SenderSlot);
+        writer.WriteString(Limit(message.SenderId, NetConstants.MaxParticipantIdLength));
+        writer.WriteString(Limit(message.SenderName, NetConstants.MaxNameLength));
+        writer.WriteInt32(message.SenderTeam);
+        writer.WriteByte(message.RoundIndex);
+        writer.WriteString(Limit(message.SignalId, 64));
+        writer.WriteVector3(message.Position);
+        writer.WriteFloat(message.Color.r);
+        writer.WriteFloat(message.Color.g);
+        writer.WriteFloat(message.Color.b);
+        writer.WriteFloat(message.Color.a);
+        writer.WriteFloat(message.Duration);
+        writer.WriteString(Limit(message.IconResourceId, NetConstants.MaxResourceIdLength));
+        writer.WriteString(Limit(message.EnemyModelId, NetConstants.MaxModelIdLength));
+        writer.WriteString(Limit(message.WeaponResourceId, NetConstants.MaxResourceIdLength));
+        writer.WriteString(Limit(message.Notice, NetConstants.MaxChatLength));
+        writer.WriteString(Limit(message.VoiceText, NetConstants.MaxChatLength));
+        writer.WriteString(Limit(message.VoiceAudioResourceId, NetConstants.MaxResourceIdLength));
+        writer.WriteByte(message.TargetKind);
+        writer.WriteByte(message.TargetSlot);
+        writer.WriteVector3(message.FollowLocalPosition);
+        writer.WriteBool(message.Recognized);
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeTacticalSignal(
+        byte[] data,
+        int offset,
+        int length,
+        out NetTacticalSignalMessage message)
+    {
+        message = null;
+        if (data == null || length < 40)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        long sequence = unchecked((long)reader.ReadUInt64());
+        byte senderSlot = reader.ReadByte();
+        string senderId = reader.ReadString(NetConstants.MaxParticipantIdLength);
+        string senderName = reader.ReadString(NetConstants.MaxNameLength);
+        int senderTeam = reader.ReadInt32();
+        byte roundIndex = reader.ReadByte();
+        string signalId = reader.ReadString(64);
+        Vector3 position = reader.ReadVector3();
+        float colorR = reader.ReadFloat();
+        float colorG = reader.ReadFloat();
+        float colorB = reader.ReadFloat();
+        float colorA = reader.ReadFloat();
+        float duration = reader.ReadFloat();
+        string iconResourceId = reader.ReadString(NetConstants.MaxResourceIdLength);
+        string enemyModelId = reader.ReadString(NetConstants.MaxModelIdLength);
+        string weaponResourceId = reader.ReadString(NetConstants.MaxResourceIdLength);
+        string notice = reader.ReadString(NetConstants.MaxChatLength);
+        string voiceText = reader.ReadString(NetConstants.MaxChatLength);
+        string voiceAudioResourceId = reader.ReadString(NetConstants.MaxResourceIdLength);
+        byte targetKind = reader.ReadByte();
+        byte targetSlot = reader.ReadByte();
+        Vector3 followLocalPosition = reader.ReadVector3();
+        bool recognized = reader.ReadBool();
+        if (reader.Failed || targetKind > 3 || duration < 0f || duration > 120f)
+        {
+            return false;
+        }
+        message = new NetTacticalSignalMessage(sequence, senderSlot, senderId, senderName,
+            senderTeam, roundIndex, signalId, position,
+            new Color(colorR, colorG, colorB, colorA), duration, iconResourceId,
+            enemyModelId, weaponResourceId, notice, voiceText, voiceAudioResourceId,
+            targetKind, targetSlot, followLocalPosition, recognized);
+        return true;
     }
 
     public static byte[] EncodeInputBatch(NetInputBatchMessage message)

@@ -21,6 +21,15 @@ public sealed class SignalCharacterLine
     public string ModelId { get { return _modelId; } }
     public string Text { get { return _text; } }
     public string AudioResourceId { get { return _audioResourceId; } }
+
+    internal static SignalCharacterLine Create(string modelId, string text, string audioResourceId)
+    {
+        SignalCharacterLine line = new SignalCharacterLine();
+        line._modelId = modelId ?? string.Empty;
+        line._text = text ?? string.Empty;
+        line._audioResourceId = audioResourceId ?? string.Empty;
+        return line;
+    }
 }
 
 [Serializable]
