@@ -83,6 +83,18 @@ public sealed class RoomPlayerIdentity : MonoBehaviour
         RosterChanged?.Invoke();
     }
 
+    public void SetParticipantId(string participantId)
+    {
+        if (string.IsNullOrWhiteSpace(participantId) ||
+            string.Equals(_participantId, participantId, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _participantId = participantId;
+        RosterChanged?.Invoke();
+    }
+
     public static bool TryGetLocal(out RoomPlayerIdentity localPlayer)
     {
         RefreshActivePlayers();

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text;
+using UnityEngine;
 
 public sealed class NetParticipantEntry
 {
@@ -127,6 +128,72 @@ public readonly struct NetUdpPacket
         Flags = flags;
         ParticipantKey = participantKey;
         Payload = payload ?? Array.Empty<byte>();
+    }
+}
+
+public readonly struct NetLobbyPosition
+{
+    public string ParticipantId { get; }
+    public Vector3 Position { get; }
+    public ushort Yaw { get; }
+
+    public NetLobbyPosition(string participantId, Vector3 position, ushort yaw)
+    {
+        ParticipantId = participantId ?? string.Empty;
+        Position = position;
+        Yaw = yaw;
+    }
+}
+
+public sealed class NetPreparationStateMessage
+{
+    public bool Active { get; }
+    public float Remaining { get; }
+    public byte Inside { get; }
+    public byte Total { get; }
+    public bool Majority { get; }
+    public string Destination { get; }
+
+    public NetPreparationStateMessage(
+        bool active,
+        float remaining,
+        byte inside,
+        byte total,
+        bool majority,
+        string destination)
+    {
+        Active = active;
+        Remaining = remaining;
+        Inside = inside;
+        Total = total;
+        Majority = majority;
+        Destination = destination ?? string.Empty;
+    }
+}
+
+public sealed class NetChatMessage
+{
+    public string SenderId { get; }
+    public string SenderName { get; }
+    public string Text { get; }
+    public byte Channel { get; }
+    public int Team { get; }
+    public float Time { get; }
+
+    public NetChatMessage(
+        string senderId,
+        string senderName,
+        string text,
+        byte channel,
+        int team,
+        float time)
+    {
+        SenderId = senderId ?? string.Empty;
+        SenderName = senderName ?? string.Empty;
+        Text = text ?? string.Empty;
+        Channel = channel;
+        Team = team;
+        Time = time;
     }
 }
 
@@ -328,6 +395,246 @@ public static class NetProtocol
         }
         key = (ushort)(data[offset] | (data[offset + 1] << 8));
         return true;
+    }
+
+    public static ushort QuantizeYaw(float degrees)
+    {
+        float wrapped = degrees % 360f;
+        if (wrapped < 0f)
+        {
+            wrapped += 360f;
+        }
+        int scaled = (int)(wrapped / 360f * 65535f + 0.5f);
+        if (scaled >= 65536)
+        {
+            scaled = 65535;
+        }
+        return (ushort)scaled;
+    }
+
+    public static float DequantizeYaw(ushort value)
+    {
+        return value / 65535f * 360f;
+    }
+
+    public static byte[] EncodeLobbyPosition(Vector3 position, ushort yaw)
+    {
+        NetWriter writer = new NetWriter(16);
+        writer.WriteVector3(position);
+        writer.WriteUInt16(yaw);
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeLobbyPosition(
+        byte[] data,
+        int offset,
+        int length,
+        out Vector3 position,
+        out ushort yaw)
+    {
+        position = Vector3.zero;
+        yaw = 0;
+        if (data == null || length < 14)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        position = reader.ReadVector3();
+        yaw = reader.ReadUInt16();
+        return !reader.Failed;
+    }
+
+    public static byte[] EncodeLobbyPosBatch(IReadOnlyList<NetLobbyPosition> entries)
+    {
+        NetWriter writer = new NetWriter();
+        int count = entries != null ? entries.Count : 0;
+        if (count > byte.MaxValue)
+        {
+            count = byte.MaxValue;
+        }
+        writer.WriteByte((byte)count);
+        for (int i = 0; i < count; i++)
+        {
+            NetLobbyPosition entry = entries[i];
+            writer.WriteString(Limit(entry.ParticipantId, NetConstants.MaxNameLength + 8));
+            writer.WriteVector3(entry.Position);
+            writer.WriteUInt16(entry.Yaw);
+        }
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeLobbyPosBatch(
+        byte[] data,
+        int offset,
+        int length,
+        out List<NetLobbyPosition> entries)
+    {
+        entries = null;
+        if (data == null || length < 1)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        int count = reader.ReadByte();
+        List<NetLobbyPosition> parsed = new List<NetLobbyPosition>(count);
+        for (int i = 0; i < count; i++)
+        {
+            string participantId = reader.ReadString(NetConstants.MaxNameLength + 8);
+            Vector3 position = reader.ReadVector3();
+            ushort yaw = reader.ReadUInt16();
+            if (reader.Failed)
+            {
+                return false;
+            }
+            parsed.Add(new NetLobbyPosition(participantId, position, yaw));
+        }
+        entries = parsed;
+        return !reader.Failed;
+    }
+
+    public static byte[] EncodeAppearanceUpdate(string modelId)
+    {
+        NetWriter writer = new NetWriter();
+        writer.WriteString(Limit(modelId, NetConstants.MaxModelIdLength));
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeAppearanceUpdate(
+        byte[] data,
+        int offset,
+        int length,
+        out string modelId)
+    {
+        modelId = string.Empty;
+        if (data == null || length < 2)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        modelId = reader.ReadString(NetConstants.MaxModelIdLength);
+        return !reader.Failed;
+    }
+
+    public static byte[] EncodePreparationState(NetPreparationStateMessage message)
+    {
+        NetWriter writer = new NetWriter();
+        writer.WriteBool(message.Active);
+        writer.WriteFloat(message.Remaining);
+        writer.WriteByte(message.Inside);
+        writer.WriteByte(message.Total);
+        writer.WriteBool(message.Majority);
+        writer.WriteString(Limit(message.Destination, NetConstants.MaxNameLength));
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodePreparationState(
+        byte[] data,
+        int offset,
+        int length,
+        out NetPreparationStateMessage message)
+    {
+        message = null;
+        if (data == null || length < 10)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        bool active = reader.ReadBool();
+        float remaining = reader.ReadFloat();
+        byte inside = reader.ReadByte();
+        byte total = reader.ReadByte();
+        bool majority = reader.ReadBool();
+        string destination = reader.ReadString(NetConstants.MaxNameLength);
+        if (reader.Failed)
+        {
+            return false;
+        }
+        message = new NetPreparationStateMessage(active, remaining, inside, total, majority, destination);
+        return true;
+    }
+
+    public static byte[] EncodeChatSend(string text)
+    {
+        NetWriter writer = new NetWriter();
+        writer.WriteString(Limit(text, NetConstants.MaxChatLength));
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeChatSend(byte[] data, int offset, int length, out string text)
+    {
+        text = string.Empty;
+        if (data == null || length < 2)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        text = reader.ReadString(NetConstants.MaxChatLength);
+        return !reader.Failed && !string.IsNullOrWhiteSpace(text);
+    }
+
+    public static byte[] EncodeChatMessage(NetChatMessage message)
+    {
+        NetWriter writer = new NetWriter();
+        writer.WriteString(Limit(message.SenderId, NetConstants.MaxNameLength));
+        writer.WriteString(Limit(message.SenderName, NetConstants.MaxNameLength));
+        writer.WriteString(Limit(message.Text, NetConstants.MaxChatLength));
+        writer.WriteByte(message.Channel);
+        writer.WriteInt32(message.Team);
+        writer.WriteFloat(message.Time);
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeChatMessage(
+        byte[] data,
+        int offset,
+        int length,
+        out NetChatMessage message)
+    {
+        message = null;
+        if (data == null || length < 14)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        string senderId = reader.ReadString(NetConstants.MaxNameLength);
+        string senderName = reader.ReadString(NetConstants.MaxNameLength);
+        string text = reader.ReadString(NetConstants.MaxChatLength);
+        byte channel = reader.ReadByte();
+        int team = reader.ReadInt32();
+        float time = reader.ReadFloat();
+        if (reader.Failed)
+        {
+            return false;
+        }
+        message = new NetChatMessage(senderId, senderName, text, channel, team, time);
+        return true;
+    }
+
+    public static byte[] EncodeSignal(byte signalKind, Vector3 position)
+    {
+        NetWriter writer = new NetWriter(16);
+        writer.WriteByte(signalKind);
+        writer.WriteVector3(position);
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeSignal(
+        byte[] data,
+        int offset,
+        int length,
+        out byte signalKind,
+        out Vector3 position)
+    {
+        signalKind = 0;
+        position = Vector3.zero;
+        if (data == null || length < 13)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        signalKind = reader.ReadByte();
+        position = reader.ReadVector3();
+        return !reader.Failed;
     }
 
     public static byte[] BuildUdpPacket(NetMessageId type, ushort participantKey, byte flags, byte[] payload)

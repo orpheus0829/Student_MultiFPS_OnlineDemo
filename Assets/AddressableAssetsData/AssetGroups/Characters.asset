@@ -185,6 +185,13 @@ MonoBehaviour:
     - type.accessory
     - type.data
     FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 4a9984e3dc2cec14b8f6d36badc97da0
+    m_Address: character.lobby_remote_player
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - type.character
+    - type.prefab
+    FlaggedDuringContentUpdateRestriction: 0
   - m_GUID: 4b9d0b1b8b6cc3541862224040f3defe
     m_Address: weapon.m1911.animator.first_person_character
     m_ReadOnly: 0

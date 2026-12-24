@@ -622,6 +622,97 @@ namespace GunDemo.Tests
             Assert.That(result.Count, Is.Zero);
         }
 
+        [Test]
+        public void LobbyPositionMessagesRoundTrip()
+        {
+            byte[] single = (byte[])Static("NetProtocol", "EncodeLobbyPosition",
+                new Vector3(1.5f, 2.25f, -3.5f), (ushort)1234);
+            object[] singleArgs = { single, 0, single.Length, Vector3.zero, (ushort)0 };
+            Assert.That(Static("NetProtocol", "TryDecodeLobbyPosition", singleArgs), Is.True);
+            Assert.That((Vector3)singleArgs[3], Is.EqualTo(new Vector3(1.5f, 2.25f, -3.5f)));
+            Assert.That(singleArgs[4], Is.EqualTo((ushort)1234));
+
+            ushort wrappedYaw = (ushort)Static("NetProtocol", "QuantizeYaw", -90f);
+            float yawDegrees = (float)Static("NetProtocol", "DequantizeYaw", wrappedYaw);
+            Assert.That(yawDegrees, Is.EqualTo(270f).Within(0.05f));
+            Assert.That(Static("NetProtocol", "QuantizeYaw", 360f), Is.EqualTo((ushort)0));
+
+            Type lobbyPosType = RuntimeType("NetLobbyPosition");
+            IList positions = (IList)Activator.CreateInstance(typeof(List<>).MakeGenericType(lobbyPosType));
+            positions.Add(New("NetLobbyPosition", "host", new Vector3(1f, 0f, 2f), (ushort)100));
+            positions.Add(New("NetLobbyPosition", "p01", new Vector3(-4f, 0f, 5f), (ushort)200));
+            byte[] batch = (byte[])Static("NetProtocol", "EncodeLobbyPosBatch", positions);
+            object[] batchArgs = { batch, 0, batch.Length, null };
+            Assert.That(Static("NetProtocol", "TryDecodeLobbyPosBatch", batchArgs), Is.True);
+            IList decoded = (IList)batchArgs[3];
+            Assert.That(decoded.Count, Is.EqualTo(2));
+            Assert.That(Get(decoded[0], "ParticipantId"), Is.EqualTo("host"));
+            Assert.That((Vector3)Get(decoded[0], "Position"), Is.EqualTo(new Vector3(1f, 0f, 2f)));
+            Assert.That(Get(decoded[1], "ParticipantId"), Is.EqualTo("p01"));
+            Assert.That((Vector3)Get(decoded[1], "Position"), Is.EqualTo(new Vector3(-4f, 0f, 5f)));
+            Assert.That(Get(decoded[1], "Yaw"), Is.EqualTo((ushort)200));
+        }
+
+        [Test]
+        public void AppearanceUpdateRoundTripsAndLimits()
+        {
+            byte[] payload = (byte[])Static("NetProtocol", "EncodeAppearanceUpdate", "character.belle");
+            object[] args = { payload, 0, payload.Length, null };
+            Assert.That(Static("NetProtocol", "TryDecodeAppearanceUpdate", args), Is.True);
+            Assert.That(args[3], Is.EqualTo("character.belle"));
+
+            byte[] longPayload = (byte[])Static("NetProtocol", "EncodeAppearanceUpdate", new string('a', 200));
+            object[] longArgs = { longPayload, 0, longPayload.Length, null };
+            Assert.That(Static("NetProtocol", "TryDecodeAppearanceUpdate", longArgs), Is.True);
+            Assert.That(((string)longArgs[3]).Length, Is.EqualTo(64));
+            Assert.That(Static("NetworkRoomHost", "IsAllowedModelId", "character.belle"), Is.True);
+            Assert.That(Static("NetworkRoomHost", "IsAllowedModelId", "character.unknown"), Is.False);
+        }
+
+        [Test]
+        public void PreparationChatAndSignalMessagesRoundTrip()
+        {
+            object prep = New("NetPreparationStateMessage", true, 4.5f, (byte)3, (byte)5, true, "炼油厂");
+            byte[] prepBytes = (byte[])Static("NetProtocol", "EncodePreparationState", prep);
+            object[] prepArgs = { prepBytes, 0, prepBytes.Length, null };
+            Assert.That(Static("NetProtocol", "TryDecodePreparationState", prepArgs), Is.True);
+            object decodedPrep = prepArgs[3];
+            Assert.That(Get(decodedPrep, "Active"), Is.EqualTo(true));
+            Assert.That((float)Get(decodedPrep, "Remaining"), Is.EqualTo(4.5f).Within(0.001f));
+            Assert.That(Get(decodedPrep, "Inside"), Is.EqualTo((byte)3));
+            Assert.That(Get(decodedPrep, "Total"), Is.EqualTo((byte)5));
+            Assert.That(Get(decodedPrep, "Majority"), Is.EqualTo(true));
+            Assert.That(Get(decodedPrep, "Destination"), Is.EqualTo("炼油厂"));
+
+            byte[] chatSend = (byte[])Static("NetProtocol", "EncodeChatSend", "  大家好  ");
+            object[] chatSendArgs = { chatSend, 0, chatSend.Length, null };
+            Assert.That(Static("NetProtocol", "TryDecodeChatSend", chatSendArgs), Is.True);
+            Assert.That(chatSendArgs[3], Is.EqualTo("大家好"));
+
+            byte[] longSend = (byte[])Static("NetProtocol", "EncodeChatSend", new string('字', 300));
+            object[] longArgs = { longSend, 0, longSend.Length, null };
+            Assert.That(Static("NetProtocol", "TryDecodeChatSend", longArgs), Is.True);
+            Assert.That(((string)longArgs[3]).Length, Is.EqualTo(200));
+
+            object chat = New("NetChatMessage", "p01", "玩家0001", "集合", (byte)0, 2, 12.5f);
+            byte[] chatBytes = (byte[])Static("NetProtocol", "EncodeChatMessage", chat);
+            object[] chatArgs = { chatBytes, 0, chatBytes.Length, null };
+            Assert.That(Static("NetProtocol", "TryDecodeChatMessage", chatArgs), Is.True);
+            object decodedChat = chatArgs[3];
+            Assert.That(Get(decodedChat, "SenderId"), Is.EqualTo("p01"));
+            Assert.That(Get(decodedChat, "SenderName"), Is.EqualTo("玩家0001"));
+            Assert.That(Get(decodedChat, "Text"), Is.EqualTo("集合"));
+            Assert.That(Get(decodedChat, "Channel"), Is.EqualTo((byte)0));
+            Assert.That(Get(decodedChat, "Team"), Is.EqualTo(2));
+            Assert.That((float)Get(decodedChat, "Time"), Is.EqualTo(12.5f).Within(0.001f));
+
+            byte[] signal = (byte[])Static("NetProtocol", "EncodeSignal", (byte)3, new Vector3(1f, 2f, 3f));
+            object[] signalArgs = { signal, 0, signal.Length, (byte)0, Vector3.zero };
+            Assert.That(Static("NetProtocol", "TryDecodeSignal", signalArgs), Is.True);
+            Assert.That(signalArgs[3], Is.EqualTo((byte)3));
+            Assert.That((Vector3)signalArgs[4], Is.EqualTo(new Vector3(1f, 2f, 3f)));
+        }
+
         private static Type RuntimeType(string name)
         {
             Type type = Type.GetType(name + ", Assembly-CSharp");

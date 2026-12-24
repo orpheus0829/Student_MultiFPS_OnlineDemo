@@ -109,6 +109,8 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
     public event Action<NetworkParticipant, NetDisconnectReason> ParticipantRemoved;
     public event Action<NetworkParticipant, NetPacket> HostPacketReceived;
     public event Action<NetPacket> ClientPacketReceived;
+    public event Action<NetworkParticipant, NetUdpPacket> HostUdpPacketReceived;
+    public event Action<NetUdpPacket> ClientUdpPacketReceived;
 
     protected override void Awake()
     {
@@ -119,6 +121,8 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
         }
         _browser.Changed += HandleBrowserChanged;
         _publicIpProbe.Completed += HandlePublicIpProbeCompleted;
+        gameObject.AddComponent<LobbyAvatarSpawner>();
+        gameObject.AddComponent<LobbyMovementRelay>();
     }
 
     private void OnDestroy()
@@ -292,6 +296,7 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
         _host.ParticipantJoined += HandleHostParticipantJoined;
         _host.ParticipantRemoved += HandleHostParticipantRemoved;
         _host.PacketReceived += HandleHostPacketReceived;
+        _host.UdpPacketReceived += HandleHostUdpPacketReceived;
 
         _roomName = trimmedName;
         _roomAddress = advertiseAddress;
@@ -450,6 +455,46 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
         _host.SendTo(participant, type, payload);
     }
 
+    public bool SendUdpToHost(NetMessageId type, byte[] payload)
+    {
+        if (_role != NetworkRole.Client || _client == null)
+        {
+            return false;
+        }
+        return _client.SendUdp(type, payload);
+    }
+
+    public bool SendUdpToParticipant(NetworkParticipant participant, NetMessageId type, byte[] payload)
+    {
+        if (_role != NetworkRole.Host || _host == null)
+        {
+            return false;
+        }
+        return _host.SendUdpTo(participant, type, payload);
+    }
+
+    public void BroadcastUdp(NetMessageId type, byte[] payload)
+    {
+        if (_role != NetworkRole.Host || _host == null)
+        {
+            return;
+        }
+        _host.BroadcastUdp(type, payload);
+    }
+
+    public void UpdateParticipantLatency(string participantId, ushort latencyMs)
+    {
+        if (_role != NetworkRole.Host || _host == null)
+        {
+            return;
+        }
+        NetworkParticipant participant = _host.FindParticipant(participantId);
+        if (participant != null)
+        {
+            participant.LatencyMs = latencyMs;
+        }
+    }
+
     public static bool TrySelectLanAddress(out IPAddress address)
     {
         return LocalAddressCollector.TrySelectPreferred(out address);
@@ -549,6 +594,7 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
         _client.Disconnected += HandleClientDisconnected;
         _client.RosterUpdated += HandleClientRosterUpdated;
         _client.PacketReceived += HandleClientPacketReceived;
+        _client.UdpPacketReceived += HandleClientUdpPacketReceived;
     }
 
     private void DetachClient()
@@ -563,6 +609,7 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
         _client.Disconnected -= HandleClientDisconnected;
         _client.RosterUpdated -= HandleClientRosterUpdated;
         _client.PacketReceived -= HandleClientPacketReceived;
+        _client.UdpPacketReceived -= HandleClientUdpPacketReceived;
         _client.Dispose();
         _client = null;
     }
@@ -578,6 +625,7 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
         _host.ParticipantJoined -= HandleHostParticipantJoined;
         _host.ParticipantRemoved -= HandleHostParticipantRemoved;
         _host.PacketReceived -= HandleHostPacketReceived;
+        _host.UdpPacketReceived -= HandleHostUdpPacketReceived;
         _host.Dispose();
         _host = null;
     }
@@ -783,6 +831,16 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
     private void HandleClientPacketReceived(NetPacket packet)
     {
         ClientPacketReceived?.Invoke(packet);
+    }
+
+    private void HandleHostUdpPacketReceived(NetworkParticipant participant, NetUdpPacket packet)
+    {
+        HostUdpPacketReceived?.Invoke(participant, packet);
+    }
+
+    private void HandleClientUdpPacketReceived(NetUdpPacket packet)
+    {
+        ClientUdpPacketReceived?.Invoke(packet);
     }
 
     private static string DescribeRoomCodeError(RoomCodeError error)

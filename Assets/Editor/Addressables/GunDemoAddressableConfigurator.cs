@@ -158,6 +158,14 @@ public static class GunDemoAddressableConfigurator
             report);
         Register(
             settings,
+            groups[CharactersGroup],
+            "Assets/Prefabs/Characters/LobbyRemotePlayer.prefab",
+            "character.lobby_remote_player",
+            new[] { "type.prefab", "type.character" },
+            configuredGuids,
+            report);
+        Register(
+            settings,
             groups[LocalCommonGroup],
             PostGameStagePath,
             PostGameStageAddress,

@@ -33,6 +33,13 @@ public sealed class NetworkRoomClient : IDisposable
     private string _appVersion = string.Empty;
     private ulong _clientNonce;
     private bool _disconnectRaised;
+    private UdpChannel _udpChannel;
+    private IPEndPoint _hostUdpEndPoint;
+    private IPAddress _hostAddress;
+    private int _hostPort;
+    private bool _udpBound;
+    private float _udpBindTimer;
+    private int _udpBindAttempts;
 
     public NetClientState State { get { return _state; } }
 
@@ -48,6 +55,8 @@ public sealed class NetworkRoomClient : IDisposable
 
     public IReadOnlyList<NetParticipantEntry> Roster { get { return _roster; } }
 
+    public bool IsUdpBound { get { return _udpBound; } }
+
     public NetConnection Connection { get { return _connection; } }
 
     public event Action Joined;
@@ -56,6 +65,7 @@ public sealed class NetworkRoomClient : IDisposable
     public event Action<NetDisconnectReason> Disconnected;
     public event Action RosterUpdated;
     public event Action<NetPacket> PacketReceived;
+    public event Action<NetUdpPacket> UdpPacketReceived;
 
     public bool BeginConnect(
         IPAddress address,
@@ -76,6 +86,8 @@ public sealed class NetworkRoomClient : IDisposable
         _modelId = modelId ?? string.Empty;
         _appVersion = appVersion ?? string.Empty;
         _clientNonce = clientNonce;
+        _hostAddress = address;
+        _hostPort = port;
         _state = NetClientState.Connecting;
         _ = ConnectRoutineAsync(address, port);
         return true;
@@ -128,6 +140,7 @@ public sealed class NetworkRoomClient : IDisposable
             {
                 return;
             }
+            PollUdp(deltaTime);
             if (_connection == null || _connection.IsClosed ||
                 NetTime.NowMs - _connection.LastReceiveMs > (long)(NetConstants.HeartbeatTimeout * 1000f))
             {
@@ -146,6 +159,16 @@ public sealed class NetworkRoomClient : IDisposable
             return false;
         }
         return _connection.Send(type, payload);
+    }
+
+    public bool SendUdp(NetMessageId type, byte[] payload)
+    {
+        if (_udpChannel == null || _hostUdpEndPoint == null)
+        {
+            return false;
+        }
+        byte[] packet = NetProtocol.BuildUdpPacket(type, _udpKey, 0, payload);
+        return _udpChannel.Send(packet, _hostUdpEndPoint);
     }
 
     public void Disconnect()
@@ -230,6 +253,7 @@ public sealed class NetworkRoomClient : IDisposable
                     _state = NetClientState.Joined;
                     _heartbeatTimer = 0f;
                     _disconnectRaised = false;
+                    BeginUdp();
                     Joined?.Invoke();
                     return true;
                 case NetMessageId.Rejected:
@@ -287,6 +311,83 @@ public sealed class NetworkRoomClient : IDisposable
         ConnectFailed?.Invoke(message);
     }
 
+    private void BeginUdp()
+    {
+        CloseUdp();
+        if (_hostAddress == null || _hostPort <= 0)
+        {
+            return;
+        }
+        _udpChannel = new UdpChannel();
+        if (!_udpChannel.BindEphemeral())
+        {
+            _udpChannel = null;
+            return;
+        }
+        _hostUdpEndPoint = new IPEndPoint(_hostAddress, _hostPort);
+        _udpBound = false;
+        _udpBindTimer = 0f;
+        _udpBindAttempts = 0;
+        SendUdpBind();
+    }
+
+    private void SendUdpBind()
+    {
+        if (_udpChannel == null || _hostUdpEndPoint == null)
+        {
+            return;
+        }
+        byte[] payload = NetProtocol.EncodeUdpBind(_udpKey, _localParticipantId);
+        byte[] packet = NetProtocol.BuildUdpPacket(NetMessageId.UdpBind, _udpKey, 0, payload);
+        _udpChannel.Send(packet, _hostUdpEndPoint);
+        _udpBindAttempts++;
+        _udpBindTimer = 0.5f;
+    }
+
+    private void PollUdp(float deltaTime)
+    {
+        if (_udpChannel == null)
+        {
+            return;
+        }
+        while (_udpChannel.TryReceive(out UdpDatagram datagram))
+        {
+            if (!NetProtocol.TryParseUdpPacket(datagram.Data, datagram.Length, out NetUdpPacket packet))
+            {
+                continue;
+            }
+            if (packet.ParticipantKey != _udpKey)
+            {
+                continue;
+            }
+            if (packet.Type == NetMessageId.UdpBindAck)
+            {
+                _udpBound = true;
+                continue;
+            }
+            UdpPacketReceived?.Invoke(packet);
+        }
+        if (!_udpBound && _udpBindAttempts < 8)
+        {
+            _udpBindTimer -= deltaTime;
+            if (_udpBindTimer <= 0f)
+            {
+                SendUdpBind();
+            }
+        }
+    }
+
+    private void CloseUdp()
+    {
+        _udpBound = false;
+        _hostUdpEndPoint = null;
+        if (_udpChannel != null)
+        {
+            _udpChannel.Close();
+            _udpChannel = null;
+        }
+    }
+
     private void SendHeartbeat(float deltaTime)
     {
         _heartbeatTimer -= deltaTime;
@@ -311,6 +412,7 @@ public sealed class NetworkRoomClient : IDisposable
 
     private void CloseInternal()
     {
+        CloseUdp();
         if (_pendingConnection != null)
         {
             _pendingConnection.Close();
@@ -332,6 +434,8 @@ public sealed class NetworkRoomClient : IDisposable
         _roomName = string.Empty;
         _phase = NetRoomPhase.Lobby;
         _udpKey = 0;
+        _hostAddress = null;
+        _hostPort = 0;
         _roster.Clear();
         _disconnectRaised = false;
     }

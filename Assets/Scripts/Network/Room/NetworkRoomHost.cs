@@ -1,9 +1,18 @@
 using System;
 using System.Collections.Generic;
+using System.Net;
 using UnityEngine;
 
 public sealed class NetworkRoomHost : IDisposable
 {
+    private static readonly string[] AllowedModelIds =
+    {
+        "character.anbi",
+        "character.ellen",
+        "character.zhuyuan",
+        "character.belle"
+    };
+
     private readonly TcpUdpTransport _transport = new TcpUdpTransport();
     private readonly List<NetworkParticipant> _participants = new List<NetworkParticipant>();
     private readonly Dictionary<int, NetConnection> _pendingConnections = new Dictionary<int, NetConnection>();
@@ -43,6 +52,23 @@ public sealed class NetworkRoomHost : IDisposable
     public event Action<NetworkParticipant> ParticipantJoined;
     public event Action<NetworkParticipant, NetDisconnectReason> ParticipantRemoved;
     public event Action<NetworkParticipant, NetPacket> PacketReceived;
+    public event Action<NetworkParticipant, NetUdpPacket> UdpPacketReceived;
+
+    public static bool IsAllowedModelId(string modelId)
+    {
+        if (string.IsNullOrWhiteSpace(modelId))
+        {
+            return false;
+        }
+        for (int i = 0; i < AllowedModelIds.Length; i++)
+        {
+            if (string.Equals(AllowedModelIds[i], modelId, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
 
     public NetworkRoomHost(string hostDisplayName, string hostModelId)
     {
@@ -95,6 +121,7 @@ public sealed class NetworkRoomHost : IDisposable
         AcceptNewConnections();
         PollPendingConnections();
         PollParticipants();
+        PollUdp();
         RemoveDisconnectedParticipants();
         SendHeartbeats(deltaTime);
     }
@@ -127,6 +154,40 @@ public sealed class NetworkRoomHost : IDisposable
             return;
         }
         participant.Connection.Send(type, payload);
+    }
+
+    public bool SendUdpTo(NetworkParticipant participant, NetMessageId type, byte[] payload)
+    {
+        if (participant == null || participant.IsHost || participant.UdpEndPoint == null)
+        {
+            return false;
+        }
+        UdpChannel udp = _transport.Udp;
+        if (udp == null)
+        {
+            return false;
+        }
+        byte[] packet = NetProtocol.BuildUdpPacket(type, participant.Key, 0, payload);
+        return udp.Send(packet, participant.UdpEndPoint);
+    }
+
+    public void BroadcastUdp(NetMessageId type, byte[] payload)
+    {
+        UdpChannel udp = _transport.Udp;
+        if (udp == null)
+        {
+            return;
+        }
+        for (int i = 0; i < _participants.Count; i++)
+        {
+            NetworkParticipant participant = _participants[i];
+            if (participant.IsHost || participant.UdpEndPoint == null)
+            {
+                continue;
+            }
+            byte[] packet = NetProtocol.BuildUdpPacket(type, participant.Key, 0, payload);
+            udp.Send(packet, participant.UdpEndPoint);
+        }
     }
 
     public void BroadcastRoster()
@@ -398,6 +459,83 @@ public sealed class NetworkRoomHost : IDisposable
         ParticipantJoined?.Invoke(participant);
     }
 
+    private void HandleAppearanceUpdate(NetworkParticipant participant, NetPacket packet)
+    {
+        if (!NetProtocol.TryDecodeAppearanceUpdate(packet.Payload, 0, packet.Payload.Length, out string modelId))
+        {
+            return;
+        }
+        if (!IsAllowedModelId(modelId))
+        {
+            return;
+        }
+        if (string.Equals(participant.ModelId, modelId, StringComparison.Ordinal))
+        {
+            return;
+        }
+        participant.SetModelId(modelId);
+        BroadcastRoster();
+    }
+
+    private void PollUdp()
+    {
+        UdpChannel udp = _transport.Udp;
+        if (udp == null)
+        {
+            return;
+        }
+        while (udp.TryReceive(out UdpDatagram datagram))
+        {
+            if (!NetProtocol.TryParseUdpPacket(datagram.Data, datagram.Length, out NetUdpPacket packet))
+            {
+                continue;
+            }
+            if (packet.Type == NetMessageId.UdpBind)
+            {
+                HandleUdpBind(datagram.Sender, packet);
+                continue;
+            }
+            NetworkParticipant participant = FindParticipantByKey(packet.ParticipantKey);
+            if (participant == null || participant.IsHost || participant.UdpEndPoint == null)
+            {
+                continue;
+            }
+            if (!participant.UdpEndPoint.Equals(datagram.Sender))
+            {
+                continue;
+            }
+            UdpPacketReceived?.Invoke(participant, packet);
+        }
+    }
+
+    private void HandleUdpBind(IPEndPoint sender, NetUdpPacket packet)
+    {
+        if (!NetProtocol.TryDecodeUdpBind(packet.Payload, 0, packet.Payload.Length,
+                out ushort key, out string participantId))
+        {
+            return;
+        }
+        if (key != packet.ParticipantKey)
+        {
+            return;
+        }
+        NetworkParticipant participant = FindParticipantByKey(key);
+        if (participant == null || participant.IsHost ||
+            !string.Equals(participant.ParticipantId, participantId, StringComparison.Ordinal))
+        {
+            return;
+        }
+        participant.UdpEndPoint = sender;
+        UdpChannel udp = _transport.Udp;
+        if (udp == null)
+        {
+            return;
+        }
+        byte[] ack = NetProtocol.BuildUdpPacket(
+            NetMessageId.UdpBindAck, key, 0, NetProtocol.EncodeUdpBindAck(key));
+        udp.Send(ack, sender);
+    }
+
     private void RejectConnection(NetConnection connection, NetRejectReason reason)
     {
         connection.Send(NetMessageId.Rejected, NetProtocol.EncodeRejected(reason));
@@ -426,6 +564,11 @@ public sealed class NetworkRoomHost : IDisposable
                 {
                     left = true;
                     break;
+                }
+                if (packet.Type == NetMessageId.AppearanceUpdate)
+                {
+                    HandleAppearanceUpdate(participant, packet);
+                    continue;
                 }
                 PacketReceived?.Invoke(participant, packet);
             }
