@@ -445,7 +445,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
             }
             ParticipantStatChanged?.Invoke(participant);
         }
-        if (snapshot.State <= (byte)MatchState.Countdown)
+        if (snapshot.State <= (byte)MatchState.RoundOver)
         {
             SetState((MatchState)snapshot.State);
         }
@@ -600,7 +600,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
 
     public void ApplyNetworkState(byte state)
     {
-        if (!_networkMirror || state > (byte)MatchState.Countdown)
+        if (!_networkMirror || state > (byte)MatchState.RoundOver)
         {
             return;
         }

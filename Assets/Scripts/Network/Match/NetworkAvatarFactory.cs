@@ -37,10 +37,13 @@ public sealed class NetworkAvatarFactory : MonoBehaviour
 
     private void Update()
     {
-        DriveSpawnedAnimations();
         if (_manager == null || _manager.State != NetworkState.InMatch)
         {
             return;
+        }
+        if (_manager.IsHost)
+        {
+            DriveSpawnedAnimations();
         }
         if (Time.unscaledTime < _nextSync)
         {
