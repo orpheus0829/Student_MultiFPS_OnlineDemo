@@ -182,25 +182,56 @@ public sealed class MatchSetupService
 
     public bool SwapWithLocalPlayer(string participantId)
     {
+        MatchSetupDraft.Slot localPlayer = FindLocalPlayer();
+        if (localPlayer == null)
+        {
+            return false;
+        }
+        return SwapParticipants(localPlayer.ParticipantId, participantId);
+    }
+
+    public bool SwapParticipants(string firstId, string secondId)
+    {
         if (!CanMutate() || !Draft.Mode)
         {
             return false;
         }
-
-        MatchSetupDraft.Slot target = Draft.Find(participantId);
-        MatchSetupDraft.Slot localPlayer = FindLocalPlayer();
-        if (target == null || localPlayer == null || target == localPlayer)
+        MatchSetupDraft.Slot first = Draft.Find(firstId);
+        MatchSetupDraft.Slot second = Draft.Find(secondId);
+        if (first == null || second == null || first == second)
         {
             return false;
         }
+        int firstIndex = Draft.MutableSlots.IndexOf(first);
+        int secondIndex = Draft.MutableSlots.IndexOf(second);
+        int firstTeam = first.Team;
+        first.Team = second.Team;
+        second.Team = firstTeam;
+        Draft.MutableSlots[firstIndex] = second;
+        Draft.MutableSlots[secondIndex] = first;
+        Changed?.Invoke();
+        return true;
+    }
 
-        int localIndex = Draft.MutableSlots.IndexOf(localPlayer);
-        int targetIndex = Draft.MutableSlots.IndexOf(target);
-        int localTeam = localPlayer.Team;
-        localPlayer.Team = target.Team;
-        target.Team = localTeam;
-        Draft.MutableSlots[localIndex] = target;
-        Draft.MutableSlots[targetIndex] = localPlayer;
+    public bool MoveToTeam(string participantId, int team)
+    {
+        if (!CanMutate() || !Draft.Mode || Draft.Mode.Kind == ModeKind.Solo ||
+            team < 0 || team >= Draft.Mode.TeamCount)
+        {
+            return false;
+        }
+        MatchSetupDraft.Slot slot = Draft.Find(participantId);
+        if (slot == null)
+        {
+            return false;
+        }
+        if (slot.Team != team && TeamCount(team) >= Draft.Mode.TeamSize)
+        {
+            return false;
+        }
+        slot.Team = team;
+        Draft.MutableSlots.Remove(slot);
+        Draft.MutableSlots.Add(slot);
         Changed?.Invoke();
         return true;
     }

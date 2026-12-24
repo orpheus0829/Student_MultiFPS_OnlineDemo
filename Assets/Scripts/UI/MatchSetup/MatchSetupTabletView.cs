@@ -80,6 +80,7 @@ public sealed class MatchSetupTabletView : MonoBehaviour
     private bool _fillAi;
     private bool _handlesLocalInput = true;
     private Page _page;
+    private GameObject _dragGhost;
 
     public string CurrentPageName { get { return _page.ToString(); } }
 
@@ -114,6 +115,7 @@ public sealed class MatchSetupTabletView : MonoBehaviour
             return;
         }
         CloseContextMenuFromOutsideClick();
+        UpdateDragGhost();
         if (_handlesLocalInput && InputMgr.instance &&
             InputMgr.instance.WasPressedThisFrame(GJInputAction.Settings))
         {
@@ -297,6 +299,8 @@ public sealed class MatchSetupTabletView : MonoBehaviour
                 : slot.Team == PoliceTeam ? _bluePlayerColor : _redPlayerColor;
             item.BindPlayer(slot, color, _playerSilhouette, solo);
             item.Selected += SelectRosterItem;
+            item.DragBegan += HandleDragBegan;
+            item.DragEnded += HandleDragEnded;
             item.gameObject.SetActive(true);
             _rosterItems.Add(item);
         }
@@ -338,8 +342,133 @@ public sealed class MatchSetupTabletView : MonoBehaviour
         plus.gameObject.SetActive(false);
         plus.BindPlus(team, color);
         plus.Selected += SelectRosterItem;
+        plus.DragBegan += HandleDragBegan;
+        plus.DragEnded += HandleDragEnded;
         plus.gameObject.SetActive(true);
         _rosterItems.Add(plus);
+    }
+
+    private void HandleDragBegan(MatchSetupRosterItemView item, Vector2 screenPosition)
+    {
+        if (!item || item.IsPlus || item.Slot == null || _service == null)
+        {
+            return;
+        }
+        SetContextVisible(false);
+        CreateDragGhost(item.Slot.DisplayName);
+    }
+
+    private void HandleDragEnded(MatchSetupRosterItemView item, Vector2 screenPosition)
+    {
+        DestroyDragGhost();
+        if (!item || item.IsPlus || item.Slot == null || _service == null)
+        {
+            return;
+        }
+        Camera eventCamera = ResolveEventCamera();
+        MatchSetupRosterItemView target = ResolveDropItem(screenPosition, eventCamera, item);
+        if (target && target.Slot != null)
+        {
+            _service.SwapParticipants(item.Slot.ParticipantId, target.Slot.ParticipantId);
+            return;
+        }
+        int team = ResolveDropTeam(screenPosition, eventCamera);
+        if (team >= 0)
+        {
+            _service.MoveToTeam(item.Slot.ParticipantId, team);
+        }
+    }
+
+    private void CreateDragGhost(string displayName)
+    {
+        DestroyDragGhost();
+        Transform parent = _contextMenu ? _contextMenu.parent : transform;
+        Image image = NetworkUiFactory.CreateImage(parent, "拖拽中的玩家",
+            new Color32(212, 176, 92, 235));
+        RectTransform rect = image.rectTransform;
+        NetworkUiFactory.Place(rect, new Vector2(0.5f, 0.5f),
+            new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(220f, 48f));
+        TMP_Text label = NetworkUiFactory.CreateText(rect, "文字",
+            string.IsNullOrWhiteSpace(displayName) ? "玩家" : displayName,
+            22f, new Color32(24, 26, 32, 255), TextAlignmentOptions.Center);
+        NetworkUiFactory.Stretch(label.rectTransform, 4f, 2f, 4f, 2f);
+        _dragGhost = image.gameObject;
+    }
+
+    private void UpdateDragGhost()
+    {
+        if (!_dragGhost || Mouse.current == null)
+        {
+            return;
+        }
+        RectTransform rect = _dragGhost.transform as RectTransform;
+        RectTransform parent = rect ? rect.parent as RectTransform : null;
+        if (!rect || !parent)
+        {
+            return;
+        }
+        if (RectTransformUtility.ScreenPointToLocalPointInRectangle(
+            parent, Mouse.current.position.ReadValue(), ResolveEventCamera(),
+            out Vector2 local))
+        {
+            rect.anchoredPosition = local;
+        }
+    }
+
+    private void DestroyDragGhost()
+    {
+        if (_dragGhost)
+        {
+            Destroy(_dragGhost);
+            _dragGhost = null;
+        }
+    }
+
+    private Camera ResolveEventCamera()
+    {
+        Canvas canvas = _contextMenu
+            ? _contextMenu.GetComponentInParent<Canvas>()
+            : GetComponentInParent<Canvas>();
+        return canvas && canvas.renderMode != RenderMode.ScreenSpaceOverlay
+            ? canvas.worldCamera : null;
+    }
+
+    private MatchSetupRosterItemView ResolveDropItem(Vector2 screenPosition,
+        Camera eventCamera, MatchSetupRosterItemView source)
+    {
+        for (int i = 0; i < _rosterItems.Count; i++)
+        {
+            MatchSetupRosterItemView candidate = _rosterItems[i];
+            if (!candidate || candidate == source || candidate.IsPlus ||
+                candidate.Slot == null || !candidate.gameObject.activeInHierarchy)
+            {
+                continue;
+            }
+            RectTransform rect = candidate.transform as RectTransform;
+            if (rect && RectTransformUtility.RectangleContainsScreenPoint(
+                rect, screenPosition, eventCamera))
+            {
+                return candidate;
+            }
+        }
+        return null;
+    }
+
+    private int ResolveDropTeam(Vector2 screenPosition, Camera eventCamera)
+    {
+        if (_blueContent && _blueContent.gameObject.activeInHierarchy &&
+            RectTransformUtility.RectangleContainsScreenPoint(
+                _blueContent, screenPosition, eventCamera))
+        {
+            return PoliceTeam;
+        }
+        if (_redContent && _redContent.gameObject.activeInHierarchy &&
+            RectTransformUtility.RectangleContainsScreenPoint(
+                _redContent, screenPosition, eventCamera))
+        {
+            return BanditTeam;
+        }
+        return -1;
     }
 
     private void SelectRosterItem(MatchSetupRosterItemView item, Vector2 screenPosition)
@@ -637,10 +766,14 @@ public sealed class MatchSetupTabletView : MonoBehaviour
         {
             if (_rosterItems[i])
             {
+                _rosterItems[i].Selected -= SelectRosterItem;
+                _rosterItems[i].DragBegan -= HandleDragBegan;
+                _rosterItems[i].DragEnded -= HandleDragEnded;
                 Destroy(_rosterItems[i].gameObject);
             }
         }
         _rosterItems.Clear();
+        DestroyDragGhost();
     }
 
     private void HandlePresentationClosed()
