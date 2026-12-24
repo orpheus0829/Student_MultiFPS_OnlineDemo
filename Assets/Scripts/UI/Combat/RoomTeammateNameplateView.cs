@@ -13,12 +13,16 @@ public sealed class RoomTeammateNameplateView : MonoBehaviour
     [SerializeField, InspectorName("缩放距离范围")] private Vector2 _scaleDistanceRange = new Vector2(2f, 30f);
     [SerializeField, InspectorName("近处整体缩放")] private float _nearScale = 1.15f;
     [SerializeField, InspectorName("远处整体缩放")] private float _farScale = 0.55f;
+    [SerializeField, InspectorName("建筑遮挡层")] private LayerMask _occlusionMask = ~0;
+    [SerializeField, Min(0f), InspectorName("遮挡检测间隔")] private float _occlusionInterval = 0.05f;
 
     private PlayerInfo _playerInfo;
     private CharacterHealth _health;
     private GameObject _playerObject;
     private Camera _camera;
     private bool _friendly = true;
+    private bool _occluded;
+    private float _nextOcclusionCheck;
 
     public void SetSideColor(bool friendly)
     {
@@ -69,12 +73,25 @@ public sealed class RoomTeammateNameplateView : MonoBehaviour
             return;
         }
 
-        Vector3 screenPosition = _camera.WorldToScreenPoint(
-            ResolveHeadPosition(_playerObject) + _headOffset);
+        Vector3 worldHead = ResolveHeadPosition(_playerObject) + _headOffset;
+        Vector3 screenPosition = _camera.WorldToScreenPoint(worldHead);
         bool visible = (!_health || !_health.IsDead) &&
             screenPosition.z > 0f &&
             screenPosition.x > -100f && screenPosition.x < Screen.width + 100f &&
             screenPosition.y > -100f && screenPosition.y < Screen.height + 100f;
+        if (visible && !_friendly)
+        {
+            if (Time.unscaledTime >= _nextOcclusionCheck)
+            {
+                _nextOcclusionCheck = Time.unscaledTime + _occlusionInterval;
+                _occluded = IsOccluded(worldHead);
+            }
+            visible = !_occluded;
+        }
+        else
+        {
+            _occluded = false;
+        }
         if (_contentRoot)
         {
             _contentRoot.gameObject.SetActive(visible);
@@ -112,6 +129,42 @@ public sealed class RoomTeammateNameplateView : MonoBehaviour
             RectTransform fillRect = _healthFill.rectTransform;
             fillRect.anchorMax = new Vector2(normalized, fillRect.anchorMax.y);
         }
+    }
+
+    private bool IsOccluded(Vector3 worldTarget)
+    {
+        Vector3 origin = _camera.transform.position;
+        Vector3 delta = worldTarget - origin;
+        float distance = delta.magnitude;
+        if (distance <= 0.01f)
+        {
+            return false;
+        }
+        RaycastHit[] hits = Physics.RaycastAll(origin, delta / distance, distance,
+            _occlusionMask, QueryTriggerInteraction.Ignore);
+        int bodyLayer = LayerMask.NameToLayer("ThirdPersonBody");
+        int armsLayer = LayerMask.NameToLayer("FirstPersonArms");
+        int presentationLayer = LayerMask.NameToLayer("PostGamePresentation");
+        for (int i = 0; i < hits.Length; i++)
+        {
+            Collider collider = hits[i].collider;
+            if (!collider || collider.isTrigger)
+            {
+                continue;
+            }
+            int layer = collider.gameObject.layer;
+            if (layer == bodyLayer || layer == armsLayer || layer == presentationLayer)
+            {
+                continue;
+            }
+            if (collider.transform.IsChildOf(_playerObject.transform) ||
+                collider.GetComponentInParent<PlayerInfo>())
+            {
+                continue;
+            }
+            return true;
+        }
+        return false;
     }
 
     private static Vector3 ResolveHeadPosition(GameObject player)
