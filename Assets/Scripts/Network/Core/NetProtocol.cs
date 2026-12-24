@@ -738,6 +738,36 @@ public sealed class NetKillEventMessage
     }
 }
 
+public sealed class NetDamageAppliedMessage
+{
+    public byte InstigatorSlot { get; }
+    public byte TargetSlot { get; }
+    public byte BodyPart { get; }
+    public byte KillReasons { get; }
+    public int AwardedScore { get; }
+    public float AppliedDamage { get; }
+    public string SourceId { get; }
+    public string SourceName { get; }
+    public string SourceIconId { get; }
+    public bool WasKill { get; }
+
+    public NetDamageAppliedMessage(byte instigatorSlot, byte targetSlot, byte bodyPart,
+        byte killReasons, int awardedScore, float appliedDamage, string sourceId,
+        string sourceName, string sourceIconId, bool wasKill)
+    {
+        InstigatorSlot = instigatorSlot;
+        TargetSlot = targetSlot;
+        BodyPart = bodyPart;
+        KillReasons = killReasons;
+        AwardedScore = awardedScore;
+        AppliedDamage = appliedDamage;
+        SourceId = sourceId ?? string.Empty;
+        SourceName = sourceName ?? string.Empty;
+        SourceIconId = sourceIconId ?? string.Empty;
+        WasKill = wasKill;
+    }
+}
+
 public sealed class NetChatMessage
 {
     public string SenderId { get; }
@@ -1947,6 +1977,53 @@ public static class NetProtocol
         }
         message = new NetKillEventMessage(killerSlot, victimSlot, weaponId,
             weaponName, wasHeadshot, weaponCategory, roundIndex);
+        return true;
+    }
+
+    public static byte[] EncodeDamageApplied(NetDamageAppliedMessage message)
+    {
+        NetWriter writer = new NetWriter(128);
+        writer.WriteByte(message.InstigatorSlot);
+        writer.WriteByte(message.TargetSlot);
+        writer.WriteByte(message.BodyPart);
+        writer.WriteByte(message.KillReasons);
+        writer.WriteBool(message.WasKill);
+        writer.WriteInt32(message.AwardedScore);
+        writer.WriteFloat(message.AppliedDamage);
+        writer.WriteString(Limit(message.SourceId, 64));
+        writer.WriteString(Limit(message.SourceName, NetConstants.MaxNameLength));
+        writer.WriteString(Limit(message.SourceIconId, 128));
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeDamageApplied(
+        byte[] data,
+        int offset,
+        int length,
+        out NetDamageAppliedMessage message)
+    {
+        message = null;
+        if (data == null || length < 4)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        byte instigatorSlot = reader.ReadByte();
+        byte targetSlot = reader.ReadByte();
+        byte bodyPart = reader.ReadByte();
+        byte killReasons = reader.ReadByte();
+        bool wasKill = reader.ReadBool();
+        int awardedScore = reader.ReadInt32();
+        float appliedDamage = reader.ReadFloat();
+        string sourceId = reader.ReadString(64);
+        string sourceName = reader.ReadString(NetConstants.MaxNameLength);
+        string sourceIconId = reader.ReadString(128);
+        if (reader.Failed || awardedScore < 0 || appliedDamage < 0f || appliedDamage > 10000f)
+        {
+            return false;
+        }
+        message = new NetDamageAppliedMessage(instigatorSlot, targetSlot, bodyPart,
+            killReasons, awardedScore, appliedDamage, sourceId, sourceName, sourceIconId, wasKill);
         return true;
     }
 

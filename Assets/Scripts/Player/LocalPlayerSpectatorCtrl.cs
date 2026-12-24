@@ -45,6 +45,8 @@ public sealed class LocalPlayerSpectatorCtrl : MonoBehaviour
     private PlayerInfo _lastDeadControlledInfo;
     private readonly Dictionary<CharacterHealth, DamageParts> _damageByTarget =
         new Dictionary<CharacterHealth, DamageParts>();
+    private readonly Dictionary<CharacterHealth, DeathSource> _pendingDeathSources =
+        new Dictionary<CharacterHealth, DeathSource>();
 
     private sealed class DamageParts
     {
@@ -58,6 +60,12 @@ public sealed class LocalPlayerSpectatorCtrl : MonoBehaviour
             else if (part == BodyPart.UpperBody) Upper += damage;
             else if (part == BodyPart.LowerBody) Lower += damage;
         }
+    }
+
+    private sealed class DeathSource
+    {
+        public PlayerInfo Instigator;
+        public string SourceIconId;
     }
 
     public MatchParticipant HomeParticipant { get { return _homeParticipant; } }
@@ -90,6 +98,7 @@ public sealed class LocalPlayerSpectatorCtrl : MonoBehaviour
         _overlay?.HideImmediate();
         _deathDamageCard?.Hide();
         _damageByTarget.Clear();
+        _pendingDeathSources.Clear();
         CombatDamage.DamageResolved -= HandleDamageResolved;
     }
 
@@ -219,6 +228,7 @@ public sealed class LocalPlayerSpectatorCtrl : MonoBehaviour
         _overlay?.HideImmediate();
         _deathDamageCard?.Hide();
         _damageByTarget.Clear();
+        _pendingDeathSources.Clear();
         _moveHeld = false;
         _state = SpectatorState.Possessing;
     }
@@ -246,6 +256,7 @@ public sealed class LocalPlayerSpectatorCtrl : MonoBehaviour
         {
             _match.RoundStateChanged += HandleRoundStateChanged;
             _match.RosterChanged += HandleRosterChanged;
+            _match.NetworkDamageApplied += HandleNetworkDamageApplied;
             ResolveHomeParticipant();
         }
     }
@@ -256,6 +267,7 @@ public sealed class LocalPlayerSpectatorCtrl : MonoBehaviour
         {
             _match.RoundStateChanged -= HandleRoundStateChanged;
             _match.RosterChanged -= HandleRosterChanged;
+            _match.NetworkDamageApplied -= HandleNetworkDamageApplied;
         }
         _match = null;
         _homeParticipant = null;
@@ -368,6 +380,7 @@ public sealed class LocalPlayerSpectatorCtrl : MonoBehaviour
         _controlledParticipant = null;
         _state = SpectatorState.HomeDeathCamera;
         _overlay?.HideImmediate();
+        ShowPendingDeathDamage(_homeHealth);
     }
 
     private void HandleHomeRespawned()
@@ -379,6 +392,7 @@ public sealed class LocalPlayerSpectatorCtrl : MonoBehaviour
         _overlay?.HideImmediate();
         _deathDamageCard?.Hide();
         _damageByTarget.Clear();
+        _pendingDeathSources.Clear();
         _lastDeadControlledInfo = null;
         _exitStarted = false;
         _moveHeld = false;
@@ -581,6 +595,7 @@ public sealed class LocalPlayerSpectatorCtrl : MonoBehaviour
         _overlay?.HideImmediate();
         _deathDamageCard?.Hide();
         _damageByTarget.Clear();
+        _pendingDeathSources.Clear();
         _moveHeld = false;
         _state = SpectatorState.Possessing;
         return true;
@@ -589,6 +604,7 @@ public sealed class LocalPlayerSpectatorCtrl : MonoBehaviour
     private void HandlePossessedBodyDied()
     {
         MatchParticipant deadPossession = _possessionLease;
+        CharacterHealth possessionHealth = deadPossession != null ? deadPossession.Health : null;
         _lastDeadControlledInfo = deadPossession != null ? deadPossession.Info : null;
         if (deadPossession != null && deadPossession.Info &&
             deadPossession.Info.TryGetComponent(
@@ -630,6 +646,7 @@ public sealed class LocalPlayerSpectatorCtrl : MonoBehaviour
         _moveHeld = false;
         _state = SpectatorState.PossessedDeathCamera;
         _overlay?.HideImmediate();
+        ShowPendingDeathDamage(possessionHealth);
     }
 
     private void HandleDamageResolved(DamageResult result)
@@ -638,62 +655,120 @@ public sealed class LocalPlayerSpectatorCtrl : MonoBehaviour
         {
             return;
         }
+        ApplyDamageFeedback(result.Instigator, result.Victim, result.Target,
+            result.BodyPart, result.AppliedDamage, result.WasKill, result.SourceIconId);
+    }
 
+    private void HandleNetworkDamageApplied(NetDamageAppliedMessage message)
+    {
+        if (message == null || _match == null)
+        {
+            return;
+        }
+        MatchParticipant instigator = message.InstigatorSlot < 255
+            ? _match.GetParticipantBySlot(message.InstigatorSlot)
+            : null;
+        MatchParticipant target = message.TargetSlot < 255
+            ? _match.GetParticipantBySlot(message.TargetSlot)
+            : null;
+        if (target == null || !target.Health)
+        {
+            return;
+        }
+        ApplyDamageFeedback(instigator != null ? instigator.Info : null,
+            target.Info, target.Health, (BodyPart)message.BodyPart,
+            message.AppliedDamage, message.WasKill, message.SourceIconId);
+    }
+
+    private void ApplyDamageFeedback(PlayerInfo instigator, PlayerInfo victim,
+        CharacterHealth target, BodyPart bodyPart, float appliedDamage,
+        bool wasKill, string sourceIconId)
+    {
+        if (!target)
+        {
+            return;
+        }
         PlayerInfo controlledInfo = _controlledParticipant != null
             ? _controlledParticipant.Info
             : _homeHealth && !_homeHealth.IsDead ? _homeHealth.PlayerInfo : null;
-        if (controlledInfo && result.Instigator == controlledInfo && result.Target &&
-            result.Target != _homeHealth)
+        if (controlledInfo && instigator == controlledInfo && target != _homeHealth)
         {
-            if (!_damageByTarget.TryGetValue(result.Target, out DamageParts parts))
+            if (!_damageByTarget.TryGetValue(target, out DamageParts parts))
             {
                 parts = new DamageParts();
-                _damageByTarget.Add(result.Target, parts);
+                _damageByTarget.Add(target, parts);
             }
-            parts.Add(result.BodyPart, result.AppliedDamage);
+            parts.Add(bodyPart, appliedDamage);
         }
 
-        if (result.WasKill && result.Target && result.Instigator != controlledInfo)
+        if (wasKill && instigator != controlledInfo)
         {
-            bool isHomeDeath = result.Target == _homeHealth;
-            bool isPossessedDeath = _lastDeadControlledInfo &&
-                result.Victim == _lastDeadControlledInfo &&
-                _state == SpectatorState.PossessedDeathCamera;
-            if (isHomeDeath || isPossessedDeath)
+            if (IsDeathCardTarget(target, victim))
             {
-                ShowDeathDamageCard(result);
+                ShowDeathDamageCard(instigator, sourceIconId);
                 _lastDeadControlledInfo = null;
+                _pendingDeathSources.Remove(target);
+            }
+            else if (target == _homeHealth ||
+                _possessionLease != null && victim == _possessionLease.Info)
+            {
+                _pendingDeathSources[target] = new DeathSource
+                {
+                    Instigator = instigator,
+                    SourceIconId = sourceIconId
+                };
             }
         }
 
-        if (result.WasKill && result.Target)
+        if (wasKill)
         {
-            _damageByTarget.Remove(result.Target);
+            _damageByTarget.Remove(target);
         }
     }
 
-    private void ShowDeathDamageCard(DamageResult result)
+    private bool IsDeathCardTarget(CharacterHealth target, PlayerInfo victim)
     {
-        if (!_deathDamageCard || !result.Instigator ||
-            !result.Instigator.TryGetComponent(out CharacterHealth killerHealth))
+        if (target == _homeHealth)
+        {
+            return _homeHealth && _homeHealth.IsDead;
+        }
+        return _lastDeadControlledInfo != null && victim == _lastDeadControlledInfo &&
+            _state == SpectatorState.PossessedDeathCamera;
+    }
+
+    private void ShowPendingDeathDamage(CharacterHealth target)
+    {
+        if (!target || !_pendingDeathSources.TryGetValue(target, out DeathSource source))
+        {
+            return;
+        }
+        _pendingDeathSources.Remove(target);
+        ShowDeathDamageCard(source.Instigator, source.SourceIconId);
+        _lastDeadControlledInfo = null;
+    }
+
+    private void ShowDeathDamageCard(PlayerInfo instigator, string sourceIconId)
+    {
+        if (!_deathDamageCard || !instigator ||
+            !instigator.TryGetComponent(out CharacterHealth killerHealth))
         {
             _deathDamageCard?.Hide();
             return;
         }
         _damageByTarget.TryGetValue(killerHealth, out DamageParts parts);
-        MatchParticipant killer = _match ? _match.GetParticipant(result.Instigator) : null;
+        MatchParticipant killer = _match ? _match.GetParticipant(instigator) : null;
         AccountDataService account = killer != null && killer.IsLocalPlayer && !killer.IsAI
             ? AccountDataService.Current : null;
         string avatarId = account != null ? account.AvatarId :
             killer != null ? killer.AvatarId : string.Empty;
         _deathDamageCard.Show(
-            result.Instigator.PlayerName,
+            instigator.PlayerName,
             killer != null ? killer.ConfiguredModelId : string.Empty,
             avatarId,
             killer != null && killer.IsAI,
             killer != null && killer.IsLocalPlayer,
             account != null ? account.AccountId : string.Empty,
-            result.SourceIconId,
+            sourceIconId,
             parts != null ? parts.Head : 0f,
             parts != null ? parts.Upper : 0f,
             parts != null ? parts.Lower : 0f,
@@ -759,6 +834,7 @@ public sealed class LocalPlayerSpectatorCtrl : MonoBehaviour
         _overlay?.HideImmediate();
         _deathDamageCard?.Hide();
         _damageByTarget.Clear();
+        _pendingDeathSources.Clear();
         _lastDeadControlledInfo = null;
         _exitStarted = false;
         _moveHeld = false;

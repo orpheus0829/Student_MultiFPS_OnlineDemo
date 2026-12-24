@@ -273,6 +273,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
     public event Action<MatchParticipantChange> ParticipantStateChanged;
     public event Action<AssistAwardedEvent> AssistAwarded;
     public event Action<KillAwardedEvent> KillAwarded;
+    public event Action<NetDamageAppliedMessage> NetworkDamageApplied;
     public event Action<MatchState> RoundStateChanged;
     public event Action<int> MatchFinished;
     public event Action<PlayerInfo> BombCarrierChanged;
@@ -596,6 +597,15 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         KillAwarded?.Invoke(new KillAwardedEvent(killer, victim,
             message.WeaponId, message.WeaponName, message.WasHeadshot,
             (WeaponCategory)message.WeaponCategory, 0f, 0d, message.RoundIndex));
+    }
+
+    public void ApplyNetworkDamage(NetDamageAppliedMessage message)
+    {
+        if (!_networkMirror || message == null)
+        {
+            return;
+        }
+        NetworkDamageApplied?.Invoke(message);
     }
 
     public void ApplyNetworkState(byte state)

@@ -883,6 +883,7 @@ namespace GunDemo.Tests
             Assert.That(records.Count, Is.EqualTo(0));
             Static("LocalChatService", "SubmitLocal", "Lobby", "p01", "玩家0001", "你好",
                 EnumValue("ChatChannel", "Global"), -1);
+            records = (IList)Static("LocalChatService", "GetRecords", "Lobby");
             Assert.That(records.Count, Is.EqualTo(1));
             Static("LocalChatService", "Clear", "Lobby");
         }
@@ -1159,6 +1160,30 @@ namespace GunDemo.Tests
             object[] completeArgs = { complete, 0, complete.Length, (byte)0 };
             Assert.That(Static("NetProtocol", "TryDecodeReplayComplete", completeArgs), Is.True);
             Assert.That(completeArgs[3], Is.EqualTo((byte)1));
+        }
+
+        [Test]
+        public void DamageAppliedRoundTrip()
+        {
+            object damage = New("NetDamageAppliedMessage", (byte)1, (byte)3,
+                (byte)BodyPart.Head, Convert.ToByte(EnumValue("DamageKillReason", "Headshot")),
+                150, 87.5f, "weapon.ak47", "AK47", "icon.ak47", true);
+            byte[] payload = (byte[])Static("NetProtocol", "EncodeDamageApplied", damage);
+            object[] args = { payload, 0, payload.Length, null };
+            Assert.That(Static("NetProtocol", "TryDecodeDamageApplied", args), Is.True);
+            Assert.That(Get(args[3], "InstigatorSlot"), Is.EqualTo((byte)1));
+            Assert.That(Get(args[3], "TargetSlot"), Is.EqualTo((byte)3));
+            Assert.That(Get(args[3], "BodyPart"), Is.EqualTo((byte)BodyPart.Head));
+            Assert.That(Get(args[3], "KillReasons"),
+                Is.EqualTo(Convert.ToByte(EnumValue("DamageKillReason", "Headshot"))));
+            Assert.That(Get(args[3], "AwardedScore"), Is.EqualTo(150));
+            Assert.That(Get(args[3], "AppliedDamage"), Is.EqualTo(87.5f));
+            Assert.That(Get(args[3], "SourceId"), Is.EqualTo("weapon.ak47"));
+            Assert.That(Get(args[3], "SourceName"), Is.EqualTo("AK47"));
+            Assert.That(Get(args[3], "SourceIconId"), Is.EqualTo("icon.ak47"));
+            Assert.That(Get(args[3], "WasKill"), Is.EqualTo(true));
+            Assert.That(Static("NetProtocol", "TryDecodeDamageApplied",
+                new object[] { new byte[2], 0, 2, null }), Is.False);
         }
 
         [Test]

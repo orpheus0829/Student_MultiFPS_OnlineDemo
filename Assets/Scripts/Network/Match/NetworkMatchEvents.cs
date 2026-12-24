@@ -61,6 +61,7 @@ public sealed class NetworkMatchEvents : MonoBehaviour
         _match.MatchFinished += HandleMatchFinished;
         _match.KillAwarded += HandleKillAwarded;
         _match.RoundStateChanged += HandleRoundStateChanged;
+        CombatDamage.DamageResolved += HandleDamageResolved;
     }
 
     private void DetachMatch()
@@ -72,6 +73,7 @@ public sealed class NetworkMatchEvents : MonoBehaviour
         _match.MatchFinished -= HandleMatchFinished;
         _match.KillAwarded -= HandleKillAwarded;
         _match.RoundStateChanged -= HandleRoundStateChanged;
+        CombatDamage.DamageResolved -= HandleDamageResolved;
         _match = null;
     }
 
@@ -111,6 +113,29 @@ public sealed class NetworkMatchEvents : MonoBehaviour
             kill.RoundIndex);
         _manager.BroadcastToParticipants(NetMessageId.KillEvent,
             NetProtocol.EncodeKillEvent(message));
+    }
+
+    private void HandleDamageResolved(DamageResult result)
+    {
+        if (_manager == null || !_manager.IsHost || _match == null ||
+            result == null || !result.WasApplied ||
+            _manager.State != NetworkState.InMatch)
+        {
+            return;
+        }
+        MatchParticipant instigator = _match.GetParticipant(result.Instigator);
+        MatchParticipant target = _match.GetParticipant(result.Victim);
+        if (target == null)
+        {
+            return;
+        }
+        byte instigatorSlot = instigator != null ? (byte)instigator.Slot : (byte)255;
+        NetDamageAppliedMessage message = new NetDamageAppliedMessage(
+            instigatorSlot, (byte)target.Slot, (byte)result.BodyPart,
+            (byte)result.KillReasons, result.AwardedScore, result.AppliedDamage,
+            result.SourceId, result.SourceName, result.SourceIconId, result.WasKill);
+        _manager.BroadcastToParticipants(NetMessageId.DamageApplied,
+            NetProtocol.EncodeDamageApplied(message));
     }
 
     private void HandleRoundStateChanged(MatchState state)
@@ -158,6 +183,13 @@ public sealed class NetworkMatchEvents : MonoBehaviour
             packet.Payload != null && packet.Payload.Length > 0 && match)
         {
             match.ApplyNetworkState(packet.Payload[0]);
+            return;
+        }
+        if (packet.Type == NetMessageId.DamageApplied && match &&
+            NetProtocol.TryDecodeDamageApplied(packet.Payload, 0,
+                packet.Payload.Length, out NetDamageAppliedMessage damage))
+        {
+            match.ApplyNetworkDamage(damage);
         }
     }
 

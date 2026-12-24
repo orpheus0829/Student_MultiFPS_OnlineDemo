@@ -64,7 +64,7 @@ public sealed class NetworkChatRelay : MonoBehaviour
     public static bool Submit(string context, string senderId, string senderName,
         string text, ChatChannel channel, int team)
     {
-        NetworkMgr manager = NetworkMgr.Existing != null ? NetworkMgr.Existing : NetworkMgr.instance;
+        NetworkMgr manager = NetworkMgr.Existing;
         if (manager == null || manager.Role == NetworkRole.Offline ||
             (!string.Equals(context, LobbyContext, StringComparison.Ordinal) &&
             !string.Equals(context, MatchContext, StringComparison.Ordinal)))

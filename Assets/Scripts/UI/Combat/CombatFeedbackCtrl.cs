@@ -52,6 +52,7 @@ public sealed class CombatFeedbackCtrl : MonoBehaviour
     private bool _hasLoadedHeadshotKillAudio;
     private EventMgr.Subscription _damageSubscription;
     private ResourceMgr _resourceMgr;
+    private MatchManager _match;
 
     private void Awake()
     {
@@ -98,6 +99,7 @@ public sealed class CombatFeedbackCtrl : MonoBehaviour
         _audioMgr = AudioMgr.instance;
         _ = LoadSpriteAssetAsync();
         _ = LoadFeedbackAudioAsync();
+        BindMatch();
     }
 
     private void OnDestroy()
@@ -288,6 +290,11 @@ public sealed class CombatFeedbackCtrl : MonoBehaviour
 
     private void PlayCombatFeedback(DamageResult result)
     {
+        PlayCombatFeedback(result.WasKill, result.WasHeadshot);
+    }
+
+    private void PlayCombatFeedback(bool wasKill, bool wasHeadshot)
+    {
         if (!_feedbackAudioData || !_feedbackAudioSource || !_audioMgr)
         {
             return;
@@ -296,13 +303,13 @@ public sealed class CombatFeedbackCtrl : MonoBehaviour
         AudioClip clip;
         float volume;
         Vector2 pitchRange;
-        if (result.WasKill && result.WasHeadshot)
+        if (wasKill && wasHeadshot)
         {
             clip = _headshotKillAudioClip;
             volume = _feedbackAudioData.HeadshotKillVolume;
             pitchRange = _feedbackAudioData.HeadshotKillPitchRange;
         }
-        else if (result.WasKill)
+        else if (wasKill)
         {
             clip = _killAudioClip;
             volume = _feedbackAudioData.KillVolume;
@@ -320,7 +327,7 @@ public sealed class CombatFeedbackCtrl : MonoBehaviour
             return;
         }
 
-        if (result.WasKill)
+        if (wasKill)
         {
             _feedbackAudioSource.Stop();
         }
@@ -328,8 +335,7 @@ public sealed class CombatFeedbackCtrl : MonoBehaviour
         _feedbackAudioSource.pitch = UnityEngine.Random.Range(
             Mathf.Min(pitchRange.x, pitchRange.y),
             Mathf.Max(pitchRange.x, pitchRange.y));
-        PlayFeedbackClip(clip, volume,
-            result.WasKill && result.WasHeadshot);
+        PlayFeedbackClip(clip, volume, wasKill && wasHeadshot);
     }
 
     private void PlayFeedbackClip(AudioClip clip, float volume, bool isHeadshotKill)
@@ -390,11 +396,86 @@ public sealed class CombatFeedbackCtrl : MonoBehaviour
     private void StartListening()
     {
         CombatDamage.DamageResolved += ReceiveDamageResult;
+        BindMatch();
     }
 
     private void StopListening()
     {
         CombatDamage.DamageResolved -= ReceiveDamageResult;
+        UnbindMatch();
+    }
+
+    private void BindMatch()
+    {
+        MatchManager manager = MatchManager.Current;
+        if (_match == manager) return;
+        UnbindMatch();
+        _match = manager;
+        if (_match != null)
+        {
+            _match.NetworkDamageApplied += ReceiveNetworkDamage;
+        }
+    }
+
+    private void UnbindMatch()
+    {
+        if (_match != null)
+        {
+            _match.NetworkDamageApplied -= ReceiveNetworkDamage;
+            _match = null;
+        }
+    }
+
+    private void ReceiveNetworkDamage(NetDamageAppliedMessage message)
+    {
+        if (message == null) return;
+        MatchManager match = _match;
+        if (match == null) return;
+        MatchParticipant instigator = message.InstigatorSlot < 255
+            ? match.GetParticipantBySlot(message.InstigatorSlot) : null;
+        MatchParticipant target = message.TargetSlot < 255
+            ? match.GetParticipantBySlot(message.TargetSlot) : null;
+        MatchParticipant local = match.LocallyControlledParticipant;
+        bool wasHeadshot = ((DamageKillReason)message.KillReasons &
+            DamageKillReason.Headshot) != 0;
+        if (message.WasKill && _killFeedUI)
+        {
+            _killFeedUI.ShowKill(new KillFeedMessage(
+                instigator != null ? instigator.ConfiguredName : string.Empty,
+                target != null ? target.ConfiguredName : string.Empty,
+                message.SourceIconId,
+                (DamageKillReason)message.KillReasons,
+                ResolveNetworkRelation(instigator, local),
+                ResolveNetworkRelation(target, local)));
+        }
+        if (instigator == null || instigator != local)
+        {
+            return;
+        }
+        if (_crosshairFeedbackUI)
+        {
+            ShowCrosshairFeedback(wasHeadshot);
+        }
+        PlayCombatFeedback(message.WasKill, wasHeadshot);
+        if ((message.AwardedScore <= 0 && !message.WasKill) || !_scoreFeedbackUI)
+        {
+            return;
+        }
+        _scoreFeedbackUI.Show(new CombatScoreFeedbackData(
+            message.AwardedScore,
+            message.WasKill,
+            target != null ? target.ConfiguredName : string.Empty,
+            wasHeadshot,
+            message.SourceName));
+    }
+
+    private static KillFeedNameRelation ResolveNetworkRelation(
+        MatchParticipant actor, MatchParticipant local)
+    {
+        if (actor == null || local == null) return KillFeedNameRelation.Neutral;
+        if (actor == local) return KillFeedNameRelation.Self;
+        return actor.Team == local.Team
+            ? KillFeedNameRelation.Friendly : KillFeedNameRelation.Hostile;
     }
 
     private bool ShouldShowLocalFeedback(DamageResult result)
