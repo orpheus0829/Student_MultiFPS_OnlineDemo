@@ -22,6 +22,7 @@ public struct MatchParticipantChange
     public CharacterHealthSimulationState Health;
     public float Armor;
     public bool HasHelmet;
+    public float HelmetDurability;
 
     public string PrimaryWeaponResourceId;
     public string SidearmWeaponResourceId;

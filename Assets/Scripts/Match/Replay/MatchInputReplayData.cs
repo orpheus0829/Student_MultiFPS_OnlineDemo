@@ -83,6 +83,7 @@ public sealed class MatchReplayActorBootstrap
     public Quaternion SpawnZoneRotation;
     public float Armor;
     public bool HasHelmet;
+    public float HelmetDurability;
     public int MagazineAmmo;
     public int ReserveAmmo;
     public bool IsAlive;

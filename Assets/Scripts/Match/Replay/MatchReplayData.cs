@@ -20,6 +20,7 @@ public sealed class MatchReplayActorFrame
     public int MagazineAmmo;
     public int ReserveAmmo;
     public float ArmorNormalized;
+    public float HelmetNormalized;
     public bool HasHelmet;
     public bool IsBombSelected;
     public bool IsBombPlanting;

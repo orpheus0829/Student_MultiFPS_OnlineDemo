@@ -541,13 +541,21 @@ public sealed class NetEconomyUpdateMessage
     public int Money { get; }
     public float Armor { get; }
     public bool Helmet { get; }
+    public float HelmetDurability { get; }
 
     public NetEconomyUpdateMessage(byte slot, int money, float armor, bool helmet)
+        : this(slot, money, armor, helmet, -1f)
+    {
+    }
+
+    public NetEconomyUpdateMessage(byte slot, int money, float armor, bool helmet,
+        float helmetDurability)
     {
         Slot = slot;
         Money = money;
         Armor = armor;
         Helmet = helmet;
+        HelmetDurability = helmetDurability;
     }
 }
 
@@ -1264,6 +1272,12 @@ public static class NetProtocol
         writer.WriteInt32(message.Money);
         writer.WriteFloat(message.Armor);
         writer.WriteBool(message.Helmet);
+        bool hasHelmetDurability = message.HelmetDurability >= 0f;
+        writer.WriteBool(hasHelmetDurability);
+        if (hasHelmetDurability)
+        {
+            writer.WriteFloat(message.HelmetDurability);
+        }
         return writer.ToArray();
     }
 
@@ -1283,11 +1297,20 @@ public static class NetProtocol
         int money = reader.ReadInt32();
         float armor = reader.ReadFloat();
         bool helmet = reader.ReadBool();
+        float helmetDurability = -1f;
+        if (reader.Remaining >= 1)
+        {
+            bool hasHelmetDurability = reader.ReadBool();
+            if (hasHelmetDurability && reader.Remaining >= 4)
+            {
+                helmetDurability = reader.ReadFloat();
+            }
+        }
         if (reader.Failed)
         {
             return false;
         }
-        message = new NetEconomyUpdateMessage(slot, money, armor, helmet);
+        message = new NetEconomyUpdateMessage(slot, money, armor, helmet, helmetDurability);
         return true;
     }
 

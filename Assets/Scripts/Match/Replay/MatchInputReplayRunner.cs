@@ -452,6 +452,9 @@ public sealed class MatchInputReplayRunner : IDisposable
                     ? actor.Health.CurrentHealth / Mathf.Max(1f, actor.Health.MaxHealth) : 0f,
                 ArmorNormalized = actor.Armor
                     ? actor.Armor.Armor / Mathf.Max(1f, actor.Armor.MaximumArmor) : 0f,
+                HelmetNormalized = actor.Armor
+                    ? actor.Armor.HelmetDurability /
+                        Mathf.Max(1f, actor.Armor.MaximumHelmetDurability) : 0f,
                 HasHelmet = actor.Armor && actor.Armor.HasHelmet,
                 IsAlive = actor.Health && !actor.Health.IsDead,
                 IsThirdPerson = actor.Camera && actor.Camera.IsThirdPerson,
@@ -850,7 +853,8 @@ public sealed class MatchInputReplayRunner : IDisposable
                 if (actor.Health && change.Health != null) actor.Health.RestoreSimulationState(change.Health);
                 break;
             case MatchParticipantChangeKind.Armor:
-                actor.Armor?.RestoreSimulationState(change.Armor, change.HasHelmet);
+                actor.Armor?.RestoreSimulationState(change.Armor, change.HasHelmet,
+                    change.HelmetDurability > 0f ? change.HelmetDurability : -1f);
                 break;
             case MatchParticipantChangeKind.Weapons:
                 if (actor.Inventory)
@@ -1281,10 +1285,8 @@ public sealed class MatchInputReplayRunner : IDisposable
         {
             actor.Armor.ClearEquipment();
             actor.Armor.Refill(bootstrap.Armor);
-            if (bootstrap.HasHelmet)
-            {
-                actor.Armor.EquipHelmet();
-            }
+            actor.Armor.RestoreSimulationState(bootstrap.Armor, bootstrap.HasHelmet,
+                bootstrap.HelmetDurability > 0f ? bootstrap.HelmetDurability : -1f);
         }
         if (actor.Throwables && bootstrap.Throwables != null)
         {

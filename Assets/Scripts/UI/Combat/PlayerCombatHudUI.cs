@@ -141,10 +141,11 @@ public sealed class PlayerCombatHudUI : MonoBehaviour
             _armorDurabilityFill.fillAmount = armor;
             SetQueuedIconVisible(_armorDurabilityFill, armor > 0f);
         }
+        float helmet = Mathf.Clamp01(actor.HelmetNormalized);
         if (_helmetDurabilityFill)
         {
-            _helmetDurabilityFill.fillAmount = armor;
-            SetQueuedIconVisible(_helmetDurabilityFill, armor > 0f && actor.HasHelmet);
+            _helmetDurabilityFill.fillAmount = helmet;
+            SetQueuedIconVisible(_helmetDurabilityFill, helmet > 0f && actor.HasHelmet);
         }
         SetAlive(actor.IsAlive);
         if (!string.Equals(
@@ -421,17 +422,19 @@ public sealed class PlayerCombatHudUI : MonoBehaviour
         float normalized = _armor
             ? Mathf.Clamp01(_armor.Armor / Mathf.Max(1f, _armor.MaximumArmor))
             : 0f;
-        bool hasDurability = normalized > 0f;
+        float helmetNormalized = _armor
+            ? Mathf.Clamp01(_armor.HelmetDurability / Mathf.Max(1f, _armor.MaximumHelmetDurability))
+            : 0f;
         if (_armorDurabilityFill)
         {
             _armorDurabilityFill.fillAmount = normalized;
-            SetQueuedIconVisible(_armorDurabilityFill, hasDurability);
+            SetQueuedIconVisible(_armorDurabilityFill, normalized > 0f);
         }
         if (_helmetDurabilityFill)
         {
-            _helmetDurabilityFill.fillAmount = normalized;
+            _helmetDurabilityFill.fillAmount = helmetNormalized;
             SetQueuedIconVisible(_helmetDurabilityFill,
-                hasDurability && _armor && _armor.HasHelmet);
+                _armor && _armor.HasHelmet && helmetNormalized > 0f);
         }
     }
 

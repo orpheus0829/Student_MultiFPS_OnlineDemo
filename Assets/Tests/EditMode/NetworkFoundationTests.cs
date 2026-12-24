@@ -1357,13 +1357,14 @@ namespace GunDemo.Tests
             Assert.That(Get(eventArgs[3], "Slot"), Is.EqualTo((byte)3));
             Assert.That(Get(eventArgs[3], "SiteIndex"), Is.EqualTo((byte)1));
             object economy = New("NetEconomyUpdateMessage",
-                (byte)2, 2750, 65f, true);
+                (byte)2, 2750, 65f, true, 42.5f);
             byte[] economyPayload =
                 (byte[])Static("NetProtocol", "EncodeEconomyUpdate", economy);
             object[] economyArgs = { economyPayload, 0, economyPayload.Length, null };
             Assert.That(Static("NetProtocol", "TryDecodeEconomyUpdate", economyArgs), Is.True);
             Assert.That(Get(economyArgs[3], "Money"), Is.EqualTo(2750));
             Assert.That(Get(economyArgs[3], "Helmet"), Is.True);
+            Assert.That(Get(economyArgs[3], "HelmetDurability"), Is.EqualTo(42.5f));
             Static("NetworkBombView", "ApplyEconomy", economyArgs[3]);
             object[] moneyArgs = { 2, 0 };
             Assert.That(Static("NetworkBombView", "TryGetMoney", moneyArgs), Is.True);

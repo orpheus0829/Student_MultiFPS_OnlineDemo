@@ -200,16 +200,18 @@ public sealed class NetworkBombSync : MonoBehaviour
             PlayerArmorCtrl armor = participant.Info.GetComponent<PlayerArmorCtrl>();
             float armorValue = armor ? armor.Armor : 0f;
             bool helmet = armor && armor.HasHelmet;
+            float helmetDurability = armor ? armor.HelmetDurability : 0f;
             if (_economySignatures.TryGetValue(participant.Slot,
                     out NetEconomyUpdateMessage previous) &&
                 previous.Money == account.Money &&
                 Mathf.Approximately(previous.Armor, armorValue) &&
-                previous.Helmet == helmet)
+                previous.Helmet == helmet &&
+                Mathf.Approximately(previous.HelmetDurability, helmetDurability))
             {
                 continue;
             }
             NetEconomyUpdateMessage update = new NetEconomyUpdateMessage(
-                (byte)participant.Slot, account.Money, armorValue, helmet);
+                (byte)participant.Slot, account.Money, armorValue, helmet, helmetDurability);
             _economySignatures[participant.Slot] = update;
             if (_manager != null)
             {

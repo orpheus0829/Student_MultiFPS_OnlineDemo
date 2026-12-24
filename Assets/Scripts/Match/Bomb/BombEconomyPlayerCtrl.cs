@@ -659,7 +659,9 @@ public sealed class BombEconomyPlayerCtrl : MonoBehaviour
         {
             return false;
         }
-        if (kind == BombShopItemKind.Helmet && _armor.HasHelmet)
+        if (kind == BombShopItemKind.Helmet &&
+            _armor.HasHelmet &&
+            _armor.HelmetDurability >= _armor.MaximumHelmetDurability)
         {
             return false;
         }

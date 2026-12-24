@@ -17,6 +17,7 @@ internal sealed class MatchParticipantStateBinding : IDisposable
         new Dictionary<string, WeaponAmmoSimulationState>();
     private float _lastArmorAmount;
     private bool _lastHasHelmet;
+    private float _lastHelmetDurability;
     private bool _disposed;
 
     public MatchParticipantStateBinding(MatchParticipant participant,
@@ -42,6 +43,7 @@ internal sealed class MatchParticipantStateBinding : IDisposable
         {
             _lastArmorAmount = _armor.Armor;
             _lastHasHelmet = _armor.HasHelmet;
+            _lastHelmetDurability = _armor.HelmetDurability;
             _armor.ArmorChanged += OnArmorChanged;
         }
         if (_inventory) _inventory.InventoryChanged += OnWeaponsChanged;
@@ -89,14 +91,17 @@ internal sealed class MatchParticipantStateBinding : IDisposable
     private void OnArmorChanged(float current, float maximum)
     {
         if (Mathf.Approximately(_lastArmorAmount, current) &&
-            _lastHasHelmet == _armor.HasHelmet) return;
+            _lastHasHelmet == _armor.HasHelmet &&
+            Mathf.Approximately(_lastHelmetDurability, _armor.HelmetDurability)) return;
         _lastArmorAmount = current;
         _lastHasHelmet = _armor.HasHelmet;
+        _lastHelmetDurability = _armor.HelmetDurability;
         Publish(new MatchParticipantChange
         {
             Kind = MatchParticipantChangeKind.Armor,
             Armor = current,
-            HasHelmet = _armor.HasHelmet
+            HasHelmet = _armor.HasHelmet,
+            HelmetDurability = _armor.HelmetDurability
         });
     }
 

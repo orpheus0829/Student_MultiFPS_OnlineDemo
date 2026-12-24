@@ -292,7 +292,7 @@ public sealed class MatchPostGameUI : MonoBehaviour
         }
         if (_replayHelmet)
         {
-            _replayHelmet.gameObject.SetActive(actor.HasHelmet);
+            _replayHelmet.gameObject.SetActive(actor.HasHelmet && actor.HelmetNormalized > 0f);
             _replayHelmet.text = "头盔";
         }
         if (_replayAmmo)

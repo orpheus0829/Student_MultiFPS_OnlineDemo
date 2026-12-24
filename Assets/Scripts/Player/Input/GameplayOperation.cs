@@ -67,6 +67,7 @@ public sealed class CombatDamageSimulationState
     public bool HasArmor;
     public float Armor;
     public bool HasHelmet;
+    public float HelmetDurability;
     public string SourceId;
     public string SourceName;
     public string SourceIconId;

@@ -575,6 +575,7 @@ public sealed class MatchReplayRecorder
         {
             initial.Armor = armor.Armor;
             initial.HasHelmet = armor.HasHelmet;
+            initial.HelmetDurability = armor.HelmetDurability;
         }
         if (actor.TryGetComponent(out PlayerThrowableCtrl throwables))
             initial.Throwables = throwables.CaptureInventory();

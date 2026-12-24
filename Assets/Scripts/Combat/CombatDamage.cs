@@ -208,6 +208,7 @@ public static class CombatDamage
                     HasArmor = hasArmor,
                     Armor = hasArmor ? armor.Armor : 0f,
                     HasHelmet = hasArmor && armor.HasHelmet,
+                    HelmetDurability = hasArmor ? armor.HelmetDurability : 0f,
                     SourceId = result.SourceId,
                     SourceName = result.SourceName,
                     SourceIconId = result.SourceIconId,
@@ -270,7 +271,8 @@ public static class CombatDamage
             };
             if (state.HasHitPoint) request.HitPoint = state.HitPoint;
             if (state.HasArmor && target.TryGetComponent(out PlayerArmorCtrl armor))
-                armor.RestoreSimulationState(state.Armor, state.HasHelmet);
+                armor.RestoreSimulationState(state.Armor, state.HasHelmet,
+                    state.HelmetDurability > 0f ? state.HelmetDurability : -1f);
             target.ApplySimulationDamage(state.Health, state.AppliedDamage, state.Outcome == DamageOutcome.Kill);
             if (state.Outcome == DamageOutcome.Protected &&
                 target.TryGetComponent(out PlayerSpawnProtectionCtrl protection)) protection.NotifyProtectedHit(request);

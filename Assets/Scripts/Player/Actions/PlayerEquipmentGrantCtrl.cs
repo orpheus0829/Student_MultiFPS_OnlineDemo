@@ -123,7 +123,7 @@ public sealed class PlayerEquipmentGrantCtrl : MonoBehaviour
             }
             else
             {
-                _armor.EquipHelmet(equipment.HeadAbsorption);
+                _armor.EquipHelmet(equipment.HeadAbsorption, equipment.HelmetDurability);
             }
             return true;
         }
