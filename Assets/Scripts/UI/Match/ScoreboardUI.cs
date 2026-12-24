@@ -54,6 +54,13 @@ public sealed class ScoreboardUI : MonoBehaviour
 
     public bool IsVisible { get { return _visible; } }
 
+    public static Action<string> RoomRowClickHandler;
+
+    public void ForceHide()
+    {
+        SetVisible(false);
+    }
+
     public void BeginReplayOverride()
     {
         _replayOverride = true;
@@ -169,6 +176,7 @@ public sealed class ScoreboardUI : MonoBehaviour
             _manager = null;
         }
         RoomPlayerIdentity.RosterChanged -= Refresh;
+        RoomRowClickHandler = null;
         if (_input) _input.CommandIssued -= HandleCommand;
         if (_lobbyInput) _lobbyInput.CommandIssued -= HandleCommand;
         _input = null;
@@ -361,6 +369,12 @@ public sealed class ScoreboardUI : MonoBehaviour
             PlayerCharacterModelCtrl models = player.GetComponent<PlayerCharacterModelCtrl>();
             string modelId = models ? models.CurrentModelId : string.Empty;
             _rows[row].SetIdentityVisuals(ResolveParticipantPortrait(modelId), null, false);
+            NetworkKickRow kickRow = _rows[row].GetComponent<NetworkKickRow>();
+            if (!kickRow)
+            {
+                kickRow = _rows[row].gameObject.AddComponent<NetworkKickRow>();
+            }
+            kickRow.Bind(player.ParticipantId, RoomRowClickHandler != null);
             row++;
         }
     }

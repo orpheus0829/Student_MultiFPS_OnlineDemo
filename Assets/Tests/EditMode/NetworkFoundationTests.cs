@@ -871,6 +871,45 @@ namespace GunDemo.Tests
         }
 
         [Test]
+        public void NetworkUiFactoryBuildsOverlayCanvas()
+        {
+            Canvas canvas = (Canvas)Static("NetworkUiFactory", "CreateOverlayCanvas", "测试界面", 70);
+            Assert.That(canvas, Is.Not.Null);
+            Assert.That(canvas.renderMode, Is.EqualTo(RenderMode.ScreenSpaceOverlay));
+            Assert.That(canvas.sortingOrder, Is.EqualTo(70));
+            UnityEngine.Object.DestroyImmediate(canvas.gameObject);
+        }
+
+        [Test]
+        public void ConfirmDialogCreatesOverlayRoot()
+        {
+            object dialog = Static("NetworkConfirmDialog", "Show",
+                "踢出玩家", "确认将玩家移出房间？", "确认", "取消", null, null);
+            Component component = dialog as Component;
+            Assert.That(component, Is.Not.Null);
+            Assert.That(component.GetComponent<Canvas>(), Is.Not.Null);
+            UnityEngine.Object.DestroyImmediate(component.gameObject);
+        }
+
+        [Test]
+        public void RoomRowBindsNameAndLatency()
+        {
+            GameObject rowObject = new GameObject("名册行");
+            Component row = rowObject.AddComponent(RuntimeType("NetworkRoomRow"));
+            Instance(row, "Configure");
+            Instance(row, "Bind", "p01", "玩家0001", false, false, (ushort)34, null);
+            FieldInfo nameField = row.GetType().GetField("_nameText",
+                BindingFlags.NonPublic | BindingFlags.Instance);
+            FieldInfo latencyField = row.GetType().GetField("_latencyText",
+                BindingFlags.NonPublic | BindingFlags.Instance);
+            Assert.That(nameField, Is.Not.Null);
+            Assert.That(latencyField, Is.Not.Null);
+            Assert.That(Get(nameField.GetValue(row), "text").ToString(), Does.Contain("玩家0001"));
+            Assert.That(Get(latencyField.GetValue(row), "text"), Is.EqualTo("34 ms"));
+            UnityEngine.Object.DestroyImmediate(rowObject);
+        }
+
+        [Test]
         public void RoomLifecycleUsesLobbySceneConstants()
         {
             Assert.That((string)RuntimeType("NetworkRoomLifecycle").GetField("LobbySceneName",

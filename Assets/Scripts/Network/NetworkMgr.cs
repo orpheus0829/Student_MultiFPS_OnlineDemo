@@ -125,6 +125,8 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
         gameObject.AddComponent<LobbyMovementRelay>();
         gameObject.AddComponent<NetworkChatRelay>();
         gameObject.AddComponent<NetworkRoomLifecycle>();
+        gameObject.AddComponent<NetworkRoomHud>();
+        gameObject.AddComponent<NetworkKickController>();
     }
 
     private void OnDestroy()
