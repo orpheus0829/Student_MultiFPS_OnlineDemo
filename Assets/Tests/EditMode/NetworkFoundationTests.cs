@@ -852,6 +852,45 @@ namespace GunDemo.Tests
         }
 
         [Test]
+        public void SignalInterceptorDefersNotice()
+        {
+            Type funcType = typeof(Func<,,,>).MakeGenericType(
+                typeof(string), typeof(string), typeof(int), typeof(bool));
+            ParameterExpression[] parameters =
+            {
+                Expression.Parameter(typeof(string)),
+                Expression.Parameter(typeof(string)),
+                Expression.Parameter(typeof(int))
+            };
+            Delegate interceptor = Expression.Lambda(funcType,
+                Expression.Constant(true), parameters).Compile();
+            FieldInfo field = RuntimeType("LocalChatService").GetField("SignalInterceptor");
+            Assert.That(field, Is.Not.Null);
+            field.SetValue(null, interceptor);
+            try
+            {
+                Static("LocalChatService", "Clear", "Lobby");
+                Static("LocalChatService", "PublishSignalNotice", "Lobby", "前方发现敌人", -1);
+                IList records = (IList)Static("LocalChatService", "GetRecords", "Lobby");
+                Assert.That(records.Count, Is.EqualTo(0));
+            }
+            finally
+            {
+                field.SetValue(null, null);
+                Static("LocalChatService", "Clear", "Lobby");
+            }
+        }
+
+        [Test]
+        public void AppearanceReportRequiresOnlineRoom()
+        {
+            Assert.That(Static("NetworkAppearanceSync", "Report", "character.anbi"),
+                Is.EqualTo(false));
+            Assert.That(Static("NetworkAppearanceSync", "Report", "unknown.model"),
+                Is.EqualTo(false));
+        }
+
+        [Test]
         public void ChatRelayEntryMappingRoundTrips()
         {
             object message = New("NetChatMessage", "p01", "玩家0001", "集合",

@@ -12,6 +12,7 @@ public sealed class NetworkChatRelay : MonoBehaviour
     {
         _manager = NetworkMgr.Existing != null ? NetworkMgr.Existing : NetworkMgr.instance;
         LocalChatService.SubmitInterceptor = HandleSubmitRequested;
+        LocalChatService.SignalInterceptor = HandleSignalNotice;
         _manager.HostPacketReceived += HandleHostPacketReceived;
         _manager.ClientPacketReceived += HandleClientPacketReceived;
         _manager.JoinedRoom += HandleJoinedRoom;
@@ -23,6 +24,10 @@ public sealed class NetworkChatRelay : MonoBehaviour
         if (LocalChatService.SubmitInterceptor == HandleSubmitRequested)
         {
             LocalChatService.SubmitInterceptor = null;
+        }
+        if (LocalChatService.SignalInterceptor == HandleSignalNotice)
+        {
+            LocalChatService.SignalInterceptor = null;
         }
         if (_manager == null)
         {
@@ -80,6 +85,25 @@ public sealed class NetworkChatRelay : MonoBehaviour
         return false;
     }
 
+    private bool HandleSignalNotice(string context, string text, int team)
+    {
+        if (_manager == null || _manager.Role == NetworkRole.Offline ||
+            !string.Equals(context, LobbyContext, StringComparison.Ordinal))
+        {
+            return false;
+        }
+        ChatChannel channel = ChatChannel.Notice;
+        if (_manager.IsHost)
+        {
+            PublishLobby(string.Empty, string.Empty, text, channel, team, true);
+            return true;
+        }
+        NetChatMessage message = new NetChatMessage(string.Empty, string.Empty, text,
+            (byte)channel, team, Time.unscaledTime);
+        return _manager.SendToHost(NetMessageId.SignalRequest,
+            NetProtocol.EncodeChatMessage(message));
+    }
+
     private void PublishLobby(string senderId, string senderName, string text,
         ChatChannel channel, int team, bool broadcast)
     {
@@ -95,7 +119,24 @@ public sealed class NetworkChatRelay : MonoBehaviour
 
     private void HandleHostPacketReceived(NetworkParticipant participant, NetPacket packet)
     {
-        if (participant == null || packet == null || packet.Type != NetMessageId.ChatSend)
+        if (participant == null || packet == null)
+        {
+            return;
+        }
+        if (packet.Type == NetMessageId.SignalRequest)
+        {
+            if (!NetProtocol.TryDecodeChatMessage(packet.Payload, 0,
+                packet.Payload.Length, out NetChatMessage notice))
+            {
+                return;
+            }
+            ChatChannel channel = notice.Channel == (byte)ChatChannel.TeamNotice
+                ? ChatChannel.TeamNotice : ChatChannel.Notice;
+            PublishLobby(participant.ParticipantId, participant.DisplayName,
+                notice.Text, channel, notice.Team, true);
+            return;
+        }
+        if (packet.Type != NetMessageId.ChatSend)
         {
             return;
         }

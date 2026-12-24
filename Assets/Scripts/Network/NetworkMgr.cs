@@ -433,6 +433,26 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
         return _host.Kick(participantId);
     }
 
+    public bool UpdateHostModel(string modelId)
+    {
+        if (_role != NetworkRole.Host || _host == null ||
+            !NetworkRoomHost.IsAllowedModelId(modelId))
+        {
+            return false;
+        }
+        NetworkParticipant host = _host.FindParticipant(_hostParticipantId);
+        if (host == null || string.Equals(host.ModelId, modelId, StringComparison.Ordinal))
+        {
+            return false;
+        }
+        host.SetModelId(modelId);
+        _localModelId = modelId;
+        _host.BroadcastRoster();
+        RefreshHostRoster();
+        RosterChanged?.Invoke();
+        return true;
+    }
+
     public bool SendToHost(NetMessageId type, byte[] payload)
     {
         if (_role != NetworkRole.Client || _client == null)

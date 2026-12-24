@@ -41,6 +41,8 @@ public static class LocalChatService
 
     public static Func<string, string, string, string, ChatChannel, int, bool> SubmitInterceptor;
 
+    public static Func<string, string, int, bool> SignalInterceptor;
+
     public static IReadOnlyList<ChatEntry> GetRecords(string context)
     {
         return Records.TryGetValue(context, out List<ChatEntry> entries)
@@ -83,6 +85,10 @@ public static class LocalChatService
 
     public static void PublishSignalNotice(string context, string text, int team)
     {
+        if (SignalInterceptor != null && SignalInterceptor(context, text, team))
+        {
+            return;
+        }
         PublishFromHost(context, new ChatEntry(string.Empty, string.Empty, text,
             context == "Lobby" ? ChatChannel.Notice : ChatChannel.TeamNotice,
             team, Time.unscaledTime));
@@ -99,5 +105,6 @@ public static class LocalChatService
         Records.Clear();
         Changed = null;
         SubmitInterceptor = null;
+        SignalInterceptor = null;
     }
 }

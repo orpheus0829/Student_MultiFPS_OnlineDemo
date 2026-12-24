@@ -164,6 +164,7 @@ public sealed class CharacterSelectionManager : MonoBehaviour
         {
             AccountDataService account = AccountDataService.Current;
             account.SetLastModelId(_options[_index].ModelId);
+            NetworkAppearanceSync.Report(_options[_index].ModelId);
         }
 
         RestoreGameplayCamera();
