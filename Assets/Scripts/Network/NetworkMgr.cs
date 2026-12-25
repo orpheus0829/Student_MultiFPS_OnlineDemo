@@ -365,7 +365,8 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
             : NetProtocol.Limit(roomName, NetConstants.MaxNameLength);
         string modelId = ResolveLocalModelId();
 
-        NetworkRoomHost host = new NetworkRoomHost(hostName, modelId);
+        NetworkRoomHost host = new NetworkRoomHost(hostName, modelId,
+            AccountDataService.Current.AvatarId);
         if (!host.Start(trimmedName, NetConstants.DefaultPort))
         {
             host.Dispose();

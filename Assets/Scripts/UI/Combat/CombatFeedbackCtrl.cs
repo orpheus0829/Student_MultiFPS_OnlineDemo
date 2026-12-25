@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using TMPro;
 using UnityEngine;
@@ -53,6 +54,7 @@ public sealed class CombatFeedbackCtrl : MonoBehaviour
     private EventMgr.Subscription _damageSubscription;
     private ResourceMgr _resourceMgr;
     private MatchManager _match;
+    private NetworkLobbyDamageSync _lobbyDamage;
 
     private void Awake()
     {
@@ -92,6 +94,10 @@ public sealed class CombatFeedbackCtrl : MonoBehaviour
         {
             BindMatch();
         }
+        if (_lobbyDamage == null)
+        {
+            BindLobbyDamage();
+        }
     }
 
     private void Start()
@@ -118,6 +124,7 @@ public sealed class CombatFeedbackCtrl : MonoBehaviour
         }
 
         ReleaseFeedbackAudio();
+        UnbindLobbyDamage();
         if (_hasLoadedSpriteAsset && _resourceMgr)
         {
             _resourceMgr.Release<TMP_SpriteAsset>(_spriteAssetId);
@@ -411,6 +418,7 @@ public sealed class CombatFeedbackCtrl : MonoBehaviour
     {
         CombatDamage.DamageResolved -= ReceiveDamageResult;
         UnbindMatch();
+        UnbindLobbyDamage();
     }
 
     private void BindMatch()
@@ -432,6 +440,107 @@ public sealed class CombatFeedbackCtrl : MonoBehaviour
             _match.NetworkDamageApplied -= ReceiveNetworkDamage;
             _match = null;
         }
+    }
+
+    private void BindLobbyDamage()
+    {
+        if (_lobbyDamage != null)
+        {
+            return;
+        }
+        NetworkMgr manager = NetworkMgr.Existing;
+        if (manager == null)
+        {
+            return;
+        }
+        _lobbyDamage = manager.GetComponent<NetworkLobbyDamageSync>();
+        if (_lobbyDamage != null)
+        {
+            _lobbyDamage.TargetDamageApplied += ReceiveLobbyDamage;
+        }
+    }
+
+    private void UnbindLobbyDamage()
+    {
+        if (_lobbyDamage != null)
+        {
+            _lobbyDamage.TargetDamageApplied -= ReceiveLobbyDamage;
+            _lobbyDamage = null;
+        }
+    }
+
+    private void ReceiveLobbyDamage(NetLobbyTargetHealth message)
+    {
+        if (message == null)
+        {
+            return;
+        }
+        PlayerInfo instigator = ResolveLobbyPlayer(message.InstigatorParticipantId);
+        RangeTargetCtrl target = NetworkLobbyDamageSync.ResolveTarget(message.TargetIndex);
+        PlayerInfo victim = target ? target.GetComponent<PlayerInfo>() : null;
+        string victimName = target
+            ? target.DisplayName : victim ? victim.PlayerName : string.Empty;
+        bool isLocalInstigator = IsLocalLobbyPlayer(instigator);
+        if (message.WasKill && _killFeedUI)
+        {
+            _killFeedUI.ShowKill(new KillFeedMessage(
+                instigator ? instigator.PlayerName : string.Empty,
+                victimName,
+                message.SourceIconId,
+                message.KillReasons,
+                isLocalInstigator
+                    ? KillFeedNameRelation.Self : KillFeedNameRelation.Neutral,
+                KillFeedNameRelation.Neutral));
+        }
+        if (!isLocalInstigator)
+        {
+            return;
+        }
+        bool wasHeadshot = (message.KillReasons & DamageKillReason.Headshot) != 0;
+        if (_crosshairFeedbackUI)
+        {
+            ShowCrosshairFeedback(wasHeadshot);
+        }
+        PlayCombatFeedback(message.WasKill, wasHeadshot);
+        if ((message.AwardedScore <= 0 && !message.WasKill) || !_scoreFeedbackUI)
+        {
+            return;
+        }
+        _scoreFeedbackUI.Show(new CombatScoreFeedbackData(
+            message.AwardedScore,
+            message.WasKill,
+            victimName,
+            wasHeadshot,
+            message.SourceName));
+    }
+
+    private static PlayerInfo ResolveLobbyPlayer(string participantId)
+    {
+        if (string.IsNullOrEmpty(participantId))
+        {
+            return null;
+        }
+        IReadOnlyList<RoomPlayerIdentity> identities = RoomPlayerIdentity.Active;
+        for (int i = 0; i < identities.Count; i++)
+        {
+            RoomPlayerIdentity identity = identities[i];
+            if (identity && string.Equals(identity.ParticipantId, participantId,
+                    StringComparison.Ordinal))
+            {
+                return identity.PlayerInfo;
+            }
+        }
+        return null;
+    }
+
+    private static bool IsLocalLobbyPlayer(PlayerInfo player)
+    {
+        if (!player)
+        {
+            return false;
+        }
+        return RoomPlayerIdentity.TryGetLocal(out RoomPlayerIdentity local) &&
+            local && local.PlayerInfo == player;
     }
 
     private void ReceiveNetworkDamage(NetDamageAppliedMessage message)
@@ -511,6 +620,12 @@ public sealed class CombatFeedbackCtrl : MonoBehaviour
         if (_localPlayer)
         {
             return result.Instigator == _localPlayer;
+        }
+
+        if (RoomPlayerIdentity.TryGetLocal(out RoomPlayerIdentity localIdentity) &&
+            localIdentity && localIdentity.PlayerInfo)
+        {
+            return result.Instigator == localIdentity.PlayerInfo;
         }
 
         return _acceptAnyInstigator;

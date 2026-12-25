@@ -333,16 +333,25 @@ public sealed class PlayerLifeCtrl : MonoBehaviour
             return;
         }
 
+        CancelScheduledRespawn();
+        if (_characterController)
+        {
+            _characterController.enabled = false;
+        }
         _ragdoll?.StandUp();
+        _weaponActionCtrl?.CancelCurrentAction(
+            WeaponActionCancelReason.Disabled, true);
         RestoreCamera();
         ClearKillerTracking();
         SetHitboxesEnabled(true);
         _combatCtrl?.ResetAllAmmoToFull();
-        RestoreControls();
+        RefillRegularThrowables();
+        _ = RestoreSpawnLoadoutAsync();
         if (_characterController)
         {
             _characterController.enabled = true;
         }
+        RestoreControls();
         _isDead = false;
         _weaponViewCtrl?.SetWeaponModelsVisible(true);
         if (_animationCtrl && _animationCtrl.FirstPersonView)

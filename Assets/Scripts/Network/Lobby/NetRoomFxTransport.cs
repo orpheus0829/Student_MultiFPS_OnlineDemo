@@ -168,8 +168,9 @@ public sealed class NetRoomFxTransport : MonoBehaviour
         {
             case NetRoomFxKind.ThrowableState:
                 ThrowableEffectBase.ApplyRemoteState(
-                    message.Position, message.Direction, message.ResourceId,
-                    message.Fuse, message.TargetIndex, message.Surface);
+                    message.ParticipantId, message.Position, message.Direction,
+                    message.ResourceId, message.Fuse, message.TargetIndex,
+                    message.Surface);
                 break;
             case NetRoomFxKind.Projectile:
                 WeaponProjectileCtrl.ApplyRemoteFlight(
@@ -239,7 +240,17 @@ public sealed class NetRoomFxTransport : MonoBehaviour
                 PlayerThrowableCtrl throwable = avatar ? avatar.GetComponent<PlayerThrowableCtrl>() : null;
                 if (throwable)
                 {
-                    throwable.ApplyRemoteThrowStart(message.ResourceId);
+                    throwable.ApplyRemoteThrowStart(message.ResourceId, message.Fuse);
+                }
+                break;
+            }
+            case NetRoomFxKind.ThrowRelease:
+            {
+                GameObject avatar = ResolveRemoteAvatar(message.ParticipantId);
+                PlayerThrowableCtrl throwable = avatar ? avatar.GetComponent<PlayerThrowableCtrl>() : null;
+                if (throwable)
+                {
+                    throwable.ApplyRemoteThrowRelease();
                 }
                 break;
             }
@@ -266,23 +277,49 @@ public sealed class NetRoomFxTransport : MonoBehaviour
             }
             case NetRoomFxKind.ThrowableExposure:
             {
-                MatchManager match = MatchManager.Current;
-                MatchParticipant participant = match != null
-                    ? match.GetParticipantBySlot(message.TargetIndex) : null;
-                if (participant != null && participant.IsLocalPlayer && participant.Info)
+                PlayerThrowableStatusCtrl status = ResolveExposureStatus(message.TargetIndex);
+                if (status)
                 {
-                    PlayerThrowableStatusCtrl status =
-                        participant.Info.GetComponent<PlayerThrowableStatusCtrl>();
-                    if (status)
-                    {
-                        status.Apply(message.Fuse, message.Scale,
-                            message.Direction.x, message.Direction.y, message.Direction.z,
-                            (ThrowableEffectType)message.Surface, message.Position);
-                    }
+                    status.Apply(message.Fuse, message.Scale,
+                        message.Direction.x, message.Direction.y, message.Direction.z,
+                        (ThrowableEffectType)message.Surface, message.Position);
                 }
                 break;
             }
         }
+    }
+
+    private static PlayerThrowableStatusCtrl ResolveExposureStatus(int targetIndex)
+    {
+        if (targetIndex < 0)
+        {
+            return null;
+        }
+        MatchManager match = MatchManager.Current;
+        if (match != null && match.State != MatchState.Idle)
+        {
+            MatchParticipant participant = match.GetParticipantBySlot(targetIndex);
+            return participant != null && participant.IsLocalPlayer && participant.Info
+                ? participant.Info.GetComponent<PlayerThrowableStatusCtrl>() : null;
+        }
+        if (!RoomPlayerIdentity.TryGetLocal(out RoomPlayerIdentity local) ||
+            !local || !local.PlayerInfo)
+        {
+            return null;
+        }
+        NetworkMgr manager = NetworkMgr.Existing;
+        if (manager == null)
+        {
+            return null;
+        }
+        IReadOnlyList<NetParticipantEntry> roster = manager.Roster;
+        if (targetIndex >= roster.Count || roster[targetIndex] == null ||
+            !string.Equals(roster[targetIndex].ParticipantId, local.ParticipantId,
+                StringComparison.Ordinal))
+        {
+            return null;
+        }
+        return local.PlayerInfo.GetComponent<PlayerThrowableStatusCtrl>();
     }
 
     private static PlayerAnimationCtrl ResolveRemoteAnimation(string participantId)

@@ -54,12 +54,13 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
     private const float RemoteFuseGrace = 0.5f;
     private const float RemoteSmoothRate = 20f;
     private const float RemoteSnapDistance = 5f;
-    private static readonly Dictionary<int, ThrowableEffectBase> RemoteEffects =
-        new Dictionary<int, ThrowableEffectBase>();
-    private static readonly HashSet<int> PendingRemoteIds = new HashSet<int>();
-    private static readonly Dictionary<int, RemoteThrowableState> PendingRemoteStates =
-        new Dictionary<int, RemoteThrowableState>();
-    private static readonly HashSet<int> FinishedRemoteIds = new HashSet<int>();
+    private const string LobbySceneName = "Lobby";
+    private static readonly Dictionary<string, ThrowableEffectBase> RemoteEffects =
+        new Dictionary<string, ThrowableEffectBase>();
+    private static readonly HashSet<string> PendingRemoteIds = new HashSet<string>();
+    private static readonly Dictionary<string, RemoteThrowableState> PendingRemoteStates =
+        new Dictionary<string, RemoteThrowableState>();
+    private static readonly HashSet<string> FinishedRemoteIds = new HashSet<string>();
     private static int _nextNetworkId;
 
     private struct RemoteThrowableState
@@ -83,6 +84,7 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
     private bool _visualOnly;
     private bool _remoteDriven;
     private int _networkId;
+    private string _remoteOwnerId = string.Empty;
     private float _nextTrackTime;
     private Vector3 _remoteTargetPosition;
     private Vector3 _remoteVelocity;
@@ -156,7 +158,7 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
             return;
         }
         if (_definition && !_hasDetonated && GameplaySimulation.Time(this) >= _detonateAt) DetonateNow();
-        if (!_hasDetonated && _networkId > 0 && IsHostAuthority() && Time.time >= _nextTrackTime)
+        if (!_hasDetonated && _networkId > 0 && IsNetworkPublisher() && Time.time >= _nextTrackTime)
         {
             _nextTrackTime = Time.time + TrackInterval;
             PublishThrowableState(0);
@@ -186,13 +188,14 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
     {
         if (_networkId > 0)
         {
-            if (RemoteEffects.TryGetValue(_networkId, out ThrowableEffectBase remote) && remote == this)
+            string remoteKey = MakeRemoteKey(_remoteOwnerId, _networkId);
+            if (RemoteEffects.TryGetValue(remoteKey, out ThrowableEffectBase remote) && remote == this)
             {
-                RemoteEffects.Remove(_networkId);
+                RemoteEffects.Remove(remoteKey);
             }
-            if (PendingRemoteStates.ContainsKey(_networkId) && _remoteDriven)
+            if (PendingRemoteStates.ContainsKey(remoteKey) && _remoteDriven)
             {
-                PendingRemoteStates.Remove(_networkId);
+                PendingRemoteStates.Remove(remoteKey);
             }
         }
         SetWarningIconVisible(false);
@@ -432,7 +435,7 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
         _rigidbody.angularVelocity = Vector3.zero;
         IgnoreInstigatorCollisions();
         _detonateAt = GameplaySimulation.Time(this) + Mathf.Max(0f, GetFuseDuration());
-        if (IsHostAuthority())
+        if (IsNetworkPublisher())
         {
             _networkId = ++_nextNetworkId;
             _nextTrackTime = Time.time + TrackInterval;
@@ -566,21 +569,73 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
     private void PublishThrowableExposure(CharacterHealth target, float holdDuration,
         float moveMultiplier, float lookMultiplier, float initialOpacity)
     {
-        if (!IsHostAuthority() || !_definition || !target || !target.PlayerInfo)
+        if (!IsNetworkPublisher() || !_definition || !target || !target.PlayerInfo)
         {
             return;
         }
+        int targetIndex = -1;
         MatchManager match = MatchManager.Current;
-        MatchParticipant participant = match ? match.GetParticipant(target.PlayerInfo) : null;
-        if (participant == null || participant.IsAI)
+        if (match != null && match.State != MatchState.Idle)
         {
-            return;
+            MatchParticipant participant = match.GetParticipant(target.PlayerInfo);
+            if (participant == null || participant.IsAI)
+            {
+                return;
+            }
+            targetIndex = participant.Slot;
+        }
+        else
+        {
+            targetIndex = ResolveLobbyRosterIndex(target.PlayerInfo);
+            if (targetIndex < 0)
+            {
+                return;
+            }
         }
         Vector3 exposure = new Vector3(moveMultiplier, lookMultiplier, initialOpacity);
         NetRoomFxTransport.Publish(NetRoomFxKind.ThrowableExposure, this,
             transform.position, exposure, _definition.Basic.WeaponId,
-            _definition.StatusDuration, participant.Slot, holdDuration,
+            _definition.StatusDuration, targetIndex, holdDuration,
             (int)_definition.EffectType);
+    }
+
+    private static int ResolveLobbyRosterIndex(PlayerInfo target)
+    {
+        if (!target)
+        {
+            return -1;
+        }
+        NetworkMgr manager = NetworkMgr.Existing;
+        if (manager == null)
+        {
+            return -1;
+        }
+        string participantId = string.Empty;
+        IReadOnlyList<RoomPlayerIdentity> identities = RoomPlayerIdentity.Active;
+        for (int i = 0; i < identities.Count; i++)
+        {
+            RoomPlayerIdentity identity = identities[i];
+            if (identity && identity.PlayerInfo == target)
+            {
+                participantId = identity.ParticipantId ?? string.Empty;
+                break;
+            }
+        }
+        if (string.IsNullOrEmpty(participantId))
+        {
+            return -1;
+        }
+        IReadOnlyList<NetParticipantEntry> roster = manager.Roster;
+        for (int i = 0; i < roster.Count; i++)
+        {
+            NetParticipantEntry entry = roster[i];
+            if (entry != null && string.Equals(entry.ParticipantId,
+                    participantId, StringComparison.Ordinal))
+            {
+                return i;
+            }
+        }
+        return -1;
     }
 
     private void NotifyEffectAppliedToTeammate(CharacterHealth target)
@@ -779,7 +834,7 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
         if (simulation != null && !simulation.UsesLegacyTiming &&
             !GameplaySimulation.BeginStep(this, nameof(DetonateNow))) return;
         _hasDetonated = true;
-        if (!_remoteDriven && _networkId > 0 && IsHostAuthority())
+        if (!_remoteDriven && _networkId > 0 && IsNetworkPublisher())
         {
             PublishThrowableState(1);
         }
@@ -796,54 +851,62 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
     }
 
     public static void ApplyRemoteState(
-        Vector3 position, Vector3 velocity, string weaponId, float fuse, int networkId, int state)
+        string ownerId, Vector3 position, Vector3 velocity, string weaponId,
+        float fuse, int networkId, int state)
     {
         if (networkId <= 0)
         {
             return;
         }
+        string remoteKey = MakeRemoteKey(ownerId, networkId);
         if (state == 1)
         {
-            FinishedRemoteIds.Add(networkId);
-            if (RemoteEffects.TryGetValue(networkId, out ThrowableEffectBase existing) && existing)
+            FinishedRemoteIds.Add(remoteKey);
+            if (RemoteEffects.TryGetValue(remoteKey, out ThrowableEffectBase existing) && existing)
             {
                 existing.DetonateNow();
             }
-            else if (PendingRemoteStates.TryGetValue(networkId, out RemoteThrowableState pending))
+            else if (PendingRemoteStates.TryGetValue(remoteKey, out RemoteThrowableState pending))
             {
                 pending.Detonated = true;
-                PendingRemoteStates[networkId] = pending;
+                PendingRemoteStates[remoteKey] = pending;
             }
             return;
         }
-        if (state != 0 || FinishedRemoteIds.Contains(networkId) || string.IsNullOrWhiteSpace(weaponId))
+        if (state != 0 || FinishedRemoteIds.Contains(remoteKey) || string.IsNullOrWhiteSpace(weaponId))
         {
             return;
         }
-        if (RemoteEffects.TryGetValue(networkId, out ThrowableEffectBase remote) && remote)
+        if (RemoteEffects.TryGetValue(remoteKey, out ThrowableEffectBase remote) && remote)
         {
             remote.ApplyRemoteTrack(position, velocity, fuse);
             return;
         }
         RemoteThrowableState stateValue;
-        if (PendingRemoteStates.TryGetValue(networkId, out stateValue))
+        if (PendingRemoteStates.TryGetValue(remoteKey, out stateValue))
         {
             stateValue.Position = position;
             stateValue.Velocity = velocity;
             stateValue.WeaponId = weaponId;
             stateValue.Fuse = fuse;
-            PendingRemoteStates[networkId] = stateValue;
+            PendingRemoteStates[remoteKey] = stateValue;
             return;
         }
-        PendingRemoteStates[networkId] = new RemoteThrowableState(position, velocity, weaponId, fuse, false);
-        if (PendingRemoteIds.Add(networkId))
+        PendingRemoteStates[remoteKey] = new RemoteThrowableState(position, velocity, weaponId, fuse, false);
+        if (PendingRemoteIds.Add(remoteKey))
         {
-            _ = CreateRemoteAsync(networkId, position, velocity, weaponId, fuse);
+            _ = CreateRemoteAsync(remoteKey, ownerId, networkId, position, velocity, weaponId, fuse);
         }
     }
 
+    private static string MakeRemoteKey(string ownerId, int networkId)
+    {
+        return (ownerId ?? string.Empty) + "#" + networkId;
+    }
+
     private static async Task CreateRemoteAsync(
-        int networkId, Vector3 position, Vector3 velocity, string weaponId, float fuse)
+        string remoteKey, string ownerId, int networkId,
+        Vector3 position, Vector3 velocity, string weaponId, float fuse)
     {
         try
         {
@@ -877,11 +940,11 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
                 return;
             }
             RemoteThrowableState state;
-            if (!PendingRemoteStates.TryGetValue(networkId, out state))
+            if (!PendingRemoteStates.TryGetValue(remoteKey, out state))
             {
                 state = new RemoteThrowableState(position, velocity, weaponId, fuse, false);
             }
-            effect.InitializeRemote(networkId, definition, state.Position, state.Velocity, state.Fuse);
+            effect.InitializeRemote(remoteKey, ownerId, networkId, definition, state.Position, state.Velocity, state.Fuse);
             if (state.Detonated)
             {
                 effect.DetonateNow();
@@ -893,15 +956,17 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
         }
         finally
         {
-            PendingRemoteIds.Remove(networkId);
-            PendingRemoteStates.Remove(networkId);
+            PendingRemoteIds.Remove(remoteKey);
+            PendingRemoteStates.Remove(remoteKey);
         }
     }
 
     private void InitializeRemote(
-        int networkId, ThrowableWeaponDefinitionSO definition, Vector3 position, Vector3 velocity, float fuse)
+        string remoteKey, string ownerId, int networkId,
+        ThrowableWeaponDefinitionSO definition, Vector3 position, Vector3 velocity, float fuse)
     {
         _networkId = networkId;
+        _remoteOwnerId = ownerId ?? string.Empty;
         _remoteDriven = true;
         _visualOnly = true;
         _definition = definition;
@@ -936,7 +1001,7 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
             LoadWarningIconAsync(definition.WarningIconResourceId);
         }
         _detonateAt = GameplaySimulation.Time(this) + Mathf.Max(0f, fuse) + RemoteFuseGrace;
-        RemoteEffects[networkId] = this;
+        RemoteEffects[remoteKey] = this;
     }
 
     private void ApplyRemoteTrack(Vector3 position, Vector3 velocity, float fuse)
@@ -972,14 +1037,23 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
             transform.position, velocity, _definition.Basic.WeaponId, remaining, _networkId, 1f, state);
     }
 
-    private bool IsHostAuthority()
+    private bool IsNetworkPublisher()
     {
         if (GameplaySimulation.IsReplay(this))
         {
             return false;
         }
         NetworkMgr manager = NetworkMgr.Existing;
-        return manager != null && manager.IsHost && manager.State == NetworkState.InMatch;
+        if (manager == null || manager.Role == NetworkRole.Offline)
+        {
+            return false;
+        }
+        if (manager.IsHost && manager.State == NetworkState.InMatch)
+        {
+            return true;
+        }
+        return (manager.State == NetworkState.Hosting || manager.State == NetworkState.Lobby) &&
+            SceneManager.GetActiveScene().name == LobbySceneName;
     }
 
     internal static bool HasClearImpactPath(

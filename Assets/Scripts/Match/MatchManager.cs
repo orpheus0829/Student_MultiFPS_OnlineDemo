@@ -489,6 +489,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         _bestReplayResolved = false;
         _personalReplayClips.Clear();
         InitializeRoundStructure();
+        SetState(MatchState.Preparing);
         BuildRoster(config.Slots);
         BindSpawnZones();
         _rules = new NetworkMirrorRules();
@@ -496,7 +497,6 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         SetupModeRuntime();
         InjectSpawnData();
         BindExistingLocalPlayer();
-        SetState(MatchState.Preparing);
         RosterChanged?.Invoke();
         return true;
     }

@@ -672,17 +672,24 @@ public sealed class MatchPostGameStage : MonoBehaviour
 
     private void SuppressLiveParticipantVisuals()
     {
-        if (_savedReplayActive)
+        if (_savedReplayLocalActor)
         {
-            if (_savedReplayLocalActor) _liveVisibility.Suppress(_savedReplayLocalActor);
-            return;
+            _liveVisibility.Suppress(_savedReplayLocalActor);
         }
-        if (!_match) return;
-        for (int i = 0; i < _match.Roster.Count; i++)
+        if (_match)
         {
-            MatchParticipant participant = _match.Roster[i];
-            if (participant == null || !participant.Info) continue;
-            _liveVisibility.Suppress(participant.Info);
+            for (int i = 0; i < _match.Roster.Count; i++)
+            {
+                MatchParticipant participant = _match.Roster[i];
+                if (participant == null || !participant.Info) continue;
+                _liveVisibility.Suppress(participant.Info);
+            }
+        }
+        if (LocalPlayerLocator.TryGet(out GameObject localPlayer) && localPlayer &&
+            localPlayer.TryGetComponent(out PlayerInfo localInfo) &&
+            localInfo != _savedReplayLocalActor)
+        {
+            _liveVisibility.Suppress(localInfo);
         }
     }
 
@@ -917,6 +924,7 @@ public sealed class MatchPostGameStage : MonoBehaviour
             yield break;
         }
         CleanupStageActors();
+        SuppressLiveParticipantVisuals();
         if (_replayPreparation == null)
         {
             BeginReplayPreparation(clip);

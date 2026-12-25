@@ -11,6 +11,8 @@ public sealed class NetworkLobbyDamageSync : MonoBehaviour
     private NetworkMgr _manager;
     private bool _subscribed;
 
+    public event Action<NetLobbyTargetHealth> TargetDamageApplied;
+
     private void OnEnable()
     {
         _manager = NetworkMgr.Existing != null ? NetworkMgr.Existing : NetworkMgr.instance;
@@ -79,8 +81,13 @@ public sealed class NetworkLobbyDamageSync : MonoBehaviour
         }
         ushort health = (ushort)Mathf.Clamp(
             Mathf.RoundToInt(result.Target.CurrentHealth), 0, ushort.MaxValue);
+        string instigatorId = ResolveInstigatorParticipantId(result.Instigator);
         _manager.BroadcastToParticipants(NetMessageId.LobbyTargetHealth,
-            NetProtocol.EncodeLobbyTargetHealth(new NetLobbyTargetHealth(targetIndex, health)));
+            NetProtocol.EncodeLobbyTargetHealth(new NetLobbyTargetHealth(
+                targetIndex, health, instigatorId, result.BodyPart,
+                result.KillReasons, result.AppliedDamage, result.AwardedScore,
+                result.WasKill, result.SourceId, result.SourceName,
+                result.SourceIconId, result.HitPoint, result.HitDirection)));
     }
 
     private void HandleHostPacket(NetworkParticipant participant, NetPacket packet)
@@ -127,6 +134,7 @@ public sealed class NetworkLobbyDamageSync : MonoBehaviour
         {
             health.ApplyNetworkHealth(message.Health);
         }
+        TargetDamageApplied?.Invoke(message);
     }
 
     private static bool IsLobbySession(NetworkMgr manager)
@@ -153,7 +161,7 @@ public sealed class NetworkLobbyDamageSync : MonoBehaviour
         return interaction ? interaction.GetTargetIndex(target) : -1;
     }
 
-    private static RangeTargetCtrl ResolveTarget(int targetIndex)
+    internal static RangeTargetCtrl ResolveTarget(int targetIndex)
     {
         if (targetIndex < 0)
         {
@@ -166,6 +174,24 @@ public sealed class NetworkLobbyDamageSync : MonoBehaviour
         }
         IReadOnlyList<RangeTargetCtrl> targets = interaction.GetTargets();
         return targets != null && targetIndex < targets.Count ? targets[targetIndex] : null;
+    }
+
+    private static string ResolveInstigatorParticipantId(PlayerInfo instigator)
+    {
+        if (!instigator)
+        {
+            return string.Empty;
+        }
+        IReadOnlyList<RoomPlayerIdentity> identities = RoomPlayerIdentity.Active;
+        for (int i = 0; i < identities.Count; i++)
+        {
+            RoomPlayerIdentity identity = identities[i];
+            if (identity && identity.PlayerInfo == instigator)
+            {
+                return identity.ParticipantId ?? string.Empty;
+            }
+        }
+        return string.Empty;
     }
 
     private static PlayerInfo ResolveInstigator(string participantId)

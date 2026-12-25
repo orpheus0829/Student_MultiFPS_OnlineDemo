@@ -68,6 +68,8 @@ public sealed class PlayerCharacterModelCtrl : MonoBehaviour
     private ResourceMgr _resources;
     private string _currentModelId;
     private bool _isSwitching;
+    private TaskCompletionSource<bool> _switchGate;
+    private string _requestedModelId = string.Empty;
 
     public string CurrentModelId { get { return _currentModelId; } }
     public Animator CurrentBodyAnimator
@@ -218,7 +220,10 @@ public sealed class PlayerCharacterModelCtrl : MonoBehaviour
         }
         if (!string.Equals(_initialModelId, DefaultModelId, StringComparison.Ordinal))
         {
-            _ = SwitchModelAsync(_initialModelId);
+            if (!_isSwitching)
+            {
+                _ = SwitchModelAsync(_initialModelId);
+            }
         }
     }
 
@@ -248,7 +253,80 @@ public sealed class PlayerCharacterModelCtrl : MonoBehaviour
 
     public async Task<bool> SwitchModelAsync(string modelId)
     {
-        if (!isActiveAndEnabled || _isSwitching)
+        if (!isActiveAndEnabled)
+        {
+            return false;
+        }
+        if (_isSwitching)
+        {
+            _requestedModelId = modelId ?? string.Empty;
+            Task gate = _switchGate != null ? _switchGate.Task : null;
+            if (gate != null)
+            {
+                try
+                {
+                    await GameplaySimulation.AwaitAsync(this, gate,
+                        "PlayerCharacterModelCtrl.await.gate");
+                }
+                catch (OperationCanceledException)
+                {
+                    return false;
+                }
+            }
+            return this && isActiveAndEnabled &&
+                string.Equals(modelId, _currentModelId, StringComparison.Ordinal);
+        }
+        if (string.Equals(modelId, _currentModelId, StringComparison.Ordinal))
+        {
+            return true;
+        }
+        CharacterHealth health = GetComponent<CharacterHealth>();
+        if (health && health.IsDead)
+        {
+            return false;
+        }
+        if (FindOption(modelId) == null)
+        {
+            return false;
+        }
+
+        _isSwitching = true;
+        _switchGate = new TaskCompletionSource<bool>();
+        bool switched = false;
+        try
+        {
+            string targetModelId = modelId;
+            while (true)
+            {
+                _requestedModelId = string.Empty;
+                switched = await ApplyModelSwitchAsync(targetModelId);
+                string requested = _requestedModelId;
+                _requestedModelId = string.Empty;
+                if (!this || !isActiveAndEnabled || string.IsNullOrWhiteSpace(requested) ||
+                    string.Equals(requested, _currentModelId, StringComparison.Ordinal))
+                {
+                    break;
+                }
+                targetModelId = requested;
+            }
+        }
+        finally
+        {
+            _isSwitching = false;
+            TaskCompletionSource<bool> gate = _switchGate;
+            _switchGate = null;
+            if (gate != null)
+            {
+                gate.TrySetResult(switched);
+            }
+        }
+        return this && isActiveAndEnabled &&
+            string.Equals(modelId, _currentModelId, StringComparison.Ordinal);
+    }
+
+    private async Task<bool> ApplyModelSwitchAsync(string modelId)
+    {
+        if (!isActiveAndEnabled)
         {
             return false;
         }
@@ -261,14 +339,12 @@ public sealed class PlayerCharacterModelCtrl : MonoBehaviour
         {
             return false;
         }
-
         PlayerCharacterModelOption option = FindOption(modelId);
         if (option == null)
         {
             return false;
         }
 
-        _isSwitching = true;
         _resources = ResourceMgr.instance;
         string ownerName = name;
         bool isDefault = string.Equals(modelId, DefaultModelId, StringComparison.Ordinal);
@@ -421,7 +497,6 @@ public sealed class PlayerCharacterModelCtrl : MonoBehaviour
             {
                 _resources.Release<GameObject>(armsId);
             }
-            _isSwitching = false;
         }
     }
 

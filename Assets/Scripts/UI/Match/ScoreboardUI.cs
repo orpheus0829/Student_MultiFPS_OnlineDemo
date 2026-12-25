@@ -379,7 +379,8 @@ public sealed class ScoreboardUI : MonoBehaviour
                 true, isLocal, true, true);
             PlayerCharacterModelCtrl models = player.GetComponent<PlayerCharacterModelCtrl>();
             string modelId = models ? models.CurrentModelId : string.Empty;
-            _rows[row].SetIdentityVisuals(ResolveParticipantPortrait(modelId), null, false);
+            string avatarId = ResolveParticipantAvatarId(player.ParticipantId);
+            _rows[row].SetIdentityVisuals(ResolveParticipantPortrait(avatarId, modelId, isLocal), null, false);
             NetworkKickRow kickRow = _rows[row].GetComponent<NetworkKickRow>();
             if (!kickRow)
             {
@@ -419,15 +420,41 @@ public sealed class ScoreboardUI : MonoBehaviour
         {
             modelId = models.CurrentModelId;
         }
-        Sprite portrait = ResolveParticipantPortrait(modelId);
+        Sprite portrait = ResolveParticipantPortrait(participant.AvatarId,
+            modelId, participant.IsLocalPlayer);
         row.SetIdentityVisuals(portrait, null, false);
     }
 
-    private Sprite ResolveParticipantPortrait(string modelId)
+    private Sprite ResolveParticipantPortrait(string avatarId, string modelId, bool isLocalPlayer)
     {
+        Sprite imported = PlayerAvatarLocalImage.ResolveLocalImportedSprite(avatarId, isLocalPlayer);
+        if (imported)
+        {
+            return imported;
+        }
         string portraitId = _avatarCatalog
-            ? _avatarCatalog.FindCharacterResourceId(modelId) : string.Empty;
+            ? _avatarCatalog.FindResourceId(avatarId, modelId) : string.Empty;
         return GetIdentitySprite(portraitId);
+    }
+
+    private static string ResolveParticipantAvatarId(string participantId)
+    {
+        NetworkMgr network = NetworkMgr.Existing;
+        if (network == null || !network.IsOnline || string.IsNullOrEmpty(participantId))
+        {
+            return string.Empty;
+        }
+        IReadOnlyList<NetParticipantEntry> roster = network.Roster;
+        for (int i = 0; i < roster.Count; i++)
+        {
+            NetParticipantEntry entry = roster[i];
+            if (entry != null &&
+                string.Equals(entry.ParticipantId, participantId, StringComparison.Ordinal))
+            {
+                return entry.AvatarId;
+            }
+        }
+        return string.Empty;
     }
 
     private Sprite GetIdentitySprite(string resourceId)

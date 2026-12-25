@@ -22,6 +22,7 @@ public sealed class NetworkRoomHost : IDisposable
     private readonly string _hostParticipantId = "host";
     private readonly string _hostDisplayName;
     private readonly string _hostModelId;
+    private readonly string _hostAvatarId;
     private readonly string _appVersion;
     private string _roomName = string.Empty;
     private ushort _nextKey = 1;
@@ -69,10 +70,11 @@ public sealed class NetworkRoomHost : IDisposable
         return false;
     }
 
-    public NetworkRoomHost(string hostDisplayName, string hostModelId)
+    public NetworkRoomHost(string hostDisplayName, string hostModelId, string hostAvatarId = "")
     {
         _hostDisplayName = string.IsNullOrWhiteSpace(hostDisplayName) ? "房主" : hostDisplayName.Trim();
         _hostModelId = hostModelId ?? string.Empty;
+        _hostAvatarId = hostAvatarId ?? string.Empty;
         _appVersion = Application.version ?? string.Empty;
     }
 
@@ -101,7 +103,8 @@ public sealed class NetworkRoomHost : IDisposable
             _hostModelId,
             true,
             0,
-            null));
+            null,
+            _hostAvatarId));
         _nextKey = 1;
         _nextParticipantNumber = 1;
         _phase = NetRoomPhase.Lobby;

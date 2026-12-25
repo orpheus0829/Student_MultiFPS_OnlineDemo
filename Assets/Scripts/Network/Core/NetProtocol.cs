@@ -259,7 +259,8 @@ public enum NetRoomFxKind : byte
     ThrowCancel = 16,
     ThrowableState = 17,
     MuzzleFlash = 18,
-    ThrowableExposure = 19
+    ThrowableExposure = 19,
+    ThrowRelease = 20
 }
 
 public sealed class NetRoomFxMessage
@@ -324,11 +325,53 @@ public sealed class NetLobbyTargetHealth
 {
     public int TargetIndex { get; }
     public ushort Health { get; }
+    public string InstigatorParticipantId { get; }
+    public BodyPart BodyPart { get; }
+    public DamageKillReason KillReasons { get; }
+    public float AppliedDamage { get; }
+    public int AwardedScore { get; }
+    public bool WasKill { get; }
+    public string SourceId { get; }
+    public string SourceName { get; }
+    public string SourceIconId { get; }
+    public Vector3 HitPoint { get; }
+    public Vector3 HitDirection { get; }
 
     public NetLobbyTargetHealth(int targetIndex, ushort health)
+        : this(targetIndex, health, string.Empty, BodyPart.None,
+            DamageKillReason.None, 0f, 0, false, string.Empty, string.Empty,
+            string.Empty, Vector3.zero, Vector3.zero)
+    {
+    }
+
+    public NetLobbyTargetHealth(
+        int targetIndex,
+        ushort health,
+        string instigatorParticipantId,
+        BodyPart bodyPart,
+        DamageKillReason killReasons,
+        float appliedDamage,
+        int awardedScore,
+        bool wasKill,
+        string sourceId,
+        string sourceName,
+        string sourceIconId,
+        Vector3 hitPoint,
+        Vector3 hitDirection)
     {
         TargetIndex = targetIndex;
         Health = health;
+        InstigatorParticipantId = instigatorParticipantId ?? string.Empty;
+        BodyPart = bodyPart;
+        KillReasons = killReasons;
+        AppliedDamage = appliedDamage;
+        AwardedScore = awardedScore;
+        WasKill = wasKill;
+        SourceId = sourceId ?? string.Empty;
+        SourceName = sourceName ?? string.Empty;
+        SourceIconId = sourceIconId ?? string.Empty;
+        HitPoint = hitPoint;
+        HitDirection = hitDirection;
     }
 }
 
@@ -1599,9 +1642,20 @@ public static class NetProtocol
 
     public static byte[] EncodeLobbyTargetHealth(NetLobbyTargetHealth message)
     {
-        NetWriter writer = new NetWriter(8);
+        NetWriter writer = new NetWriter(128);
         writer.WriteInt32(message.TargetIndex);
         writer.WriteUInt16(message.Health);
+        writer.WriteString(Limit(message.InstigatorParticipantId, 64));
+        writer.WriteByte((byte)message.BodyPart);
+        writer.WriteInt32((int)message.KillReasons);
+        writer.WriteFloat(message.AppliedDamage);
+        writer.WriteInt32(message.AwardedScore);
+        writer.WriteBool(message.WasKill);
+        writer.WriteString(Limit(message.SourceId, 160));
+        writer.WriteString(Limit(message.SourceName, 160));
+        writer.WriteString(Limit(message.SourceIconId, 160));
+        writer.WriteVector3(message.HitPoint);
+        writer.WriteVector3(message.HitDirection);
         return writer.ToArray();
     }
 
@@ -1612,18 +1666,42 @@ public static class NetProtocol
         out NetLobbyTargetHealth message)
     {
         message = null;
-        if (data == null || length < 6)
+        if (data == null || length < 8)
         {
             return false;
         }
         NetReader reader = new NetReader(data, offset, length);
         int targetIndex = reader.ReadInt32();
         ushort health = reader.ReadUInt16();
-        if (reader.Failed || targetIndex < 0)
+        string instigatorParticipantId = reader.ReadString(64);
+        byte bodyPart = reader.ReadByte();
+        int killReasons = reader.ReadInt32();
+        float appliedDamage = reader.ReadFloat();
+        int awardedScore = reader.ReadInt32();
+        bool wasKill = reader.ReadBool();
+        string sourceId = reader.ReadString(160);
+        string sourceName = reader.ReadString(160);
+        string sourceIconId = reader.ReadString(160);
+        Vector3 hitPoint = reader.ReadVector3();
+        Vector3 hitDirection = reader.ReadVector3();
+        if (reader.Failed || targetIndex < 0 || bodyPart > (byte)BodyPart.LowerBody)
         {
             return false;
         }
-        message = new NetLobbyTargetHealth(targetIndex, health);
+        message = new NetLobbyTargetHealth(
+            targetIndex,
+            health,
+            instigatorParticipantId,
+            (BodyPart)bodyPart,
+            (DamageKillReason)killReasons,
+            appliedDamage,
+            awardedScore,
+            wasKill,
+            sourceId,
+            sourceName,
+            sourceIconId,
+            hitPoint,
+            hitDirection);
         return true;
     }
 

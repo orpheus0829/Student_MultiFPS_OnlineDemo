@@ -255,7 +255,11 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
         DisableBehaviour<PlayerMoveCtrl>(instance);
         DisableBehaviour<PlayerAimCtrl>(instance);
         DisableBehaviour<WeaponCombatCtrl>(instance);
-        DisableBehaviour<PlayerThrowableCtrl>(instance);
+        if (instance.TryGetComponent(out PlayerThrowableCtrl throwable))
+        {
+            throwable.SetRemoteDriven(true);
+            throwable.enabled = true;
+        }
         DisableBehaviour<PlayerInteractionCtrl>(instance);
         DisableBehaviour<FirstPersonCameraCtrl>(instance);
         DisableBehaviour<FirstPersonCameraMotionCtrl>(instance);

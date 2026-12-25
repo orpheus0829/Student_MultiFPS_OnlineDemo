@@ -17,6 +17,7 @@ public sealed class PlayerThrowableAnimationCtrl : MonoBehaviour
     private FirstPersonCameraCtrl _camera;
     private PlayerViewEndpoint _viewEndpoint;
     private PlayerCharacterModelCtrl _models;
+    private PlayerControlAuthorityCtrl _authority;
     private ThrowableAnimationSO _settings;
     private ThrowableWeaponDefinitionSO _definition;
     private GameObject _rig;
@@ -64,6 +65,14 @@ public sealed class PlayerThrowableAnimationCtrl : MonoBehaviour
             return _camera && _camera.IsThirdPerson;
         }
     }
+
+    private bool FirstPersonPresentation
+    {
+        get
+        {
+            return !IsThirdPersonView && (!_authority || _authority.IsLocallyControlled);
+        }
+    }
     public bool IsActive { get { return _active; } }
     public bool HasReleased { get { return _released; } }
 
@@ -75,6 +84,7 @@ public sealed class PlayerThrowableAnimationCtrl : MonoBehaviour
         TryGetComponent(out _models);
         _camera = GetComponentInChildren<FirstPersonCameraCtrl>(true);
         TryGetComponent(out _viewEndpoint);
+        TryGetComponent(out _authority);
     }
 
     private void OnEnable()
@@ -106,7 +116,13 @@ public sealed class PlayerThrowableAnimationCtrl : MonoBehaviour
     public bool Begin(ThrowableAnimationSO settings, AnimationClip clip, GameObject rigPrefab,
         ThrowableWeaponDefinitionSO definition, GameObject projectile)
     {
-        if (_active || !_animation || !ViewCamera || !settings || !clip || !rigPrefab || !projectile)
+        if (_active || !_animation || !settings || !clip || !rigPrefab || !projectile)
+        {
+            return false;
+        }
+        bool firstPerson = FirstPersonPresentation;
+        Camera viewCamera = firstPerson ? ViewCamera : null;
+        if (firstPerson && !viewCamera)
         {
             return false;
         }
@@ -115,60 +131,75 @@ public sealed class PlayerThrowableAnimationCtrl : MonoBehaviour
         _projectile = projectile;
         _released = false;
         _elapsed = 0f;
-        _normalRoot = _animation.FirstPersonView.transform;
-        _normalPosition = _normalRoot.localPosition;
+        _normalRoot = firstPerson && _animation.FirstPersonView
+            ? _animation.FirstPersonView.transform : null;
+        _normalPosition = _normalRoot ? _normalRoot.localPosition : Vector3.zero;
         _body = _models ? _models.CurrentBodyAnimator : _animation.ThirdPersonView.CharacterAnimator;
         _layer = _body ? _body.GetLayerIndex(LayerName) : -1;
-        Camera viewCamera = ViewCamera;
-        if (_rig && _rigPrefabSource != rigPrefab)
+        if (firstPerson)
         {
-            Destroy(_rig);
-            _rig = null;
-            _rigPrefabSource = null;
-            _rigGlove = null;
-            _clipAnimator = null;
-        }
-        if (!_rig)
-        {
-            _rig = Instantiate(rigPrefab, viewCamera.transform, false);
-            _rigPrefabSource = rigPrefab;
-            GameplaySimulation.RegisterPresentation(this, _rig);
-            _rigAnimator = _rig.GetComponent<Animator>();
-            _firstHand = FindBone(_rig.transform, "hand_l");
-            _firstPalm = GetPalm(_firstHand, FindBone(_rig.transform, "index_01_l"), FindBone(_rig.transform, "pinky_01_l"));
-            _rigRenderers = _rig.GetComponentsInChildren<Renderer>(true);
-            _rigGlove = null;
-            SkinnedMeshRenderer currentArms = _models ? _models.GetCurrentArmsRenderer() : null;
-            foreach (Renderer renderer in _rigRenderers)
+            if (_rig && _rigPrefabSource != rigPrefab)
             {
-                if (currentArms && renderer.name == currentArms.name)
+                Destroy(_rig);
+                _rig = null;
+                _rigPrefabSource = null;
+                _rigGlove = null;
+                _clipAnimator = null;
+            }
+            if (!_rig)
+            {
+                _rig = Instantiate(rigPrefab, viewCamera.transform, false);
+                _rigPrefabSource = rigPrefab;
+                GameplaySimulation.RegisterPresentation(this, _rig);
+                _rigAnimator = _rig.GetComponent<Animator>();
+                _firstHand = FindBone(_rig.transform, "hand_l");
+                _firstPalm = GetPalm(_firstHand, FindBone(_rig.transform, "index_01_l"), FindBone(_rig.transform, "pinky_01_l"));
+                _rigRenderers = _rig.GetComponentsInChildren<Renderer>(true);
+                _rigGlove = null;
+                SkinnedMeshRenderer currentArms = _models ? _models.GetCurrentArmsRenderer() : null;
+                foreach (Renderer renderer in _rigRenderers)
                 {
-                    _rigGlove = renderer as SkinnedMeshRenderer;
+                    if (currentArms && renderer.name == currentArms.name)
+                    {
+                        _rigGlove = renderer as SkinnedMeshRenderer;
+                    }
+                }
+                _clipAnimator = null;
+            }
+            else
+            {
+                if (!_rig.activeSelf) _rig.SetActive(true);
+                if (_rig.transform.parent != viewCamera.transform)
+                {
+                    _rig.transform.SetParent(viewCamera.transform, false);
                 }
             }
-            _clipAnimator = null;
+            _rig.transform.localPosition = settings.ArmsPosition;
+            _rig.transform.localRotation = Quaternion.Euler(settings.ArmsRotation);
+            RefreshGlove();
         }
         else
         {
-            if (!_rig.activeSelf) _rig.SetActive(true);
-            if (_rig.transform.parent != viewCamera.transform)
-            {
-                _rig.transform.SetParent(viewCamera.transform, false);
-            }
+            if (_rig && _rig.activeSelf) _rig.SetActive(false);
+            _firstHand = null;
+            _firstPalm = Vector3.zero;
         }
-        _rig.transform.localPosition = settings.ArmsPosition;
-        _rig.transform.localRotation = Quaternion.Euler(settings.ArmsRotation);
         _thirdHand = _body && _body.isHuman ? _body.GetBoneTransform(HumanBodyBones.LeftHand) : null;
         _thirdPalm = _thirdHand ? GetPalm(_thirdHand, _body.GetBoneTransform(HumanBodyBones.LeftIndexProximal),
             _body.GetBoneTransform(HumanBodyBones.LeftLittleProximal)) : Vector3.zero;
-        RefreshGlove();
         string heldKey = _definition ? _definition.ProjectilePrefabResourceId : projectile.name;
-        _firstHeld = EnsureVisual(_firstHeld, ref _firstHeldKey, ref _firstHeldRenderers, heldKey,
-            projectile, "第一人称手持投掷物");
-        _thirdHeld = EnsureVisual(_thirdHeld, ref _thirdHeldKey, ref _thirdHeldRenderers, heldKey,
-            projectile, "第三人称手持投掷物");
+        if (firstPerson)
+        {
+            _firstHeld = EnsureVisual(_firstHeld, ref _firstHeldKey, ref _firstHeldRenderers, heldKey,
+                projectile, "第一人称手持投掷物");
+        }
+        if (_thirdHand)
+        {
+            _thirdHeld = EnsureVisual(_thirdHeld, ref _thirdHeldKey, ref _thirdHeldRenderers, heldKey,
+                projectile, "第三人称手持投掷物");
+        }
         projectile.SetActive(false);
-        if (!_graph.IsValid() || _clipAnimator != _rigAnimator || _clipSource != clip)
+        if (firstPerson && (!_graph.IsValid() || _clipAnimator != _rigAnimator || _clipSource != clip))
         {
             if (_graph.IsValid()) _graph.Destroy();
             _graph = PlayableGraph.Create("第一人称投掷");
@@ -194,7 +225,7 @@ public sealed class PlayerThrowableAnimationCtrl : MonoBehaviour
 
     public Pose GetReleasePose()
     {
-        bool thirdPerson = IsThirdPersonView;
+        bool thirdPerson = !FirstPersonPresentation;
         Transform hand = thirdPerson ? _thirdHand : _firstHand;
         Vector3 palm = thirdPerson ? _thirdPalm : _firstPalm;
         if (!hand || !_definition)
@@ -250,8 +281,11 @@ public sealed class PlayerThrowableAnimationCtrl : MonoBehaviour
         {
             _normalRoot.localPosition = _normalPosition;
         }
-        _weaponView.SetFirstPersonArmsVisible(true);
-        _weaponView.SetWeaponModelsVisible(true);
+        if (_weaponView)
+        {
+            _weaponView.SetFirstPersonArmsVisible(true);
+            _weaponView.SetWeaponModelsVisible(true);
+        }
         if (_rig) _rig.SetActive(false);
         if (_firstHeld) _firstHeld.SetActive(false);
         if (_thirdHeld) _thirdHeld.SetActive(false);
@@ -295,12 +329,22 @@ public sealed class PlayerThrowableAnimationCtrl : MonoBehaviour
         bool throwing = _elapsed >= _settings.HolsterDuration &&
             _elapsed < _settings.HolsterDuration + _settings.Duration;
         float lowering = Mathf.Clamp01(_elapsed / _settings.HolsterDuration);
+        bool firstPerson = FirstPersonPresentation;
 
-        _normalRoot.localPosition = _normalPosition + Vector3.down * (0.35f * lowering);
-        _weaponView.SetFirstPersonArmsVisible(!throwing);
-        _weaponView.SetWeaponModelsVisible(!throwing);
-        _clip.SetTime(time);
-        _graph.Evaluate(0f);
+        if (_normalRoot)
+        {
+            _normalRoot.localPosition = _normalPosition + Vector3.down * (0.35f * lowering);
+        }
+        if (_weaponView)
+        {
+            _weaponView.SetFirstPersonArmsVisible(!throwing);
+            _weaponView.SetWeaponModelsVisible(!throwing);
+        }
+        if (_graph.IsValid() && _clip.IsValid())
+        {
+            _clip.SetTime(time);
+            _graph.Evaluate(0f);
+        }
         if (_body && _layer >= 0)
         {
             float blendIn = Mathf.Clamp01((time + 0.06f) / 0.06f);
@@ -308,16 +352,24 @@ public sealed class PlayerThrowableAnimationCtrl : MonoBehaviour
             _body.SetLayerWeight(_layer, throwing ? Mathf.Min(blendIn, blendOut) : 0f);
             _body.Play(StateName, _layer, time / Mathf.Max(0.001f, _settings.Duration));
         }
-        bool firstPerson = !IsThirdPersonView;
-        SetVisible(_rigRenderers, throwing && firstPerson);
+        SetVisible(_rigRenderers, throwing && firstPerson && _rig);
         if (_released)
         {
             return;
         }
-        Attach(_firstHeld.transform, _firstHand, _firstPalm, _definition.FirstPersonGripPosition,
-            _definition.FirstPersonGripRotation);
-        Attach(_thirdHeld.transform, _thirdHand, _thirdPalm, _definition.ThirdPersonGripPosition,
-            _definition.ThirdPersonGripRotation);
+        if (firstPerson)
+        {
+            if (_firstHeld)
+            {
+                Attach(_firstHeld.transform, _firstHand, _firstPalm, _definition.FirstPersonGripPosition,
+                    _definition.FirstPersonGripRotation);
+            }
+        }
+        else if (_thirdHeld)
+        {
+            Attach(_thirdHeld.transform, _thirdHand, _thirdPalm, _definition.ThirdPersonGripPosition,
+                _definition.ThirdPersonGripRotation);
+        }
         SetVisible(_firstHeldRenderers, throwing && firstPerson);
         SetVisible(_thirdHeldRenderers, throwing && !firstPerson);
     }
@@ -396,9 +448,16 @@ public sealed class PlayerThrowableAnimationCtrl : MonoBehaviour
 
     private static void SetVisible(Renderer[] renderers, bool visible)
     {
+        if (renderers == null)
+        {
+            return;
+        }
         foreach (Renderer renderer in renderers)
         {
-            renderer.enabled = visible;
+            if (renderer)
+            {
+                renderer.enabled = visible;
+            }
         }
     }
 }

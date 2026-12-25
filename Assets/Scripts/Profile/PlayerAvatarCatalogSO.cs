@@ -71,6 +71,20 @@ public static class PlayerAvatarLocalImage
         return string.Equals(avatarId, ImportedAvatarId, StringComparison.Ordinal);
     }
 
+    public static Sprite ResolveLocalImportedSprite(string avatarId, bool isLocalPlayer)
+    {
+        if (!isLocalPlayer || !IsImportedAvatar(avatarId))
+        {
+            return null;
+        }
+        AccountDataService account = AccountDataService.Current;
+        if (account == null || string.IsNullOrWhiteSpace(account.AccountId))
+        {
+            return null;
+        }
+        return LoadImportedAvatar(account.AccountId);
+    }
+
     public static string GetImportedAvatarPath(string accountId)
     {
         byte[] hash;

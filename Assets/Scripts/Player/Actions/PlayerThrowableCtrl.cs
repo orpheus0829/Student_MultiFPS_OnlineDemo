@@ -78,6 +78,7 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
     private Task _preparationTask = Task.CompletedTask;
     private bool _previewEnabled;
     private float _nextPreviewPreferenceRefresh;
+    private float _remoteHoldLimit;
 
     public event Action InventoryChanged;
     public event Action<ThrowableWeaponDefinitionSO, Vector3, Vector3> ProjectileLaunched;
@@ -105,6 +106,10 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
             }
             return _cameraCtrl && _cameraCtrl.IsThirdPerson;
         }
+    }
+    private bool UsesFirstPersonView
+    {
+        get { return !IsThirdPersonView && (!_controlAuthority || _controlAuthority.IsLocallyControlled); }
     }
 
     public void SetRemoteDriven(bool remoteDriven)
@@ -172,7 +177,7 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
             UpdateRemoteThrowPresentation(dead);
             return;
         }
-        bool firstPersonView = !IsThirdPersonView;
+        bool firstPersonView = UsesFirstPersonView;
         if (!dead && (!_presentation.IsActive ||
             _throwInputHeld && _elapsed == GetHoldElapsedLimit(firstPersonView))) return;
         if (!UsesAutomaticUpdates && !GameplaySimulation.BeginStep(this, nameof(Update))) return;
@@ -277,10 +282,15 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
         }
         _throwInputHeld = false;
         HideTrajectoryPreview();
+        if (_isThrowing && !GameplaySimulation.IsReplay(this))
+        {
+            NetRoomFxTransport.Publish(NetRoomFxKind.ThrowRelease, this,
+                transform.position, transform.forward);
+        }
         return true;
     }
 
-    public void ApplyRemoteThrowStart(string weaponId)
+    public void ApplyRemoteThrowStart(string weaponId, float holdLimit)
     {
         if (!_remoteDriven || _isThrowing || _life && _life.IsDead)
         {
@@ -302,9 +312,21 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
         _activeDefinition = definition;
         _activeThrowableIndex = -1;
         _elapsed = 0f;
+        _remoteHoldLimit = holdLimit > 0f
+            ? holdLimit
+            : _animation.HolsterDuration + Mathf.Clamp(DefaultThrowableHoldTime, 0f, _animation.Duration);
         _isThrowing = true;
-        _throwInputHeld = false;
+        _throwInputHeld = true;
         _ = BeginRemoteThrowAsync(_version);
+    }
+
+    public void ApplyRemoteThrowRelease()
+    {
+        if (!_remoteDriven || !_isThrowing)
+        {
+            return;
+        }
+        _throwInputHeld = false;
     }
 
     public void ApplyRemoteThrowEnd()
@@ -353,6 +375,12 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
             return;
         }
         float delta = GameplaySimulation.DeltaTime(this);
+        if (_throwInputHeld)
+        {
+            _elapsed = Mathf.Min(_remoteHoldLimit, _elapsed + delta);
+            _presentation.SetElapsed(_elapsed);
+            return;
+        }
         _elapsed += delta;
         float releaseAt = _animation.HolsterDuration + _animation.ReleaseTime;
         if (!_presentation.HasReleased && _elapsed >= releaseAt)
@@ -435,7 +463,8 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
         {
             NetRoomFxTransport.Publish(NetRoomFxKind.ThrowStart, this,
                 transform.position, transform.forward,
-                _activeDefinition ? _activeDefinition.Basic.WeaponId : string.Empty);
+                _activeDefinition ? _activeDefinition.Basic.WeaponId : string.Empty,
+                GetHoldElapsedLimit(UsesFirstPersonView));
         }
         _action.BeginThrowableAction();
         _ = BeginThrowAsync(_version);
