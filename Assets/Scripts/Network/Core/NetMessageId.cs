@@ -46,6 +46,7 @@ public enum NetMessageId : byte
     AppearanceDetail = 50,
     LobbyDamageRequest = 51,
     LobbyTargetHealth = 52,
+    DroppedEquipment = 53,
 
     UdpBind = 80,
     UdpBindAck = 81,

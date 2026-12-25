@@ -232,6 +232,15 @@ public sealed class MatchPreparationCtrl : MonoBehaviour
         Canceled?.Invoke();
     }
 
+    public void ApplyNetworkVeil(bool visible)
+    {
+        if (_active)
+        {
+            return;
+        }
+        SetVeilVisible(visible);
+    }
+
     private void CompletePreparation()
     {
         MatchConfig config = _config;

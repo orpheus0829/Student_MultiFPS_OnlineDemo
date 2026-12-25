@@ -10,6 +10,7 @@ public sealed class NetworkPreparationSync : MonoBehaviour
 
     private NetworkMgr _manager;
     private MatchPreparationCtrl _zone;
+    private MatchPreparationCtrl _veilZone;
     private float _nextBroadcast;
     private bool _lastActive;
 
@@ -148,6 +149,7 @@ public sealed class NetworkPreparationSync : MonoBehaviour
     private void ApplyHud(NetPreparationStateMessage message)
     {
         if (_manager) _manager.SetPreparationActive(message.Active);
+        ApplyZoneVeil(message.Active);
         MatchPreparationHud hud = FindFirstObjectByType<MatchPreparationHud>(
             FindObjectsInactive.Include);
         if (!hud)
@@ -165,6 +167,23 @@ public sealed class NetworkPreparationSync : MonoBehaviour
         hud.SetDestination(message.Destination);
         hud.SetOccupancy(message.Inside, message.Total);
         hud.SetCountdown(message.Remaining, message.Majority);
+    }
+
+    private void ApplyZoneVeil(bool visible)
+    {
+        if (_manager == null || _manager.IsHost)
+        {
+            return;
+        }
+        if (!_veilZone)
+        {
+            _veilZone = FindFirstObjectByType<MatchPreparationCtrl>(
+                FindObjectsInactive.Include);
+        }
+        if (_veilZone)
+        {
+            _veilZone.ApplyNetworkVeil(visible);
+        }
     }
 
     private void HandleStateChanged(NetworkState previous, NetworkState current)

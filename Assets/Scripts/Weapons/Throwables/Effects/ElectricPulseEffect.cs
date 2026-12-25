@@ -6,19 +6,24 @@ public sealed class ElectricPulseEffect : ThrowableEffectBase
     {
         ElectricPulseDefinitionSO data = Definition as ElectricPulseDefinitionSO;
         float radius = data ? data.PulseRadius : Definition.EffectRadius;
-        ApplyEffectToVisibleTargets(radius, target =>
+        if (!IsVisualOnly)
         {
-            PlayerWeaponWorldInteractionCtrl weapons = target.GetComponent<PlayerWeaponWorldInteractionCtrl>();
-            if (!weapons)
-            {
-                return false;
-            }
-
-            _ = weapons.TryDropPrimaryForElectrocutionAsync(3f);
-            return true;
-        });
+            ApplyEffectToVisibleTargets(radius, TryElectrocuteTarget);
+        }
         CreatePulseVisual(data, radius);
         Destroy(gameObject);
+    }
+
+    private bool TryElectrocuteTarget(CharacterHealth target)
+    {
+        PlayerWeaponWorldInteractionCtrl weapons = target.GetComponent<PlayerWeaponWorldInteractionCtrl>();
+        if (!weapons)
+        {
+            return false;
+        }
+
+        _ = weapons.TryDropPrimaryForElectrocutionAsync(3f);
+        return true;
     }
 
     private void CreatePulseVisual(ElectricPulseDefinitionSO data, float radius)

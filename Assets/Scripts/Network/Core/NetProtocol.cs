@@ -710,6 +710,7 @@ public sealed class NetBombStateMessage
     public byte CarrierSlot { get; }
     public byte SiteIndex { get; }
     public Vector3 Position { get; }
+    public Quaternion Rotation { get; }
     public float FuseRemaining { get; }
     public float InteractionProgress { get; }
     public byte Interaction { get; }
@@ -726,11 +727,24 @@ public sealed class NetBombStateMessage
         byte interaction, byte interactionSlot, int attackerTeam, int defenderTeam,
         float buyWindowRemaining, bool buyWindowOpen, byte roundIndex,
         IEnumerable<NetBombMoney> money)
+        : this(state, carrierSlot, siteIndex, position, Quaternion.identity,
+            fuseRemaining, interactionProgress, interaction, interactionSlot,
+            attackerTeam, defenderTeam, buyWindowRemaining, buyWindowOpen,
+            roundIndex, money)
+    {
+    }
+
+    public NetBombStateMessage(byte state, byte carrierSlot, byte siteIndex,
+        Vector3 position, Quaternion rotation, float fuseRemaining,
+        float interactionProgress, byte interaction, byte interactionSlot,
+        int attackerTeam, int defenderTeam, float buyWindowRemaining,
+        bool buyWindowOpen, byte roundIndex, IEnumerable<NetBombMoney> money)
     {
         State = state;
         CarrierSlot = carrierSlot;
         SiteIndex = siteIndex;
         Position = position;
+        Rotation = rotation;
         FuseRemaining = fuseRemaining;
         InteractionProgress = interactionProgress;
         Interaction = interaction;
@@ -743,6 +757,88 @@ public sealed class NetBombStateMessage
         Money = money != null
             ? new List<NetBombMoney>(money)
             : new List<NetBombMoney>();
+    }
+}
+
+public enum NetDroppedEquipmentKind : byte
+{
+    Spawn = 0,
+    Remove = 1,
+    Impact = 2
+}
+
+public sealed class NetDroppedEquipmentMessage
+{
+    public byte Kind { get; }
+    public int NetworkId { get; }
+    public bool IsThrowable { get; }
+    public string WeaponResourceId { get; }
+    public int MagazineAmmo { get; }
+    public int ReserveAmmo { get; }
+    public string ThrowableResourceId { get; }
+    public byte ThrowableCategory { get; }
+    public int ThrowableCapacity { get; }
+    public Vector3 Position { get; }
+    public Quaternion Rotation { get; }
+    public Vector3 Scale { get; }
+    public Vector3 Velocity { get; }
+    public float LifetimeSeconds { get; }
+    public Vector3 Direction { get; }
+    public float Impulse { get; }
+    public Vector3 HitPoint { get; }
+
+    public NetDroppedEquipmentMessage(int networkId)
+    {
+        Kind = (byte)NetDroppedEquipmentKind.Remove;
+        NetworkId = networkId;
+        WeaponResourceId = string.Empty;
+        ThrowableResourceId = string.Empty;
+        Rotation = Quaternion.identity;
+        Scale = Vector3.one;
+    }
+
+    public NetDroppedEquipmentMessage(
+        int networkId,
+        bool isThrowable,
+        string weaponResourceId,
+        int magazineAmmo,
+        int reserveAmmo,
+        string throwableResourceId,
+        byte throwableCategory,
+        int throwableCapacity,
+        Vector3 position,
+        Quaternion rotation,
+        Vector3 scale,
+        Vector3 velocity,
+        float lifetimeSeconds)
+    {
+        Kind = (byte)NetDroppedEquipmentKind.Spawn;
+        NetworkId = networkId;
+        IsThrowable = isThrowable;
+        WeaponResourceId = weaponResourceId ?? string.Empty;
+        MagazineAmmo = magazineAmmo;
+        ReserveAmmo = reserveAmmo;
+        ThrowableResourceId = throwableResourceId ?? string.Empty;
+        ThrowableCategory = throwableCategory;
+        ThrowableCapacity = throwableCapacity;
+        Position = position;
+        Rotation = rotation;
+        Scale = scale;
+        Velocity = velocity;
+        LifetimeSeconds = lifetimeSeconds;
+    }
+
+    public NetDroppedEquipmentMessage(int networkId, Vector3 direction, float impulse, Vector3 hitPoint)
+    {
+        Kind = (byte)NetDroppedEquipmentKind.Impact;
+        NetworkId = networkId;
+        Direction = direction;
+        Impulse = impulse;
+        HitPoint = hitPoint;
+        WeaponResourceId = string.Empty;
+        ThrowableResourceId = string.Empty;
+        Rotation = Quaternion.identity;
+        Scale = Vector3.one;
     }
 }
 
@@ -1876,6 +1972,10 @@ public static class NetProtocol
         writer.WriteByte(message.CarrierSlot);
         writer.WriteByte(message.SiteIndex);
         writer.WriteVector3(message.Position);
+        writer.WriteFloat(message.Rotation.x);
+        writer.WriteFloat(message.Rotation.y);
+        writer.WriteFloat(message.Rotation.z);
+        writer.WriteFloat(message.Rotation.w);
         writer.WriteFloat(message.FuseRemaining);
         writer.WriteFloat(message.InteractionProgress);
         writer.WriteByte(message.Interaction);
@@ -1903,7 +2003,7 @@ public static class NetProtocol
         out NetBombStateMessage message)
     {
         message = null;
-        if (data == null || length < 40)
+        if (data == null || length < 56)
         {
             return false;
         }
@@ -1912,6 +2012,9 @@ public static class NetProtocol
         byte carrierSlot = reader.ReadByte();
         byte siteIndex = reader.ReadByte();
         Vector3 position = reader.ReadVector3();
+        Quaternion rotation = new Quaternion(
+            reader.ReadFloat(), reader.ReadFloat(),
+            reader.ReadFloat(), reader.ReadFloat());
         float fuseRemaining = reader.ReadFloat();
         float interactionProgress = reader.ReadFloat();
         byte interaction = reader.ReadByte();
@@ -1942,7 +2045,7 @@ public static class NetProtocol
             return false;
         }
         message = new NetBombStateMessage(state, carrierSlot, siteIndex,
-            position, fuseRemaining, interactionProgress, interaction,
+            position, rotation, fuseRemaining, interactionProgress, interaction,
             interactionSlot, attackerTeam, defenderTeam,
             buyWindowRemaining, buyWindowOpen,
             roundIndex, money);
@@ -1980,6 +2083,101 @@ public static class NetProtocol
             return false;
         }
         message = new NetBombEventMessage(kind, slot, siteIndex, winningTeam);
+        return true;
+    }
+
+    public static byte[] EncodeDroppedEquipment(NetDroppedEquipmentMessage message)
+    {
+        NetWriter writer = new NetWriter(96);
+        writer.WriteByte(message.Kind);
+        writer.WriteInt32(message.NetworkId);
+        if (message.Kind == (byte)NetDroppedEquipmentKind.Spawn)
+        {
+            writer.WriteBool(message.IsThrowable);
+            writer.WriteString(message.WeaponResourceId);
+            writer.WriteInt32(message.MagazineAmmo);
+            writer.WriteInt32(message.ReserveAmmo);
+            writer.WriteString(message.ThrowableResourceId);
+            writer.WriteByte(message.ThrowableCategory);
+            writer.WriteInt32(message.ThrowableCapacity);
+            writer.WriteVector3(message.Position);
+            writer.WriteFloat(message.Rotation.x);
+            writer.WriteFloat(message.Rotation.y);
+            writer.WriteFloat(message.Rotation.z);
+            writer.WriteFloat(message.Rotation.w);
+            writer.WriteVector3(message.Scale);
+            writer.WriteVector3(message.Velocity);
+            writer.WriteFloat(message.LifetimeSeconds);
+        }
+        else if (message.Kind == (byte)NetDroppedEquipmentKind.Impact)
+        {
+            writer.WriteVector3(message.Direction);
+            writer.WriteFloat(message.Impulse);
+            writer.WriteVector3(message.HitPoint);
+        }
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeDroppedEquipment(
+        byte[] data,
+        int offset,
+        int length,
+        out NetDroppedEquipmentMessage message)
+    {
+        message = null;
+        if (data == null || length < 5)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        byte kind = reader.ReadByte();
+        int networkId = reader.ReadInt32();
+        if (reader.Failed || networkId <= 0 ||
+            kind > (byte)NetDroppedEquipmentKind.Impact)
+        {
+            return false;
+        }
+        if (kind == (byte)NetDroppedEquipmentKind.Remove)
+        {
+            message = new NetDroppedEquipmentMessage(networkId);
+            return true;
+        }
+        if (kind == (byte)NetDroppedEquipmentKind.Impact)
+        {
+            Vector3 direction = reader.ReadVector3();
+            float impulse = reader.ReadFloat();
+            Vector3 hitPoint = reader.ReadVector3();
+            if (reader.Failed)
+            {
+                return false;
+            }
+            message = new NetDroppedEquipmentMessage(networkId, direction, impulse, hitPoint);
+            return true;
+        }
+        bool isThrowable = reader.ReadBool();
+        string weaponResourceId = reader.ReadString(128);
+        int magazineAmmo = reader.ReadInt32();
+        int reserveAmmo = reader.ReadInt32();
+        string throwableResourceId = reader.ReadString(128);
+        byte throwableCategory = reader.ReadByte();
+        int throwableCapacity = reader.ReadInt32();
+        Vector3 position = reader.ReadVector3();
+        float rotationX = reader.ReadFloat();
+        float rotationY = reader.ReadFloat();
+        float rotationZ = reader.ReadFloat();
+        float rotationW = reader.ReadFloat();
+        Vector3 scale = reader.ReadVector3();
+        Vector3 velocity = reader.ReadVector3();
+        float lifetimeSeconds = reader.ReadFloat();
+        if (reader.Failed)
+        {
+            return false;
+        }
+        message = new NetDroppedEquipmentMessage(networkId, isThrowable,
+            weaponResourceId, magazineAmmo, reserveAmmo, throwableResourceId,
+            throwableCategory, throwableCapacity, position,
+            new Quaternion(rotationX, rotationY, rotationZ, rotationW),
+            scale, velocity, lifetimeSeconds);
         return true;
     }
 

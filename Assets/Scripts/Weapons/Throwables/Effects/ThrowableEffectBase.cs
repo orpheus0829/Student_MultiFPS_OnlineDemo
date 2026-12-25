@@ -89,6 +89,7 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
     private float _remoteTargetTime;
 
     public bool IsRemoteDriven { get { return _remoteDriven; } }
+    public bool IsVisualOnly { get { return _visualOnly; } }
     public int NetworkId { get { return _networkId; } }
 
     private void Awake()

@@ -17,6 +17,7 @@ public sealed class MatchSetupRosterItemView : MonoBehaviour,
     [SerializeField] private TMP_Text _aiLabel;
     [SerializeField] private TMP_Text _difficultyLabel;
     [SerializeField] private TMP_Text _plus;
+    [SerializeField] private Color _selectedColor = new Color32(255, 214, 102, 255);
 
     private MatchSetupDraft.Slot _slot;
     private int _team;
@@ -24,9 +25,12 @@ public sealed class MatchSetupRosterItemView : MonoBehaviour,
     private bool _pressed;
     private bool _dragging;
     private bool _suppressClick;
+    private bool _selected;
     private float _pressTime;
+    private Color _baseColor = Color.white;
 
     public bool DragRequiresLongPress { get; set; } = true;
+    public bool DragEnabled { get; set; } = true;
 
     public event Action<MatchSetupRosterItemView, Vector2> Selected;
     public event Action<MatchSetupRosterItemView, Vector2> DragBegan;
@@ -34,6 +38,25 @@ public sealed class MatchSetupRosterItemView : MonoBehaviour,
     public MatchSetupDraft.Slot Slot { get { return _slot; } }
     public int Team { get { return _team; } }
     public bool IsPlus { get { return _isPlus; } }
+
+    public void SetSelected(bool selected)
+    {
+        if (_selected == selected)
+        {
+            return;
+        }
+        _selected = selected;
+        ApplyBackgroundColor();
+    }
+
+    private void ApplyBackgroundColor()
+    {
+        if (!_background)
+        {
+            return;
+        }
+        _background.color = _selected ? _selectedColor : _baseColor;
+    }
 
     public void BindPlayer(
         MatchSetupDraft.Slot slot,
@@ -44,10 +67,9 @@ public sealed class MatchSetupRosterItemView : MonoBehaviour,
         _slot = slot;
         _team = slot != null ? slot.Team : 0;
         _isPlus = false;
-        if (_background)
-        {
-            _background.color = color;
-        }
+        _baseColor = color;
+        _selected = false;
+        ApplyBackgroundColor();
         if (_avatar)
         {
             _avatar.gameObject.SetActive(true);
@@ -91,10 +113,9 @@ public sealed class MatchSetupRosterItemView : MonoBehaviour,
         _slot = null;
         _team = team;
         _isPlus = true;
-        if (_background)
-        {
-            _background.color = color;
-        }
+        _baseColor = color;
+        _selected = false;
+        ApplyBackgroundColor();
         if (_avatar)
         {
             _avatar.gameObject.SetActive(false);
@@ -120,7 +141,7 @@ public sealed class MatchSetupRosterItemView : MonoBehaviour,
 
     private void Update()
     {
-        if (!_pressed || _dragging)
+        if (!_pressed || _dragging || !DragEnabled)
         {
             return;
         }

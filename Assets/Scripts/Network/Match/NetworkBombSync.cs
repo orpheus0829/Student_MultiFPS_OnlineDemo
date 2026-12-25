@@ -1,4 +1,6 @@
+using System;
 using System.Collections.Generic;
+using System.Threading.Tasks;
 using UnityEngine;
 
 [DisallowMultipleComponent]
@@ -10,6 +12,10 @@ public sealed class NetworkBombSync : MonoBehaviour
     private NetworkMgr _manager;
     private BombRules _rules;
     private BombEconomyService _economy;
+    private BombEntity _mirrorBomb;
+    private bool _mirrorLoading;
+    private int _mirrorGeneration;
+    private NetBombStateMessage _pendingMirrorState;
     private readonly Dictionary<int, NetEconomyUpdateMessage> _economySignatures =
         new Dictionary<int, NetEconomyUpdateMessage>();
     private float _nextBroadcast;
@@ -39,6 +45,7 @@ public sealed class NetworkBombSync : MonoBehaviour
             _manager = null;
         }
         UnbindRules();
+        ClearBombMirror();
     }
 
     private void Update()
@@ -112,6 +119,7 @@ public sealed class NetworkBombSync : MonoBehaviour
         }
         return new NetBombStateMessage(state, carrierSlot, siteIndex,
             bomb ? bomb.transform.position : Vector3.zero,
+            bomb ? bomb.transform.rotation : Quaternion.identity,
             bomb ? bomb.FuseRemaining : 0f,
             interactionProgress, interaction, interactionSlot,
             rules ? rules.AttackerTeam : match.BombAttackerTeam,
@@ -330,6 +338,7 @@ public sealed class NetworkBombSync : MonoBehaviour
             {
                 match.ApplyNetworkBombEvent(message);
             }
+            ApplyClientBombEvent(message);
             return;
         }
         if (packet.Type == NetMessageId.EconomyUpdate)
@@ -360,6 +369,7 @@ public sealed class NetworkBombSync : MonoBehaviour
         {
             match.ApplyNetworkBombState(state);
         }
+        ApplyClientBombState(state, match);
     }
 
     private void HandleStateChanged(NetworkState previous, NetworkState current)
@@ -368,6 +378,130 @@ public sealed class NetworkBombSync : MonoBehaviour
         {
             NetworkBombView.Clear();
             UnbindRules();
+            ClearBombMirror();
+        }
+    }
+
+    private void ApplyClientBombEvent(NetBombEventMessage message)
+    {
+        if (message == null || _manager == null || !_manager.IsClient)
+        {
+            return;
+        }
+        if (message.Kind == (byte)NetBombEventKind.Spawned ||
+            message.Kind == (byte)NetBombEventKind.Exploded)
+        {
+            ClearBombMirror();
+        }
+    }
+
+    private void ApplyClientBombState(NetBombStateMessage state, MatchManager match)
+    {
+        if (_manager == null || !_manager.IsClient || !match || !match.IsNetworkMirror)
+        {
+            return;
+        }
+        if (state == null || state.State > (byte)BombEntityState.Defused)
+        {
+            ClearBombMirror();
+            return;
+        }
+        _pendingMirrorState = state;
+        if (_mirrorBomb)
+        {
+            ApplyBombMirrorState(state, match);
+            return;
+        }
+        if (!_mirrorLoading)
+        {
+            _mirrorLoading = true;
+            _ = CreateBombMirrorAsync(state.Position);
+        }
+    }
+
+    private async Task CreateBombMirrorAsync(Vector3 position)
+    {
+        int generation = _mirrorGeneration;
+        ResourceMgr resources = ResourceMgr.Existing;
+        GameObject instance = null;
+        if (resources)
+        {
+            try
+            {
+                instance = await resources.InstantiateAsync(
+                    BombRules.DefaultBombResourceId, position, Quaternion.identity);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning("客户端炸弹镜像加载失败：" + exception.Message);
+            }
+        }
+        _mirrorLoading = false;
+        if (!instance)
+        {
+            return;
+        }
+        if (generation != _mirrorGeneration || _manager == null ||
+            !_manager.IsClient || _manager.State != NetworkState.InMatch ||
+            !instance.TryGetComponent(out BombEntity bomb))
+        {
+            if (resources)
+            {
+                resources.ReleaseInstance(instance);
+            }
+            return;
+        }
+        bomb.EnableNetworkMirror();
+        _mirrorBomb = bomb;
+        NetBombStateMessage pending = _pendingMirrorState;
+        _pendingMirrorState = null;
+        MatchManager match = MatchManager.Instance;
+        if (pending != null && pending.State <= (byte)BombEntityState.Defused &&
+            match && match.IsNetworkMirror)
+        {
+            ApplyBombMirrorState(pending, match);
+        }
+    }
+
+    private void ApplyBombMirrorState(NetBombStateMessage state, MatchManager match)
+    {
+        if (!_mirrorBomb || state == null)
+        {
+            return;
+        }
+        PlayerInfo carrier = null;
+        if (state.CarrierSlot != 255 && match)
+        {
+            MatchParticipant participant = match.GetParticipantBySlot(state.CarrierSlot);
+            carrier = participant != null ? participant.Info : null;
+        }
+        PlayerInfo defuser = null;
+        if (state.Interaction == (byte)BombInteractionType.Defuse &&
+            state.InteractionSlot != 255 && match)
+        {
+            MatchParticipant participant = match.GetParticipantBySlot(state.InteractionSlot);
+            defuser = participant != null ? participant.Info : null;
+        }
+        _mirrorBomb.ApplyNetworkState((BombEntityState)state.State, carrier,
+            state.Position, state.Rotation, state.FuseRemaining, defuser);
+    }
+
+    private void ClearBombMirror()
+    {
+        _mirrorGeneration++;
+        _pendingMirrorState = null;
+        if (!_mirrorBomb)
+        {
+            _mirrorBomb = null;
+            return;
+        }
+        BombEntity bomb = _mirrorBomb;
+        _mirrorBomb = null;
+        bomb.gameObject.SetActive(false);
+        ResourceMgr resources = ResourceMgr.Existing;
+        if (!resources || !resources.ReleaseInstance(bomb.gameObject))
+        {
+            Destroy(bomb.gameObject);
         }
     }
 }

@@ -58,6 +58,10 @@ public sealed class NetworkReplayTransfer : MonoBehaviour
         {
             Send(BestChannel, best, null);
         }
+        else
+        {
+            SendComplete(BestChannel, null);
+        }
         IReadOnlyDictionary<int, MatchReplayClip> personal = match.PersonalReplayClips;
         if (personal == null)
         {
@@ -104,6 +108,11 @@ public sealed class NetworkReplayTransfer : MonoBehaviour
             }
             offset += (uint)count;
         }
+        SendComplete(channel, participantId);
+    }
+
+    private void SendComplete(byte channel, string participantId)
+    {
         byte[] complete = NetProtocol.EncodeReplayComplete(channel);
         if (string.IsNullOrEmpty(participantId))
         {
@@ -157,16 +166,19 @@ public sealed class NetworkReplayTransfer : MonoBehaviour
             return;
         }
         if (!NetProtocol.TryDecodeReplayComplete(packet.Payload, 0,
-            packet.Payload.Length, out byte completedChannel) ||
-            !_incoming.TryGetValue(completedChannel, out Incoming completed))
+            packet.Payload.Length, out byte completedChannel))
         {
             return;
         }
-        _incoming.Remove(completedChannel);
-        MatchReplayClip clip = Deserialize(completed.Data);
-        if (clip == null || !clip.IsValid || !clip.TryUpgradeForPlayback())
+        _incoming.TryGetValue(completedChannel, out Incoming completed);
+        if (completed != null)
         {
-            return;
+            _incoming.Remove(completedChannel);
+        }
+        MatchReplayClip clip = completed != null ? Deserialize(completed.Data) : null;
+        if (clip != null && (!clip.IsValid || !clip.TryUpgradeForPlayback()))
+        {
+            clip = null;
         }
         MatchManager match = MatchManager.Instance;
         if (!match || !match.IsNetworkMirror)
@@ -177,7 +189,7 @@ public sealed class NetworkReplayTransfer : MonoBehaviour
         {
             match.ApplyNetworkBestReplayClip(clip);
         }
-        else if (completedChannel == PersonalChannel)
+        else if (completedChannel == PersonalChannel && clip != null)
         {
             _ = match.ApplyNetworkPersonalReplay(clip);
         }
@@ -185,7 +197,8 @@ public sealed class NetworkReplayTransfer : MonoBehaviour
 
     private void HandleStateChanged(NetworkState previous, NetworkState current)
     {
-        if (current == NetworkState.Offline || current == NetworkState.Disconnected)
+        if (current == NetworkState.Offline || current == NetworkState.Disconnected ||
+            current == NetworkState.Lobby || current == NetworkState.InMatch)
         {
             _incoming.Clear();
         }

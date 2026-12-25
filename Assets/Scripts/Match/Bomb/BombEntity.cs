@@ -16,6 +16,7 @@ public enum BombEntityState
 public sealed class BombEntity : MonoBehaviour
 {
     private const float MinimumPulsePhase = -Mathf.PI * 0.5f;
+    private const float NetworkFollowSpeed = 20f;
     private const int WorldLayer = 0;
     private const int ThirdPersonLayer = 8;
     private const int FirstPersonLayer = 9;
@@ -56,6 +57,9 @@ public sealed class BombEntity : MonoBehaviour
     private Quaternion _plantPresentationTargetRotation;
     private float _plantPresentationSpeed;
     private Vector3 _defaultWorldScale;
+    private bool _networkMirror;
+    private Vector3 _networkTargetPosition;
+    private Quaternion _networkTargetRotation = Quaternion.identity;
 
     public BombEntityState State { get { return _state; } }
     public BombRules Rules { get { return _rules; } }
@@ -64,6 +68,7 @@ public sealed class BombEntity : MonoBehaviour
     public float FuseRemaining { get { return _fuseRemaining; } }
     public float PickupRadius { get { return _pickupRadius; } }
     public bool HasBeenDropped { get { return _hasBeenDropped; } }
+    public bool IsNetworkMirror { get { return _networkMirror; } }
 
     public event Action<BombEntity, PlayerInfo> PickedUp;
     public event Action<BombEntity, PlayerInfo> Dropped;
@@ -98,6 +103,11 @@ public sealed class BombEntity : MonoBehaviour
 
     private void Update()
     {
+        if (_networkMirror)
+        {
+            UpdateNetworkMirror();
+            return;
+        }
         if (!GameplaySimulation.BeginStep(this, nameof(Update)))
         {
             return;
@@ -115,6 +125,90 @@ public sealed class BombEntity : MonoBehaviour
         {
             TryExplode();
         }
+    }
+
+    public void EnableNetworkMirror()
+    {
+        _networkMirror = true;
+        _state = BombEntityState.OnGround;
+        _fuseRunning = false;
+        _fuseRemaining = 0f;
+        _hasBeenDropped = false;
+        UnsubscribeCarrier();
+        _carrier = null;
+        _plantedSite = null;
+        _firstPersonPlantPresentationActive = false;
+        if (_defuseWires)
+        {
+            _defuseWires.SetDefuser(null);
+        }
+        SetArmedLightActive(false);
+        transform.SetParent(null, true);
+        ApplyPhysicsState(false);
+        ApplyWorldState(true, false);
+    }
+
+    public void ApplyNetworkState(BombEntityState state, PlayerInfo carrier,
+        Vector3 position, Quaternion rotation, float fuseRemaining, PlayerInfo defuser)
+    {
+        if (!_networkMirror)
+        {
+            return;
+        }
+        _state = state;
+        _fuseRemaining = Mathf.Max(0f, fuseRemaining);
+        _fuseRunning = state == BombEntityState.Planted;
+        _networkTargetPosition = position;
+        _networkTargetRotation = rotation;
+        bool carried = state == BombEntityState.Carried && carrier;
+        if (carried)
+        {
+            _carrier = carrier;
+            if (transform.parent != carrier.transform)
+            {
+                transform.SetParent(carrier.transform, false);
+            }
+            transform.localPosition = _carrierOffset;
+            transform.localRotation = Quaternion.Euler(_carriedModelEuler);
+            ApplyWorldScale(1f);
+        }
+        else
+        {
+            _carrier = null;
+            if (transform.parent)
+            {
+                transform.SetParent(null, true);
+                transform.position = position;
+                transform.rotation = rotation;
+            }
+            ApplyWorldScale(1f);
+        }
+        ApplyWorldState(state != BombEntityState.Exploded, false);
+        SetArmedLightActive(state == BombEntityState.Planted);
+        if (_defuseWires)
+        {
+            _defuseWires.SetDefuser(state == BombEntityState.Planted ? defuser : null);
+        }
+    }
+
+    private void UpdateNetworkMirror()
+    {
+        if (_state == BombEntityState.Carried && _carrier)
+        {
+            return;
+        }
+        if (_state == BombEntityState.Exploded)
+        {
+            return;
+        }
+        if (_state == BombEntityState.Planted && _fuseRunning)
+        {
+            _fuseRemaining = Mathf.Max(0f, _fuseRemaining - Time.deltaTime);
+            UpdateArmedLight();
+        }
+        float weight = 1f - Mathf.Exp(-NetworkFollowSpeed * Time.deltaTime);
+        transform.position = Vector3.Lerp(transform.position, _networkTargetPosition, weight);
+        transform.rotation = Quaternion.Slerp(transform.rotation, _networkTargetRotation, weight);
     }
 
     private void OnDisable()

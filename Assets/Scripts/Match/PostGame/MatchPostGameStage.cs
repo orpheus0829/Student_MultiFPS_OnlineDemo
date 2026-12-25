@@ -14,6 +14,7 @@ public sealed class MatchPostGameStage : MonoBehaviour
     private const string RifleIdleState = "Rifle_Idle_GunDown";
     private const string Kar98kResourceId = "weapon.kar98k.data";
     private const float ReplayWhiteFadeDuration = 0.65f;
+    private const float NetworkReplayWaitTimeout = 10f;
 
     [Header("胜利队伍展示")]
     [SerializeField, InspectorName("胜利展示根节点")] private GameObject _victoryRoot;
@@ -388,6 +389,12 @@ public sealed class MatchPostGameStage : MonoBehaviour
         }
         _postMatchPresentationActive = true;
         _match?.SuspendLiveGameplayForPostMatch();
+        if (MatchReplaySwitch.Enabled && _match && _match.IsNetworkMirror &&
+            !_match.BestReplayResolved)
+        {
+            yield return WaitForNetworkBestReplay();
+            clip = _match.BestReplayClip;
+        }
         if (clip != null && clip.IsValid)
         {
             if (!CanReusePreparedReplay(clip))
@@ -465,6 +472,16 @@ public sealed class MatchPostGameStage : MonoBehaviour
             _replayFailureNotice = null;
         }
         _sequence = null;
+    }
+
+    private IEnumerator WaitForNetworkBestReplay()
+    {
+        float deadline = Time.realtimeSinceStartup + NetworkReplayWaitTimeout;
+        while (_match && _match.IsNetworkMirror && !_match.BestReplayResolved &&
+            Time.realtimeSinceStartup < deadline)
+        {
+            yield return null;
+        }
     }
 
     private IEnumerator MoveMatchEndText(

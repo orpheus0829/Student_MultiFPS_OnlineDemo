@@ -85,6 +85,7 @@ public sealed class MatchSetupTabletView : MonoBehaviour
     private readonly List<ScrollRect> _lockedScrolls = new List<ScrollRect>();
     private bool _onlineRoom;
     private bool _replaceMode;
+    private MatchSetupRosterItemView _replaceFirstItem;
 
     public string CurrentPageName { get { return _page.ToString(); } }
 
@@ -307,7 +308,8 @@ public sealed class MatchSetupTabletView : MonoBehaviour
                 : slot.Team == PoliceTeam ? _bluePlayerColor : _redPlayerColor;
             item.BindPlayer(slot, color, _playerSilhouette, solo);
             item.DragRequiresLongPress = !_replaceMode;
-            if (!_onlineRoom) item.Selected += SelectRosterItem;
+            item.DragEnabled = !_replaceMode;
+            item.Selected += SelectRosterItem;
             item.DragBegan += HandleDragBegan;
             item.DragEnded += HandleDragEnded;
             item.gameObject.SetActive(true);
@@ -351,7 +353,8 @@ public sealed class MatchSetupTabletView : MonoBehaviour
         plus.gameObject.SetActive(false);
         plus.BindPlus(team, color);
         plus.DragRequiresLongPress = !_replaceMode;
-        if (!_onlineRoom) plus.Selected += SelectRosterItem;
+        plus.DragEnabled = !_replaceMode;
+        plus.Selected += SelectRosterItem;
         plus.DragBegan += HandleDragBegan;
         plus.DragEnded += HandleDragEnded;
         plus.gameObject.SetActive(true);
@@ -360,7 +363,7 @@ public sealed class MatchSetupTabletView : MonoBehaviour
 
     private void HandleDragBegan(MatchSetupRosterItemView item, Vector2 screenPosition)
     {
-        if (_onlineRoom && !_replaceMode)
+        if (_replaceMode || _onlineRoom)
         {
             return;
         }
@@ -492,6 +495,15 @@ public sealed class MatchSetupTabletView : MonoBehaviour
         {
             return;
         }
+        if (_replaceMode)
+        {
+            HandleReplaceItemSelected(item);
+            return;
+        }
+        if (_onlineRoom)
+        {
+            return;
+        }
         _contextItem = item;
         PositionContextMenu(screenPosition);
         bool plus = item.IsPlus;
@@ -517,6 +529,43 @@ public sealed class MatchSetupTabletView : MonoBehaviour
                 !item.Slot.IsLocalPlayer);
         }
         SetContextVisible(true);
+    }
+
+    private void HandleReplaceItemSelected(MatchSetupRosterItemView item)
+    {
+        if (!item || item.IsPlus || item.Slot == null || _service == null)
+        {
+            return;
+        }
+        if (_replaceFirstItem == null || !_replaceFirstItem)
+        {
+            _replaceFirstItem = item;
+            item.SetSelected(true);
+            return;
+        }
+        if (_replaceFirstItem == item)
+        {
+            ClearReplaceSelection();
+            return;
+        }
+        string firstId = _replaceFirstItem.Slot != null
+            ? _replaceFirstItem.Slot.ParticipantId
+            : null;
+        string secondId = item.Slot.ParticipantId;
+        ClearReplaceSelection();
+        if (!string.IsNullOrEmpty(firstId) && firstId != secondId)
+        {
+            _service.SwapParticipants(firstId, secondId);
+        }
+    }
+
+    private void ClearReplaceSelection()
+    {
+        if (_replaceFirstItem)
+        {
+            _replaceFirstItem.SetSelected(false);
+        }
+        _replaceFirstItem = null;
     }
 
     private void PositionContextMenu(Vector2 screenPosition)
@@ -798,6 +847,7 @@ public sealed class MatchSetupTabletView : MonoBehaviour
             return;
         }
         _replaceMode = enabled;
+        ClearReplaceSelection();
         if (_replaceMode)
         {
             SetContextVisible(false);
@@ -815,6 +865,7 @@ public sealed class MatchSetupTabletView : MonoBehaviour
             if (_rosterItems[i])
             {
                 _rosterItems[i].DragRequiresLongPress = !_replaceMode;
+                _rosterItems[i].DragEnabled = !_replaceMode;
             }
         }
     }
@@ -904,6 +955,7 @@ public sealed class MatchSetupTabletView : MonoBehaviour
             }
         }
         _rosterItems.Clear();
+        _replaceFirstItem = null;
         DestroyDragGhost();
     }
 

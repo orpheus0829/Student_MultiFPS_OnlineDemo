@@ -32,6 +32,11 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
 
     private static readonly List<DroppedEquipmentEntity> All =
         new List<DroppedEquipmentEntity>();
+    private static readonly Dictionary<int, DroppedEquipmentEntity> NetworkEntities =
+        new Dictionary<int, DroppedEquipmentEntity>();
+    private static readonly HashSet<int> PendingRemovals = new HashSet<int>();
+    private static int _nextNetworkId;
+    private static int _remoteGeneration;
     [SerializeField] private string _weaponResourceId;
     [SerializeField] private int _magazineAmmo;
     [SerializeField] private int _reserveAmmo;
@@ -43,11 +48,18 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
     private float _lifetimeSeconds = DefaultLifetimeSeconds;
     private bool _isBeingPickedUp;
     private bool _isBeingDetonated;
+    private bool _networkMirror;
+    private int _networkId;
+    private Vector3 _launchVelocity;
     private WeaponCategory? _category;
     private Vector3 _pendingVelocity;
     private float _expiresAt;
     private ResourceMgr _resources;
     private bool _resourceInstance;
+
+    public static event Action<DroppedEquipmentEntity> NetworkSpawned;
+    public static event Action<int> NetworkRemoved;
+    public static event Action<DroppedEquipmentEntity, Vector3, float, Vector3> NetworkImpacted;
 
     public string WeaponResourceId { get { return _weaponResourceId; } }
     public int MagazineAmmo { get { return _magazineAmmo; } }
@@ -55,6 +67,12 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
     public bool IsWeapon { get { return !_isThrowable; } }
     public bool IsThrowable { get { return _isThrowable; } }
     public string ThrowableResourceId { get { return _throwableResourceId; } }
+    public ThrowableCategory Category { get { return _throwableCategory; } }
+    public int ThrowableCapacity { get { return _throwableCapacity; } }
+    public int NetworkId { get { return _networkId; } }
+    public Vector3 LaunchVelocity { get { return _launchVelocity; } }
+    public float LifetimeSeconds { get { return _lifetimeSeconds; } }
+    public bool IsNetworkMirror { get { return _networkMirror; } }
 
     public static bool HasPendingDetonations(Scene scene)
     {
@@ -71,19 +89,29 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
         if (!isActiveAndEnabled) return false;
         if (_isThrowable)
         {
+            if (_networkMirror) return false;
             BeginPickupDetonation();
             return true;
         }
         if (impulse <= 0f || !TryGetComponent(out Rigidbody body)) return false;
         if (!IsFiniteVector(direction) || !IsFiniteVector(hitPoint) || !IsFinite(impulse)) return false;
+        ApplyImpactForce(body, direction, impulse, hitPoint);
+        if (!_networkMirror && _networkId > 0)
+        {
+            NetworkImpacted?.Invoke(this, direction, impulse, hitPoint);
+        }
+        return true;
+    }
+
+    private static void ApplyImpactForce(Rigidbody body, Vector3 direction, float impulse, Vector3 hitPoint)
+    {
         impulse = Mathf.Clamp(impulse, 0f, MaxDroppedImpulse);
         if (direction.sqrMagnitude < 0.0001f) direction = Vector3.up;
         body.isKinematic = false;
         body.AddForceAtPosition(direction.normalized * impulse, hitPoint, ForceMode.Impulse);
-        body.AddTorque(Vector3.Cross(hitPoint - transform.position, direction.normalized) * impulse,
+        body.AddTorque(Vector3.Cross(hitPoint - body.transform.position, direction.normalized) * impulse,
             ForceMode.Impulse);
         body.WakeUp();
-        return true;
     }
 
     public static void ApplyAreaImpact(
@@ -247,7 +275,7 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
 
     private void OnEnable()
     {
-        if (!All.Contains(this)) All.Add(this);
+        if (!_networkMirror && !All.Contains(this)) All.Add(this);
         IgnorePlayerCollisions(gameObject);
         GameplaySimulationContext simulation = GameplaySimulation.GetContext(this);
         float lifetime = simulation != null && simulation.IsReplay
@@ -257,6 +285,7 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
 
     private void Update()
     {
+        if (_networkMirror) return;
         if (_isBeingDetonated || GameplaySimulation.UnscaledTime(this) < _expiresAt) return;
         GameplaySimulationContext simulation = GameplaySimulation.GetContext(this);
         if (simulation != null && simulation.UsesLegacyTiming &&
@@ -267,6 +296,16 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
     private void OnDisable()
     {
         All.Remove(this);
+    }
+
+    private void OnDestroy()
+    {
+        if (_networkId > 0 &&
+            NetworkEntities.TryGetValue(_networkId, out DroppedEquipmentEntity existing) &&
+            existing == this)
+        {
+            NetworkEntities.Remove(_networkId);
+        }
     }
 
     private void RemoveExpired()
@@ -280,6 +319,12 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
     private void Remove()
     {
         if (!this) return;
+        if (!_networkMirror && _networkId != 0 && !GameplaySimulation.IsReplay(this))
+        {
+            int removedId = _networkId;
+            _networkId = 0;
+            NetworkRemoved?.Invoke(removedId);
+        }
         gameObject.SetActive(false);
         if (_resourceInstance && _resources) _resources.ReleaseInstance(gameObject);
         else Destroy(gameObject);
@@ -336,7 +381,7 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
 
     public async void Interact(GameObject interactor)
     {
-        if (!CanInteract(interactor))
+        if (_networkMirror || !CanInteract(interactor))
         {
             return;
         }
@@ -378,6 +423,13 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
     private static void ResetStaticState()
     {
         All.Clear();
+        NetworkEntities.Clear();
+        PendingRemovals.Clear();
+        NetworkSpawned = null;
+        NetworkRemoved = null;
+        NetworkImpacted = null;
+        _nextNetworkId = 0;
+        _remoteGeneration = 0;
     }
 
     public static DroppedEquipmentEntity Create(
@@ -661,9 +713,11 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
         {
             return false;
         }
+        bool activated = false;
         if (!gameObject.activeSelf)
         {
             gameObject.SetActive(true);
+            activated = true;
             if (TryGetComponent(out Rigidbody body))
             {
                 if (!IsFiniteVector(_pendingVelocity))
@@ -674,11 +728,204 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
                 {
                     _pendingVelocity = _pendingVelocity.normalized * MaxDroppedImpulse;
                 }
+                _launchVelocity = _pendingVelocity;
                 body.AddForce(_pendingVelocity, ForceMode.VelocityChange);
             }
             _pendingVelocity = Vector3.zero;
         }
+        if (activated && !_networkMirror && _networkId == 0 &&
+            !GameplaySimulation.IsReplay(this) && IsHostMatchActive())
+        {
+            _networkId = ++_nextNetworkId;
+            NetworkSpawned?.Invoke(this);
+        }
         return true;
+    }
+
+    private static bool IsHostMatchActive()
+    {
+        NetworkMgr manager = NetworkMgr.Existing;
+        return manager != null && manager.IsHost && manager.State == NetworkState.InMatch;
+    }
+
+    private static bool IsClientMatchActive()
+    {
+        NetworkMgr manager = NetworkMgr.Existing;
+        return manager != null && manager.IsClient && manager.State == NetworkState.InMatch;
+    }
+
+    public static async Task ApplyNetworkSpawnAsync(NetDroppedEquipmentMessage message)
+    {
+        if (message == null || message.NetworkId <= 0 ||
+            NetworkEntities.ContainsKey(message.NetworkId))
+        {
+            return;
+        }
+        int generation = _remoteGeneration;
+        PendingRemovals.Remove(message.NetworkId);
+        ResourceMgr resources = ResourceMgr.instance;
+        if (!resources)
+        {
+            return;
+        }
+        string modelResourceId = string.Empty;
+        WeaponCategory? category = null;
+        if (message.IsThrowable)
+        {
+            ThrowableWeaponDefinitionSO definition = null;
+            try
+            {
+                definition = await resources.LoadAsync<ThrowableWeaponDefinitionSO>(
+                    message.ThrowableResourceId);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning("掉落投掷物定义加载失败：" + exception.Message);
+            }
+            if (definition)
+            {
+                modelResourceId = definition.ModelResourceId;
+                resources.Release<ThrowableWeaponDefinitionSO>(message.ThrowableResourceId);
+            }
+        }
+        else
+        {
+            WeaponDefinitionSO weaponData = null;
+            try
+            {
+                weaponData = await resources.LoadAsync<WeaponDefinitionSO>(
+                    message.WeaponResourceId);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning("掉落武器定义加载失败：" + exception.Message);
+            }
+            if (weaponData)
+            {
+                modelResourceId = weaponData.Resources.WorldModelPrefabResourceId;
+                category = weaponData.Basic.Category;
+                resources.Release<WeaponDefinitionSO>(message.WeaponResourceId);
+            }
+        }
+        if (string.IsNullOrWhiteSpace(modelResourceId) ||
+            generation != _remoteGeneration || !IsClientMatchActive() ||
+            PendingRemovals.Remove(message.NetworkId))
+        {
+            return;
+        }
+        GameObject dropped = null;
+        try
+        {
+            dropped = await resources.InstantiateAsync(
+                modelResourceId, message.Position, message.Rotation);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("掉落装备镜像创建失败：" + exception.Message);
+        }
+        if (!dropped)
+        {
+            return;
+        }
+        if (generation != _remoteGeneration || !IsClientMatchActive() ||
+            PendingRemovals.Remove(message.NetworkId) ||
+            NetworkEntities.ContainsKey(message.NetworkId))
+        {
+            resources.ReleaseInstance(dropped);
+            return;
+        }
+        dropped.SetActive(false);
+        DroppedEquipmentEntity entity = ConfigureExistingModel(
+            dropped, message.IsThrowable ? "掉落投掷物" : "掉落武器",
+            message.Position, message.Rotation, Vector3.zero,
+            message.IsThrowable ? 0.35f : 2f, message.IsThrowable,
+            message.ThrowableResourceId, (ThrowableCategory)message.ThrowableCategory,
+            message.ThrowableCapacity, 1f, resources, true, false,
+            null, null, null, message.LifetimeSeconds);
+        if (!entity)
+        {
+            return;
+        }
+        entity.transform.localScale = message.Scale;
+        entity._weaponResourceId = message.WeaponResourceId;
+        entity._magazineAmmo = Mathf.Max(0, message.MagazineAmmo);
+        entity._reserveAmmo = Mathf.Max(0, message.ReserveAmmo);
+        entity._category = category;
+        entity._networkMirror = true;
+        entity._networkId = message.NetworkId;
+        NetworkEntities[message.NetworkId] = entity;
+        entity.gameObject.SetActive(true);
+        if (entity.TryGetComponent(out Rigidbody body))
+        {
+            body.isKinematic = false;
+            body.linearVelocity = message.Velocity;
+            body.angularVelocity = Vector3.zero;
+            body.WakeUp();
+        }
+    }
+
+    public static void ApplyNetworkRemove(int networkId)
+    {
+        if (networkId <= 0)
+        {
+            return;
+        }
+        if (NetworkEntities.TryGetValue(networkId, out DroppedEquipmentEntity entity))
+        {
+            NetworkEntities.Remove(networkId);
+            if (entity)
+            {
+                entity.Remove();
+            }
+            return;
+        }
+        if (PendingRemovals.Count > 128)
+        {
+            PendingRemovals.Clear();
+        }
+        PendingRemovals.Add(networkId);
+    }
+
+    public static void ApplyNetworkImpact(int networkId, Vector3 direction, float impulse, Vector3 hitPoint)
+    {
+        if (networkId <= 0)
+        {
+            return;
+        }
+        if (!NetworkEntities.TryGetValue(networkId, out DroppedEquipmentEntity entity) ||
+            !entity || !entity.isActiveAndEnabled || entity._isThrowable ||
+            impulse <= 0f || !entity.TryGetComponent(out Rigidbody body))
+        {
+            return;
+        }
+        if (!IsFiniteVector(direction) || !IsFiniteVector(hitPoint) || !IsFinite(impulse))
+        {
+            return;
+        }
+        ApplyImpactForce(body, direction, impulse, hitPoint);
+    }
+
+    public static void ClearRemote()
+    {
+        _remoteGeneration++;
+        PendingRemovals.Clear();
+        if (NetworkEntities.Count == 0)
+        {
+            return;
+        }
+        DroppedEquipmentEntity[] snapshot = new DroppedEquipmentEntity[NetworkEntities.Count];
+        NetworkEntities.Values.CopyTo(snapshot, 0);
+        NetworkEntities.Clear();
+        for (int i = 0; i < snapshot.Length; i++)
+        {
+            DroppedEquipmentEntity entity = snapshot[i];
+            if (!entity)
+            {
+                continue;
+            }
+            entity._networkId = 0;
+            entity.Remove();
+        }
     }
 
     private const float MaxDroppedBoundsSize = 2f;

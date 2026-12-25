@@ -19,14 +19,44 @@ public sealed class BombDefuseInteraction : MonoBehaviour, IWorldInteraction
         {
             return false;
         }
+        if (_bomb.IsNetworkMirror)
+        {
+            return CanInteractAsMirror(player);
+        }
 
         BombRules rules = _bomb.Rules;
         return rules && rules.Bomb == _bomb && rules.CanDefuse(player) &&
             (!rules.ActiveDefuser || rules.ActiveDefuser == player);
     }
 
+    private static bool CanInteractAsMirror(PlayerInfo player)
+    {
+        MatchManager match = MatchManager.Instance;
+        NetBombStateMessage state = NetworkBombView.Current;
+        if (!match || !match.IsNetworkMirror || state == null ||
+            state.State != (byte)BombEntityState.Planted)
+        {
+            return false;
+        }
+        MatchParticipant participant = match.GetParticipant(player);
+        if (participant == null || participant.Team != state.DefenderTeam)
+        {
+            return false;
+        }
+        if (state.Interaction == (byte)BombInteractionType.Defuse &&
+            state.InteractionSlot != 255 && state.InteractionSlot != participant.Slot)
+        {
+            return false;
+        }
+        return true;
+    }
+
     public void Interact(GameObject interactor)
     {
+        if (_bomb && _bomb.IsNetworkMirror)
+        {
+            return;
+        }
         if (!CanInteract(interactor) ||
             !interactor.TryGetComponent(out BombInteractCtrl interaction))
         {

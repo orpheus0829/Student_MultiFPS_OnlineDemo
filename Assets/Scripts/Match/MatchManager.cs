@@ -88,6 +88,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
     private bool _replayModeAllowsHighlight = true;
     private IMatchReplayTransport _replayTransport;
     private MatchReplayClip _bestReplayClip;
+    private bool _bestReplayResolved;
     private readonly Dictionary<int, MatchReplayClip> _personalReplayClips =
         new Dictionary<int, MatchReplayClip>();
     private AccountReplayService _accountReplayService;
@@ -177,6 +178,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
     }
     public double MatchTimelineTime { get { return _matchTimelineTime; } }
     public MatchReplayClip BestReplayClip { get { return _bestReplayClip; } }
+    public bool BestReplayResolved { get { return _bestReplayResolved; } }
     public IReadOnlyDictionary<int, MatchReplayClip> PersonalReplayClips
     {
         get { return _personalReplayClips; }
@@ -472,6 +474,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         _replayRecorder = null;
         _replayTransport = null;
         _bestReplayClip = null;
+        _bestReplayResolved = false;
         _personalReplayClips.Clear();
         InitializeRoundStructure();
         BuildRoster(config.Slots);
@@ -619,7 +622,12 @@ public sealed class MatchManager : BaseMgr<MatchManager>
 
     public void ApplyNetworkBestReplayClip(MatchReplayClip clip)
     {
-        if (!_networkMirror || clip == null || !clip.IsValid)
+        if (!_networkMirror)
+        {
+            return;
+        }
+        _bestReplayResolved = true;
+        if (clip == null || !clip.IsValid)
         {
             return;
         }
@@ -2034,6 +2042,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         _replayRecorder = null;
         _replayTransport = null;
         _bestReplayClip = null;
+        _bestReplayResolved = false;
         _personalReplayClips.Clear();
         _matchTimelineTime = 0d;
         if (restoreExistingActors)
