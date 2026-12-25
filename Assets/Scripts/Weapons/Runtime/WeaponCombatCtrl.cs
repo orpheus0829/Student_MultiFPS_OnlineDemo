@@ -77,6 +77,7 @@ public sealed class WeaponCombatCtrl : MonoBehaviour
     private WeaponAmmoState _ammoState;
     private WeaponFireMode _fireMode;
     private bool _isFireHeld;
+    private bool _remoteDriven;
     private int _burstShotsRemaining;
     private float _nextShotTime;
     private float _lastShotTime = float.NegativeInfinity;
@@ -422,8 +423,22 @@ public sealed class WeaponCombatCtrl : MonoBehaviour
         ReleaseProjectilePrefab();
     }
 
+    public void SetRemoteDriven(bool remoteDriven)
+    {
+        _remoteDriven = remoteDriven;
+        if (_remoteDriven)
+        {
+            _isFireHeld = false;
+            _burstShotsRemaining = 0;
+        }
+    }
+
     public void ReceiveFireInput(PlayerInputPhase phase)
     {
+        if (_remoteDriven)
+        {
+            return;
+        }
         if (phase == PlayerInputPhase.Canceled)
         {
             _isFireHeld = false;
@@ -448,6 +463,10 @@ public sealed class WeaponCombatCtrl : MonoBehaviour
 
     public bool TryFire()
     {
+        if (_remoteDriven)
+        {
+            return false;
+        }
         if (!_weaponData || _ammoState == null || !_projectilePrefab ||
             GameplaySimulation.Time(this) < _nextShotTime)
         {
@@ -671,7 +690,7 @@ public sealed class WeaponCombatCtrl : MonoBehaviour
         }
 
         Transform muzzlePoint = GetMuzzlePoint();
-        if (!muzzlePoint || !_projectilePrefab)
+        if (!muzzlePoint || (!_remoteDriven && !_projectilePrefab))
         {
             return;
         }
@@ -690,15 +709,18 @@ public sealed class WeaponCombatCtrl : MonoBehaviour
         }
 
         float spread = CalculateCurrentSpread();
-        float maximumRange = Mathf.Max(0f, _weaponData.Damage.MaximumHitRange);
-        Ray aimRay = _cameraCtrl.GetCenterAimRay();
-        Ray centerRay = CreateProjectileRay(muzzlePoint.position, aimRay, maximumRange);
-        int pelletCount = Mathf.Max(1, _weaponData.Fire.PelletsPerShot);
-        DamageKillReason launchKillReasons = CaptureLaunchKillReasons();
-        for (int i = 0; i < pelletCount; i++)
+        if (!_remoteDriven)
         {
-            Ray shotRay = CreateSpreadRay(centerRay, spread, pelletCount > 1);
-            SpawnProjectileWithKillReasons(shotRay, launchKillReasons);
+            float maximumRange = Mathf.Max(0f, _weaponData.Damage.MaximumHitRange);
+            Ray aimRay = _cameraCtrl.GetCenterAimRay();
+            Ray centerRay = CreateProjectileRay(muzzlePoint.position, aimRay, maximumRange);
+            int pelletCount = Mathf.Max(1, _weaponData.Fire.PelletsPerShot);
+            DamageKillReason launchKillReasons = CaptureLaunchKillReasons();
+            for (int i = 0; i < pelletCount; i++)
+            {
+                Ray shotRay = CreateSpreadRay(centerRay, spread, pelletCount > 1);
+                SpawnProjectileWithKillReasons(shotRay, launchKillReasons);
+            }
         }
 
         _spreadFromShots = Mathf.Min(
@@ -708,9 +730,12 @@ public sealed class WeaponCombatCtrl : MonoBehaviour
         AddShotRecoil();
         NotifyAmmoChanged();
         ShotFired?.Invoke(_weaponData);
-        NetRoomFxTransport.Publish(NetRoomFxKind.Shot, this,
-            muzzlePoint.position, transform.forward,
-            _weaponData.Effects != null ? _weaponData.Effects.MuzzleFlashResourceId : string.Empty);
+        if (!_remoteDriven)
+        {
+            NetRoomFxTransport.Publish(NetRoomFxKind.Shot, this,
+                muzzlePoint.position, transform.forward,
+                _weaponData.Effects != null ? _weaponData.Effects.MuzzleFlashResourceId : string.Empty);
+        }
     }
 
     private Ray CreateProjectileRay(Vector3 muzzlePosition, Ray aimRay, float maximumRange)

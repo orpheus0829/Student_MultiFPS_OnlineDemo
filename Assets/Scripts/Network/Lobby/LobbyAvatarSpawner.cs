@@ -264,7 +264,7 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
         DisableBehaviour<PlayerSignalCtrl>(instance);
         if (instance.TryGetComponent(out WeaponActionCtrl weaponAction))
         {
-            weaponAction.SetRemoteDriven();
+            weaponAction.SetRemoteDriven(true);
         }
         if (instance.TryGetComponent(out CharacterController controller))
         {

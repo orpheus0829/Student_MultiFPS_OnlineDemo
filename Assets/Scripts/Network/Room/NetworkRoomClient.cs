@@ -27,7 +27,6 @@ public sealed class NetworkRoomClient : IDisposable
     private NetRoomPhase _phase;
     private ushort _udpKey;
     private float _handshakeTimer;
-    private float _heartbeatTimer;
     private string _playerName = string.Empty;
     private string _modelId = string.Empty;
     private string _appVersion = string.Empty;
@@ -148,7 +147,6 @@ public sealed class NetworkRoomClient : IDisposable
                 RaiseDisconnectedOnce(NetDisconnectReason.Timeout);
                 return;
             }
-            SendHeartbeat(deltaTime);
         }
     }
 
@@ -251,8 +249,8 @@ public sealed class NetworkRoomClient : IDisposable
                         _roster.Add(welcome.Roster[i]);
                     }
                     _state = NetClientState.Joined;
-                    _heartbeatTimer = 0f;
                     _disconnectRaised = false;
+                    _connection.EnableHeartbeat();
                     BeginUdp();
                     Joined?.Invoke();
                     return true;
@@ -386,17 +384,6 @@ public sealed class NetworkRoomClient : IDisposable
             _udpChannel.Close();
             _udpChannel = null;
         }
-    }
-
-    private void SendHeartbeat(float deltaTime)
-    {
-        _heartbeatTimer -= deltaTime;
-        if (_heartbeatTimer > 0f)
-        {
-            return;
-        }
-        _heartbeatTimer = NetConstants.HeartbeatInterval;
-        Send(NetMessageId.Heartbeat, Array.Empty<byte>());
     }
 
     private void RaiseDisconnectedOnce(NetDisconnectReason reason)

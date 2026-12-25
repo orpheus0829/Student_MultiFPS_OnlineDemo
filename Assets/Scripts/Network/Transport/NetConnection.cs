@@ -24,6 +24,7 @@ public sealed class NetConnection
 {
     private const int ReceiveBufferCapacity = NetConstants.MaxTcpFrameLength + 4;
     private const int SendBacklogLimit = 512;
+    private static readonly byte[] HeartbeatFrame = { 1, 0, (byte)NetMessageId.Heartbeat };
 
     private static int _nextId;
 
@@ -41,6 +42,8 @@ public sealed class NetConnection
     private volatile bool _closed;
     private volatile bool _closeAfterFlush;
     private long _lastReceiveMs;
+    private long _lastHeartbeatMs;
+    private volatile bool _heartbeatEnabled;
     private long _bytesSent;
     private long _bytesReceived;
     private string _participantId = string.Empty;
@@ -119,6 +122,12 @@ public sealed class NetConnection
         _sendQueue.Enqueue(frame);
         _sendSignal.Set();
         return true;
+    }
+
+    public void EnableHeartbeat()
+    {
+        Interlocked.Exchange(ref _lastHeartbeatMs, NetTime.NowMs);
+        _heartbeatEnabled = true;
     }
 
     public void CloseAfterFlush()
@@ -232,6 +241,7 @@ public sealed class NetConnection
     {
         try
         {
+            long heartbeatIntervalMs = (long)(NetConstants.HeartbeatInterval * 1000f);
             while (!_closed)
             {
                 _sendSignal.WaitOne(100);
@@ -244,6 +254,21 @@ public sealed class NetConnection
                 if (_closeAfterFlush && _sendQueue.IsEmpty)
                 {
                     break;
+                }
+                if (_closed)
+                {
+                    break;
+                }
+                if (_heartbeatEnabled)
+                {
+                    long now = NetTime.NowMs;
+                    long lastHeartbeatMs = Interlocked.Read(ref _lastHeartbeatMs);
+                    if (now - lastHeartbeatMs >= heartbeatIntervalMs)
+                    {
+                        Interlocked.Exchange(ref _lastHeartbeatMs, now);
+                        _stream.Write(HeartbeatFrame, 0, HeartbeatFrame.Length);
+                        Interlocked.Add(ref _bytesSent, HeartbeatFrame.Length);
+                    }
                 }
             }
         }

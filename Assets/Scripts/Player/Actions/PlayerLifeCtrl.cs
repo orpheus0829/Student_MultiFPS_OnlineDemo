@@ -32,16 +32,13 @@ public sealed class PlayerLifeCtrl : MonoBehaviour
     private CharacterHealth _health;
     private CharacterController _characterController;
     private PlayerInputCtrl _inputCtrl;
-    private PlayerActionCtrl _actionCtrl;
-    private PlayerMoveCtrl _moveCtrl;
-    private PlayerAimCtrl _aimCtrl;
     private WeaponCombatCtrl _combatCtrl;
     private WeaponActionCtrl _weaponActionCtrl;
     private PlayerWeaponWorldInteractionCtrl _weaponWorldInteraction;
     private PlayerWeaponInventoryCtrl _weaponInventory;
     private PlayerThrowableCtrl _throwableCtrl;
     private FirstPersonCameraCtrl _cameraCtrl;
-    private FirstPersonCameraMotionCtrl _cameraMotionCtrl;
+    private PlayerControlAuthorityApplier _controlApplier;
     private Camera _camera;
     private Transform _cameraParent;
     private Vector3 _cameraLocalPosition;
@@ -49,16 +46,8 @@ public sealed class PlayerLifeCtrl : MonoBehaviour
     private int _cameraMask;
     private bool _hasCameraPose;
     private bool _isDead;
-    private bool _inputCtrlWasEnabled;
-    private bool _actionCtrlWasEnabled;
-    private bool _moveCtrlWasEnabled;
-    private bool _aimCtrlWasEnabled;
-    private bool _combatCtrlWasEnabled;
-    private bool _weaponActionCtrlWasEnabled;
     private bool _weaponViewCtrlWasEnabled;
     private bool _animationCtrlWasEnabled;
-    private bool _cameraCtrlWasEnabled;
-    private bool _cameraMotionCtrlWasEnabled;
     private Vector3 _initialPosition;
     private Quaternion _initialRotation;
     private Collider[] _hitboxColliders;
@@ -175,14 +164,12 @@ public sealed class PlayerLifeCtrl : MonoBehaviour
         TryGetComponent(out _health);
         TryGetComponent(out _characterController);
         TryGetComponent(out _inputCtrl);
-        TryGetComponent(out _actionCtrl);
-        TryGetComponent(out _moveCtrl);
-        TryGetComponent(out _aimCtrl);
         TryGetComponent(out _combatCtrl);
         TryGetComponent(out _weaponActionCtrl);
         TryGetComponent(out _weaponWorldInteraction);
         TryGetComponent(out _weaponInventory);
         TryGetComponent(out _throwableCtrl);
+        TryGetComponent(out _controlApplier);
         if (!_ragdoll)
         {
             TryGetComponent(out _ragdoll);
@@ -196,7 +183,6 @@ public sealed class PlayerLifeCtrl : MonoBehaviour
             TryGetComponent(out _weaponViewCtrl);
         }
         _cameraCtrl = GetComponentInChildren<FirstPersonCameraCtrl>(true);
-        _cameraMotionCtrl = GetComponentInChildren<FirstPersonCameraMotionCtrl>(true);
         _camera = _cameraCtrl ? _cameraCtrl.GetComponentInChildren<Camera>(true) : null;
         BodyHitbox[] hitboxes = GetComponentsInChildren<BodyHitbox>(true);
         _hitboxColliders = new Collider[hitboxes.Length];
@@ -351,6 +337,7 @@ public sealed class PlayerLifeCtrl : MonoBehaviour
         RestoreCamera();
         ClearKillerTracking();
         SetHitboxesEnabled(true);
+        _combatCtrl?.ResetAllAmmoToFull();
         RestoreControls();
         if (_characterController)
         {
@@ -542,40 +529,18 @@ public sealed class PlayerLifeCtrl : MonoBehaviour
 
     private void CaptureAndDisableControls()
     {
-        _inputCtrlWasEnabled = _inputCtrl && _inputCtrl.enabled;
-        _actionCtrlWasEnabled = _actionCtrl && _actionCtrl.enabled;
-        _moveCtrlWasEnabled = _moveCtrl && _moveCtrl.enabled;
-        _aimCtrlWasEnabled = _aimCtrl && _aimCtrl.enabled;
-        _combatCtrlWasEnabled = _combatCtrl && _combatCtrl.enabled;
-        _weaponActionCtrlWasEnabled = _weaponActionCtrl && _weaponActionCtrl.enabled;
         _weaponViewCtrlWasEnabled = _weaponViewCtrl && _weaponViewCtrl.enabled;
         _animationCtrlWasEnabled = _animationCtrl && _animationCtrl.enabled;
-        _cameraCtrlWasEnabled = _cameraCtrl && _cameraCtrl.enabled;
-        _cameraMotionCtrlWasEnabled = _cameraMotionCtrl && _cameraMotionCtrl.enabled;
-
-        if (_actionCtrl) _actionCtrl.enabled = false;
-        if (_moveCtrl) _moveCtrl.enabled = false;
-        if (_aimCtrl) _aimCtrl.enabled = false;
-        if (_combatCtrl) _combatCtrl.enabled = false;
-        if (_weaponActionCtrl) _weaponActionCtrl.enabled = false;
         if (_weaponViewCtrl) _weaponViewCtrl.enabled = false;
         if (_animationCtrl) _animationCtrl.enabled = false;
-        if (_cameraCtrl) _cameraCtrl.enabled = false;
-        if (_cameraMotionCtrl) _cameraMotionCtrl.enabled = false;
+        _controlApplier?.ApplyAuthority();
     }
 
     private void RestoreControls()
     {
-        if (_inputCtrl) _inputCtrl.enabled = !GameplaySimulation.IsReplay(this) && _inputCtrlWasEnabled;
-        if (_actionCtrl) _actionCtrl.enabled = _actionCtrlWasEnabled;
-        if (_moveCtrl) _moveCtrl.enabled = _moveCtrlWasEnabled;
-        if (_aimCtrl) _aimCtrl.enabled = _aimCtrlWasEnabled;
-        if (_combatCtrl) _combatCtrl.enabled = _combatCtrlWasEnabled;
-        if (_weaponActionCtrl) _weaponActionCtrl.enabled = _weaponActionCtrlWasEnabled;
         if (_weaponViewCtrl) _weaponViewCtrl.enabled = _weaponViewCtrlWasEnabled;
         if (_animationCtrl) _animationCtrl.enabled = _animationCtrlWasEnabled;
-        if (_cameraCtrl) _cameraCtrl.enabled = _cameraCtrlWasEnabled;
-        if (_cameraMotionCtrl) _cameraMotionCtrl.enabled = _cameraMotionCtrlWasEnabled;
+        _controlApplier?.ApplyAuthority();
     }
 
     private void MoveToSpawnPoint(bool roundReset)

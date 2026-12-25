@@ -134,11 +134,34 @@ public sealed class NetRoomFxTransport : MonoBehaviour
         {
             return;
         }
-        if (string.Equals(message.ParticipantId, _manager.LocalParticipantId, StringComparison.Ordinal))
+        bool self = string.Equals(message.ParticipantId,
+            _manager.LocalParticipantId, StringComparison.Ordinal);
+        if (self)
         {
-            return;
+            if (!IsMirrorMatch(_manager))
+            {
+                return;
+            }
+            if (message.Kind == NetRoomFxKind.Shot ||
+                message.Kind == NetRoomFxKind.PunchStart ||
+                message.Kind == NetRoomFxKind.PunchEnd ||
+                message.Kind == NetRoomFxKind.ThrowStart ||
+                message.Kind == NetRoomFxKind.ThrowCancel)
+            {
+                return;
+            }
         }
         ApplyRemote(message);
+    }
+
+    private static bool IsMirrorMatch(NetworkMgr manager)
+    {
+        if (manager == null || manager.State != NetworkState.InMatch)
+        {
+            return false;
+        }
+        MatchManager match = MatchManager.Current;
+        return match != null && match.IsNetworkMirror;
     }
 
     private static void ApplyRemote(NetRoomFxMessage message)
@@ -275,10 +298,16 @@ public sealed class NetRoomFxTransport : MonoBehaviour
                 {
                     continue;
                 }
-                if (string.Equals(participant.ParticipantId, participantId, StringComparison.Ordinal) &&
-                    registry.TryGet(participant.Slot, out GameObject actor) && actor)
+                if (string.Equals(participant.ParticipantId, participantId, StringComparison.Ordinal))
                 {
-                    return actor;
+                    if (participant.Info)
+                    {
+                        return participant.Info.gameObject;
+                    }
+                    if (registry.TryGet(participant.Slot, out GameObject actor) && actor)
+                    {
+                        return actor;
+                    }
                 }
             }
         }

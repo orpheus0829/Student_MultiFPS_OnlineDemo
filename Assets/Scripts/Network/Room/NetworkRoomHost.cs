@@ -26,7 +26,6 @@ public sealed class NetworkRoomHost : IDisposable
     private string _roomName = string.Empty;
     private ushort _nextKey = 1;
     private int _nextParticipantNumber = 1;
-    private float _heartbeatTimer;
     private bool _started;
     private NetRoomPhase _phase = NetRoomPhase.Lobby;
 
@@ -105,7 +104,6 @@ public sealed class NetworkRoomHost : IDisposable
             null));
         _nextKey = 1;
         _nextParticipantNumber = 1;
-        _heartbeatTimer = 0f;
         _phase = NetRoomPhase.Lobby;
         _started = true;
         return true;
@@ -123,7 +121,6 @@ public sealed class NetworkRoomHost : IDisposable
         PollParticipants();
         PollUdp();
         RemoveDisconnectedParticipants();
-        SendHeartbeats(deltaTime);
     }
 
     public NetRoomInfoMessage BuildRoomInfo()
@@ -444,6 +441,7 @@ public sealed class NetworkRoomHost : IDisposable
             key,
             connection);
         connection.ParticipantId = participantId;
+        connection.EnableHeartbeat();
         _participants.Add(participant);
         _participantsByConnection[connection.Id] = participant;
 
@@ -668,22 +666,4 @@ public sealed class NetworkRoomHost : IDisposable
         ParticipantRemoved?.Invoke(participant, reason);
     }
 
-    private void SendHeartbeats(float deltaTime)
-    {
-        _heartbeatTimer -= deltaTime;
-        if (_heartbeatTimer > 0f)
-        {
-            return;
-        }
-        _heartbeatTimer = NetConstants.HeartbeatInterval;
-        byte[] payload = Array.Empty<byte>();
-        for (int i = 0; i < _participants.Count; i++)
-        {
-            NetworkParticipant participant = _participants[i];
-            if (participant.Connection != null && !participant.Connection.IsClosed)
-            {
-                participant.Connection.Send(NetMessageId.Heartbeat, payload);
-            }
-        }
-    }
 }

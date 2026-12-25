@@ -145,6 +145,11 @@ public sealed class MatchParticipant
     {
         _isAlive = _health && !_health.IsDead;
     }
+
+    internal void ApplyNetworkAliveState(bool alive)
+    {
+        _isAlive = alive && (!_health || !_health.IsDead);
+    }
 }
 
 public sealed class KillAwardedEvent

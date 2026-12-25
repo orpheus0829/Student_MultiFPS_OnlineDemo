@@ -59,20 +59,34 @@ public sealed class PlayerControlAuthorityApplier : MonoBehaviour
 
         if (_ai) _ai.enabled = ai;
         if (_input) _input.enabled = local;
-        if (local && clientMirror)
+        if (local)
+        {
+            if (_weaponAction) _weaponAction.SetRemoteDriven(clientMirror);
+            if (_combat) _combat.SetRemoteDriven(clientMirror);
+        }
+        if (dead)
+        {
+            SetSimulationEnabled(false);
+        }
+        else if (local && clientMirror)
         {
             if (_action) _action.enabled = false;
-            if (_aim) _aim.enabled = false;
-            if (_combat) _combat.enabled = false;
-            if (_weaponAction) _weaponAction.enabled = false;
-        }
-        else if ((local || replay) && !dead)
-        {
-            if (_action) _action.enabled = true;
             if (_move) _move.enabled = true;
-            if (_aim) _aim.enabled = true;
+            if (_aim) _aim.enabled = false;
             if (_combat) _combat.enabled = true;
             if (_weaponAction) _weaponAction.enabled = true;
+        }
+        else if (local || replay)
+        {
+            SetSimulationEnabled(true);
+        }
+        else if (!clientMirror)
+        {
+            SetSimulationEnabled(true);
+        }
+        else if (_weaponAction)
+        {
+            _weaponAction.enabled = true;
         }
 
         bool cameraEnabled = !dead && (local || !clientMirror);
@@ -87,6 +101,15 @@ public sealed class PlayerControlAuthorityApplier : MonoBehaviour
             if (_viewCamera) _viewCamera.enabled = local;
             if (_audioListener) _audioListener.enabled = local;
         }
+    }
+
+    private void SetSimulationEnabled(bool enabled)
+    {
+        if (_action) _action.enabled = enabled;
+        if (_move) _move.enabled = enabled;
+        if (_aim) _aim.enabled = enabled;
+        if (_combat) _combat.enabled = enabled;
+        if (_weaponAction) _weaponAction.enabled = enabled;
     }
 
     private void CacheReferences()

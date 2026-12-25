@@ -422,14 +422,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
             {
                 participant.Health.ApplyNetworkHealth(entity.Health);
             }
-            if (isAlive)
-            {
-                participant.MarkAlive();
-            }
-            else
-            {
-                participant.MarkDead();
-            }
+            participant.ApplyNetworkAliveState(isAlive);
             PlayerLifeCtrl life = null;
             if (participant.Info)
             {
@@ -482,7 +475,12 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         _personalReplayClips.Clear();
         InitializeRoundStructure();
         BuildRoster(config.Slots);
+        BindSpawnZones();
         _rules = new NetworkMirrorRules();
+        _rules.OnMatchStart();
+        SetupModeRuntime();
+        InjectSpawnData();
+        BindExistingLocalPlayer();
         SetState(MatchState.Preparing);
         RosterChanged?.Invoke();
         return true;
@@ -2244,7 +2242,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         for (int i = 0; i < slots.Count; i++)
         {
             MatchSlotConfig slot = slots[i];
-            if (slot == null)
+            if (slot == null || (_networkMirror && slot.IsAI))
             {
                 continue;
             }
@@ -2317,6 +2315,11 @@ public sealed class MatchManager : BaseMgr<MatchManager>
     {
         if (_config == null)
         {
+            return;
+        }
+        if (_networkMirror)
+        {
+            SimulationLifecycle.Configure(_config.Mode.Kind, null);
             return;
         }
         if (_config.Registry.GetBool(
@@ -2744,14 +2747,15 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         }
         if (participant.Health)
         {
-            bool recoveryEnabled = _config.Mode.Kind != ModeKind.Bomb &&
+            bool recoveryEnabled = !_networkMirror &&
+                _config.Mode.Kind != ModeKind.Bomb &&
                 _config.Registry.GetBool("combat.healthRecoveryEnabled", true);
             participant.Health.SetRecoveryEnabled(recoveryEnabled);
         }
         if (participant.Info.TryGetComponent(out PlayerLifeCtrl life))
         {
             MatchRespawnPolicy respawnPolicy = GetRespawnPolicy(participant);
-            life.SetAutoRespawn(respawnPolicy.AllowsMidRoundRespawn);
+            life.SetAutoRespawn(!_networkMirror && respawnPolicy.AllowsMidRoundRespawn);
             life.SetRespawnDelayOverride(respawnPolicy.Delay);
         }
         if (!participant.Info.TryGetComponent(

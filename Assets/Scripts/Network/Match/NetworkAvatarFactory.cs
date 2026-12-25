@@ -140,7 +140,7 @@ public sealed class NetworkAvatarFactory : MonoBehaviour
             weaponAction.enabled = true;
             if (!hostAuthority)
             {
-                weaponAction.SetRemoteDriven();
+                weaponAction.SetRemoteDriven(true);
             }
         }
         CharacterController characterController =

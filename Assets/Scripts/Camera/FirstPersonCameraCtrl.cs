@@ -236,7 +236,10 @@ public class FirstPersonCameraCtrl : MonoBehaviour
                 ? AccountControlSensitivityKind.CombatFirstPersonAim
                 : AccountControlSensitivityKind.CombatFirstPersonLook;
         }
-        sensitivity *= AccountDataService.Current.GetControlSensitivity(sensitivityKind);
+        if (!_controlAuthority || _controlAuthority.IsLocallyControlled)
+        {
+            sensitivity *= AccountDataService.Current.GetControlSensitivity(sensitivityKind);
+        }
         if (_aimCtrl)
         {
             sensitivity *= _aimCtrl.LookSensitivityMultiplier;
@@ -418,9 +421,16 @@ public class FirstPersonCameraCtrl : MonoBehaviour
 
     public void Receive(PlayerInputCommand command)
     {
+        if (!isActiveAndEnabled)
+        {
+            return;
+        }
         if (command.Action == GJInputAction.Look)
         {
-            _lookInput = _externallyControlled ? Vector2.zero : command.Value;
+            if (!_externallyControlled)
+            {
+                _lookInput += command.Value;
+            }
         }
         else if (command.Action == GJInputAction.ToggleView &&
             command.Phase == PlayerInputPhase.Started &&

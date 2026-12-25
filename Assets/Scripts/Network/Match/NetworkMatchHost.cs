@@ -266,7 +266,7 @@ public sealed class NetworkMatchHost : MonoBehaviour
         for (int i = 0; i < roster.Count; i++)
         {
             MatchParticipant participant = roster[i];
-            if (participant != null && !participant.IsLocalPlayer &&
+            if (participant != null &&
                 string.Equals(participant.ParticipantId, participantId, StringComparison.Ordinal))
             {
                 return participant;

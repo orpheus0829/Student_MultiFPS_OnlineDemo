@@ -98,9 +98,9 @@ public sealed class WeaponActionCtrl : MonoBehaviour
         }
     }
 
-    public void SetRemoteDriven()
+    public void SetRemoteDriven(bool remoteDriven)
     {
-        _remoteDriven = true;
+        _remoteDriven = remoteDriven;
     }
 
     public void ApplyRemoteWeapon(string weaponResourceId)
