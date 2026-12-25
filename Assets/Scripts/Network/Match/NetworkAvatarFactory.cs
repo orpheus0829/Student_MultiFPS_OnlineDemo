@@ -123,25 +123,17 @@ public sealed class NetworkAvatarFactory : MonoBehaviour
         {
             authority.SetAuthority(PlayerControlAuthority.RemotePlayer);
         }
+        FirstPersonCameraCtrl cameraController =
+            instance.GetComponentInChildren<FirstPersonCameraCtrl>(true);
+        if (cameraController)
+        {
+            cameraController.SetThirdPerson(true);
+        }
         PlayerControlAuthorityApplier applier =
             instance.GetComponent<PlayerControlAuthorityApplier>();
         if (applier)
         {
             applier.ApplyAuthority();
-        }
-        SetComponentEnabled<PlayerActionCtrl>(instance, hostAuthority);
-        SetComponentEnabled<PlayerMoveCtrl>(instance, hostAuthority);
-        SetComponentEnabled<PlayerAimCtrl>(instance, hostAuthority);
-        SetComponentEnabled<WeaponCombatCtrl>(instance, hostAuthority);
-        SetComponentEnabled<FirstPersonCameraCtrl>(instance, hostAuthority);
-        WeaponActionCtrl weaponAction = instance.GetComponent<WeaponActionCtrl>();
-        if (weaponAction)
-        {
-            weaponAction.enabled = true;
-            if (!hostAuthority)
-            {
-                weaponAction.SetRemoteDriven(true);
-            }
         }
         CharacterController characterController =
             instance.GetComponent<CharacterController>();

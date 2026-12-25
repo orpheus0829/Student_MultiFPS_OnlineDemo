@@ -333,32 +333,6 @@ public sealed class PlayerThrowableAnimationCtrl : MonoBehaviour
         visual.localScale = Vector3.one * _definition.ModelScale;
     }
 
-    public static void ApplyRemoteBodyPose(Animator body, ThrowableAnimationSO settings, float elapsed)
-    {
-        if (!body || !settings)
-        {
-            return;
-        }
-        int layer = body.GetLayerIndex(LayerName);
-        if (layer < 0)
-        {
-            return;
-        }
-        float holster = Mathf.Max(0f, settings.HolsterDuration);
-        float duration = Mathf.Max(0.01f, settings.Duration);
-        float time = Mathf.Clamp(elapsed - holster, 0f, duration);
-        bool throwing = elapsed >= holster && elapsed < holster + duration;
-        float weight = 0f;
-        if (throwing)
-        {
-            float blendIn = Mathf.Clamp01((time + 0.06f) / 0.06f);
-            float blendOut = Mathf.Clamp01((duration - time) / 0.09f);
-            weight = Mathf.Min(blendIn, blendOut);
-            body.Play(StateName, layer, time / duration);
-        }
-        body.SetLayerWeight(layer, weight);
-    }
-
     private static Vector3 GetPalm(Transform hand, Transform index, Transform little)
     {
         if (!hand || !index || !little)

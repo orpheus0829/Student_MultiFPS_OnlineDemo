@@ -13,6 +13,7 @@ public sealed class PlayerControlAuthorityApplier : MonoBehaviour
     [SerializeField] private PlayerActionCtrl _action;
     [SerializeField] private PlayerMoveCtrl _move;
     [SerializeField] private PlayerAimCtrl _aim;
+    [SerializeField] private PlayerThrowableCtrl _throwable;
     [SerializeField] private WeaponCombatCtrl _combat;
     [SerializeField] private WeaponActionCtrl _weaponAction;
     [SerializeField] private FirstPersonCameraCtrl _cameraController;
@@ -63,6 +64,7 @@ public sealed class PlayerControlAuthorityApplier : MonoBehaviour
         {
             if (_weaponAction) _weaponAction.SetRemoteDriven(clientMirror);
             if (_combat) _combat.SetRemoteDriven(clientMirror);
+            if (_throwable) _throwable.SetRemoteDriven(clientMirror);
         }
         if (dead)
         {
@@ -84,9 +86,21 @@ public sealed class PlayerControlAuthorityApplier : MonoBehaviour
         {
             SetSimulationEnabled(true);
         }
-        else if (_weaponAction)
+        else
         {
-            _weaponAction.enabled = true;
+            if (_action) _action.enabled = false;
+            if (_move) _move.enabled = false;
+            if (_aim) _aim.enabled = false;
+            if (_weaponAction)
+            {
+                _weaponAction.enabled = true;
+                _weaponAction.SetRemoteDriven(true);
+            }
+            if (_combat)
+            {
+                _combat.enabled = true;
+                _combat.SetRemoteDriven(true);
+            }
         }
 
         bool cameraEnabled = !dead && (local || !clientMirror);
@@ -120,6 +134,7 @@ public sealed class PlayerControlAuthorityApplier : MonoBehaviour
         if (!_action) TryGetComponent(out _action);
         if (!_move) TryGetComponent(out _move);
         if (!_aim) TryGetComponent(out _aim);
+        if (!_throwable) TryGetComponent(out _throwable);
         if (!_combat) TryGetComponent(out _combat);
         if (!_weaponAction) TryGetComponent(out _weaponAction);
         if (!_ai) TryGetComponent(out _ai);

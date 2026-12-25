@@ -730,12 +730,6 @@ public sealed class WeaponCombatCtrl : MonoBehaviour
         AddShotRecoil();
         NotifyAmmoChanged();
         ShotFired?.Invoke(_weaponData);
-        if (!_remoteDriven)
-        {
-            NetRoomFxTransport.Publish(NetRoomFxKind.Shot, this,
-                muzzlePoint.position, transform.forward,
-                _weaponData.Effects != null ? _weaponData.Effects.MuzzleFlashResourceId : string.Empty);
-        }
     }
 
     private Ray CreateProjectileRay(Vector3 muzzlePosition, Ray aimRay, float maximumRange)

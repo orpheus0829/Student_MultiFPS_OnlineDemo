@@ -1,5 +1,3 @@
-using System;
-using System.Threading.Tasks;
 using UnityEngine;
 
 [DisallowMultipleComponent]
@@ -59,24 +57,12 @@ public sealed class PlayerAnimationCtrl : MonoBehaviour
     private bool _remoteVaulting;
     private bool _remotePunchActive;
     private float _remotePunchElapsed;
-    private bool _remoteThrowActive;
-    private float _remoteThrowElapsed;
-    private ThrowableAnimationSO _remoteThrowSettings;
-    private ResourceScope _remoteThrowResources;
 
     public bool RemoteDriven
     {
         get
         {
             return _remoteDriven;
-        }
-    }
-
-    public bool RemoteThrowing
-    {
-        get
-        {
-            return _remoteThrowActive;
         }
     }
 
@@ -124,8 +110,6 @@ public sealed class PlayerAnimationCtrl : MonoBehaviour
         _remoteVaulting = false;
         _remotePunchActive = false;
         _remotePunchElapsed = 0f;
-        _remoteThrowActive = false;
-        _remoteThrowElapsed = 0f;
     }
 
     public void ApplyRemoteFrame(PlayerAnimationFrame frame, float aimPitch, bool allowPitch)
@@ -173,25 +157,6 @@ public sealed class PlayerAnimationCtrl : MonoBehaviour
         _remotePunchActive = false;
         _remotePunchElapsed = 0f;
         FinishMeleePresentation(false);
-    }
-
-    public void ApplyRemoteThrow(bool active)
-    {
-        if (!active)
-        {
-            if (_remoteThrowActive)
-            {
-                FinishRemoteThrow();
-            }
-            return;
-        }
-        if (_remoteThrowActive)
-        {
-            return;
-        }
-        _remoteThrowActive = true;
-        _remoteThrowElapsed = 0f;
-        _ = PrepareRemoteThrowAsync();
     }
 
     private void Awake()
@@ -278,7 +243,6 @@ public sealed class PlayerAnimationCtrl : MonoBehaviour
         {
             float deltaTime = GameplaySimulation.DeltaTime(this);
             UpdateRemotePunch(deltaTime);
-            UpdateRemoteThrow(deltaTime);
         }
         RefreshMeleePresentation();
         RefreshUpperBodyPitch();
@@ -313,10 +277,6 @@ public sealed class PlayerAnimationCtrl : MonoBehaviour
         }
 
         FinishMeleePresentation(false);
-        if (_remoteThrowActive)
-        {
-            FinishRemoteThrow();
-        }
 
         if (_firstPersonView)
         {
@@ -819,7 +779,7 @@ public sealed class PlayerAnimationCtrl : MonoBehaviour
         float targetPitch;
         if (_remoteDriven)
         {
-            canApplyPitch = (_remotePitchAllowed || _remoteThrowActive) &&
+            canApplyPitch = _remotePitchAllowed &&
                 !(_health && _health.IsDead);
             targetPitch = Mathf.Clamp(_remoteAimPitch, -_maximumLookDownAngle, _maximumLookUpAngle);
         }
@@ -979,78 +939,6 @@ public sealed class PlayerAnimationCtrl : MonoBehaviour
             _remotePunchElapsed = 0f;
             FinishMeleePresentation(false);
         }
-    }
-
-    private void UpdateRemoteThrow(float deltaTime)
-    {
-        if (!_remoteThrowActive || !_remoteThrowSettings)
-        {
-            return;
-        }
-        _remoteThrowElapsed += Mathf.Max(0f, deltaTime);
-        float holster = Mathf.Max(0f, _remoteThrowSettings.HolsterDuration);
-        float duration = Mathf.Max(0.01f, _remoteThrowSettings.Duration);
-        bool throwing = _remoteThrowElapsed >= holster && _remoteThrowElapsed < holster + duration;
-        if (_thirdPersonView)
-        {
-            PlayerThrowableAnimationCtrl.ApplyRemoteBodyPose(
-                _thirdPersonView.CharacterAnimator, _remoteThrowSettings, _remoteThrowElapsed);
-        }
-        _weaponViewCtrl?.SetWeaponModelsVisible(!throwing);
-        if (_remoteThrowElapsed >= holster + duration)
-        {
-            FinishRemoteThrow();
-        }
-    }
-
-    private void FinishRemoteThrow()
-    {
-        _remoteThrowActive = false;
-        _remoteThrowElapsed = 0f;
-        if (_thirdPersonView && _remoteThrowSettings)
-        {
-            PlayerThrowableAnimationCtrl.ApplyRemoteBodyPose(
-                _thirdPersonView.CharacterAnimator, _remoteThrowSettings, float.MaxValue);
-        }
-        _weaponViewCtrl?.SetWeaponModelsVisible(true);
-    }
-
-    private async Task PrepareRemoteThrowAsync()
-    {
-        if (_remoteThrowSettings)
-        {
-            return;
-        }
-        ResourceMgr resources = ResourceMgr.instance;
-        if (!resources)
-        {
-            return;
-        }
-        if (_remoteThrowResources == null || _remoteThrowResources.IsDisposed)
-        {
-            _remoteThrowResources = new ResourceScope(resources);
-        }
-        try
-        {
-            ThrowableAnimationSO settings = await _remoteThrowResources.LoadAsync<ThrowableAnimationSO>(
-                PlayerThrowableAnimationCtrl.DefaultSettingsResourceId);
-            if (!this || _remoteThrowResources == null || _remoteThrowResources.IsDisposed)
-            {
-                return;
-            }
-            _remoteThrowSettings = settings;
-        }
-        catch (Exception exception)
-        {
-            Debug.LogWarning("读取远程投掷动作配置失败：" + exception.Message, this);
-        }
-    }
-
-    private void OnDestroy()
-    {
-        _remoteThrowResources?.Dispose();
-        _remoteThrowResources = null;
-        _remoteThrowSettings = null;
     }
 
     private void HandleVaultStarted()

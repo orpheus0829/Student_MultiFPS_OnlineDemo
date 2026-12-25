@@ -245,7 +245,8 @@ public enum NetRoomFxKind : byte
     PunchStart = 13,
     PunchEnd = 14,
     ThrowStart = 15,
-    ThrowCancel = 16
+    ThrowCancel = 16,
+    ThrowableState = 17
 }
 
 public sealed class NetRoomFxMessage

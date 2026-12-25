@@ -70,6 +70,7 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
     private int _version;
     private bool _isPrepared;
     private bool _isThrowing;
+    private bool _remoteDriven;
     private bool _throwInputHeld;
     private bool _started;
     private GJInputAction _pendingThrow;
@@ -84,6 +85,7 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
     public int DamageCount { get { return SumCounts(_damageCounts); } }
     public bool IsThrowing { get { return _isThrowing; } }
     public bool IsPrepared { get { return _isPrepared; } }
+    public bool RemoteDriven { get { return _remoteDriven; } }
     public bool CanPredictHeldThrow
     {
         get { return _activeDefinition && _projectile && _presentation && _presentation.IsActive && _throwInputHeld; }
@@ -103,6 +105,11 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
             }
             return _cameraCtrl && _cameraCtrl.IsThirdPerson;
         }
+    }
+
+    public void SetRemoteDriven(bool remoteDriven)
+    {
+        _remoteDriven = remoteDriven;
     }
 
     private void Awake()
@@ -160,6 +167,11 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
             return;
         }
         bool dead = _life && _life.IsDead;
+        if (_remoteDriven)
+        {
+            UpdateRemoteThrowPresentation(dead);
+            return;
+        }
         bool firstPersonView = !IsThirdPersonView;
         if (!dead && (!_presentation.IsActive ||
             _throwInputHeld && _elapsed == GetHoldElapsedLimit(firstPersonView))) return;
@@ -236,7 +248,7 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
 
     public bool TryThrow(GJInputAction action)
     {
-        if (!IsThrowAction(action) ||
+        if (_remoteDriven || !IsThrowAction(action) ||
             _isThrowing || !_presentation || _life && _life.IsDead ||
             _action && (_action.IsOperationLocked || _action.IsPunching) ||
             _inventory && (_inventory.IsSwitching || _inventory.IsBombSelected))
@@ -259,7 +271,7 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
 
     public bool ReleaseThrow()
     {
-        if (!_throwInputHeld)
+        if (_remoteDriven || !_throwInputHeld)
         {
             return false;
         }
@@ -268,9 +280,145 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
         return true;
     }
 
+    public void ApplyRemoteThrowStart(string weaponId)
+    {
+        if (!_remoteDriven || _isThrowing || _life && _life.IsDead)
+        {
+            return;
+        }
+        if (!_isPrepared || !_presentation || !_animation || !_resourceMgr)
+        {
+            return;
+        }
+        ThrowableWeaponDefinitionSO definition = FindThrowableByWeaponId(weaponId);
+        if (!definition)
+        {
+            definition = _tacticalThrowable ? _tacticalThrowable : _damageThrowable;
+        }
+        if (!definition)
+        {
+            return;
+        }
+        _activeDefinition = definition;
+        _activeThrowableIndex = -1;
+        _elapsed = 0f;
+        _isThrowing = true;
+        _throwInputHeld = false;
+        _ = BeginRemoteThrowAsync(_version);
+    }
+
+    public void ApplyRemoteThrowEnd()
+    {
+        if (!_remoteDriven || !_isThrowing)
+        {
+            return;
+        }
+        FinishThrow();
+    }
+
+    private ThrowableWeaponDefinitionSO FindThrowableByWeaponId(string weaponId)
+    {
+        if (string.IsNullOrWhiteSpace(weaponId))
+        {
+            return null;
+        }
+        for (int index = 0; index < _tacticalThrowables.Count; index++)
+        {
+            ThrowableWeaponDefinitionSO definition = _tacticalThrowables[index];
+            if (definition && string.Equals(definition.Basic.WeaponId, weaponId, StringComparison.Ordinal))
+            {
+                return definition;
+            }
+        }
+        for (int index = 0; index < _damageThrowables.Count; index++)
+        {
+            ThrowableWeaponDefinitionSO definition = _damageThrowables[index];
+            if (definition && string.Equals(definition.Basic.WeaponId, weaponId, StringComparison.Ordinal))
+            {
+                return definition;
+            }
+        }
+        return null;
+    }
+
+    private void UpdateRemoteThrowPresentation(bool dead)
+    {
+        if (dead)
+        {
+            FinishThrow();
+            return;
+        }
+        if (!_presentation || !_presentation.IsActive || !_animation)
+        {
+            return;
+        }
+        float delta = GameplaySimulation.DeltaTime(this);
+        _elapsed += delta;
+        float releaseAt = _animation.HolsterDuration + _animation.ReleaseTime;
+        if (!_presentation.HasReleased && _elapsed >= releaseAt)
+        {
+            _presentation.SetElapsed(releaseAt);
+            _presentation.MarkReleased();
+            HideTrajectoryPreview();
+        }
+        _presentation.SetElapsed(_elapsed);
+        if (_elapsed >= _animation.HolsterDuration + _animation.Duration)
+        {
+            FinishThrow();
+        }
+    }
+
+    private async Task BeginRemoteThrowAsync(int version)
+    {
+        GameObject projectile = null;
+        try
+        {
+            ResourceMgr manager = _resourceMgr;
+            if (!manager || !_activeDefinition)
+            {
+                FinishThrow();
+                return;
+            }
+            projectile = await PrepareProjectileAsync(manager, _activeDefinition);
+            if (!this || version != _version || !isActiveAndEnabled || !_isThrowing || !_remoteDriven)
+            {
+                if (projectile && manager)
+                {
+                    manager.ReleaseInstance(projectile);
+                }
+                return;
+            }
+            _projectile = projectile;
+            _elapsed = 0f;
+            if (!_presentation.Begin(_animation, _clip, _rigPrefab, _activeDefinition, projectile))
+            {
+                CancelThrow();
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            if (this && version == _version)
+            {
+                CancelThrow();
+            }
+        }
+        catch (Exception exception)
+        {
+            if (this && version == _version)
+            {
+                Debug.LogException(exception, this);
+                CancelThrow();
+            }
+            else if (projectile && _resourceMgr)
+            {
+                _resourceMgr.ReleaseInstance(projectile);
+            }
+        }
+    }
+
     private bool BeginThrow(GJInputAction action)
     {
-        if (_life && _life.IsDead)
+        if (_remoteDriven || _life && _life.IsDead)
         {
             _throwInputHeld = false;
             return false;
@@ -286,7 +434,8 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
         if (!GameplaySimulation.IsReplay(this))
         {
             NetRoomFxTransport.Publish(NetRoomFxKind.ThrowStart, this,
-                transform.position, transform.forward);
+                transform.position, transform.forward,
+                _activeDefinition ? _activeDefinition.Basic.WeaponId : string.Empty);
         }
         _action.BeginThrowableAction();
         _ = BeginThrowAsync(_version);
@@ -769,9 +918,6 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
         Vector3 throwVelocity = GetThrowVelocity();
         effect.Launch(_activeDefinition, _playerInfo, throwVelocity);
         ProjectileLaunched?.Invoke(_activeDefinition, pose.position, throwVelocity);
-        NetRoomFxTransport.Publish(NetRoomFxKind.Throw, this,
-            pose.position, throwVelocity, _activeDefinition.Basic.WeaponId,
-            _activeDefinition.FuseDuration);
         _projectile = null;
         _presentation.MarkReleased();
         HideTrajectoryPreview();
@@ -1118,6 +1264,11 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
         _throwInputHeld = false;
         _pendingThrow = default;
         HideTrajectoryPreview();
+        if (_remoteDriven)
+        {
+            FinishThrow();
+            return;
+        }
         if (!_isThrowing)
         {
             return;
@@ -1233,17 +1384,28 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
         }
         _version++;
         _isThrowing = false;
-        if (!playEquip && !GameplaySimulation.IsReplay(this))
+        if (!_remoteDriven && !GameplaySimulation.IsReplay(this))
         {
             NetRoomFxTransport.Publish(NetRoomFxKind.ThrowCancel, this,
                 transform.position, transform.forward);
         }
         _presentation.Finish();
-        if (playEquip && _weaponAction && !_weaponAction.IsBusy)
+        if (_remoteDriven)
         {
-            _weaponAction.TryStartAction(WeaponActionType.Equip);
+            if (_projectile && _resourceMgr)
+            {
+                _resourceMgr.ReleaseInstance(_projectile);
+            }
+            _projectile = null;
         }
-        _action.EndThrowableAction();
+        else
+        {
+            if (playEquip && _weaponAction && !_weaponAction.IsBusy)
+            {
+                _weaponAction.TryStartAction(WeaponActionType.Equip);
+            }
+            _action.EndThrowableAction();
+        }
         _activeDefinition = null;
     }
 }

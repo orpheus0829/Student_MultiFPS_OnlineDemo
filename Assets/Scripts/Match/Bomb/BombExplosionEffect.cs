@@ -39,7 +39,9 @@ public sealed class BombExplosionEffect : MonoBehaviour
 
     public static void Spawn(Vector3 worldPosition, float scale, Component owner = null)
     {
-        if (!GameplaySimulation.IsReplay(owner))
+        ThrowableEffectBase throwable = owner as ThrowableEffectBase;
+        if (!GameplaySimulation.IsReplay(owner) &&
+            !(throwable && throwable.IsRemoteDriven))
         {
             NetRoomFxTransport.Publish(NetRoomFxKind.Explosion, owner,
                 worldPosition, Vector3.zero, scale: Mathf.Max(0.01f, scale));

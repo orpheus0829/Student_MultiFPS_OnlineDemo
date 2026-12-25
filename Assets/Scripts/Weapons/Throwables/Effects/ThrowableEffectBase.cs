@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -51,7 +50,46 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
     private float _nextThrowableObservationTime;
     public const float BounceFriction = 0.6f;
 
+    private const float TrackInterval = 0.05f;
+    private const float RemoteFuseGrace = 0.5f;
+    private const float RemoteSmoothRate = 20f;
+    private const float RemoteSnapDistance = 5f;
+    private static readonly Dictionary<int, ThrowableEffectBase> RemoteEffects =
+        new Dictionary<int, ThrowableEffectBase>();
+    private static readonly HashSet<int> PendingRemoteIds = new HashSet<int>();
+    private static readonly Dictionary<int, RemoteThrowableState> PendingRemoteStates =
+        new Dictionary<int, RemoteThrowableState>();
+    private static readonly HashSet<int> FinishedRemoteIds = new HashSet<int>();
+    private static int _nextNetworkId;
+
+    private struct RemoteThrowableState
+    {
+        public Vector3 Position;
+        public Vector3 Velocity;
+        public string WeaponId;
+        public float Fuse;
+        public bool Detonated;
+
+        public RemoteThrowableState(Vector3 position, Vector3 velocity, string weaponId, float fuse, bool detonated)
+        {
+            Position = position;
+            Velocity = velocity;
+            WeaponId = weaponId;
+            Fuse = fuse;
+            Detonated = detonated;
+        }
+    }
+
     private bool _visualOnly;
+    private bool _remoteDriven;
+    private int _networkId;
+    private float _nextTrackTime;
+    private Vector3 _remoteTargetPosition;
+    private Vector3 _remoteVelocity;
+    private float _remoteTargetTime;
+
+    public bool IsRemoteDriven { get { return _remoteDriven; } }
+    public int NetworkId { get { return _networkId; } }
 
     private void Awake()
     {
@@ -97,7 +135,8 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
         for (int index = snapshot.Length - 1; index >= 0; index--)
         {
             ThrowableEffectBase effect = snapshot[index];
-            if (!effect || !effect.isActiveAndEnabled || effect._hasDetonated || !effect._definition) continue;
+            if (!effect || !effect.isActiveAndEnabled || effect._hasDetonated ||
+                !effect._definition || effect._remoteDriven) continue;
             if (source ? !GameplaySimulation.SameWorld(effect, source) : GameplaySimulation.IsReplay(effect)) continue;
             Vector3 offset = effect.transform.position - origin;
             float distance = offset.magnitude;
@@ -110,17 +149,31 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
 
     protected virtual void Update()
     {
+        if (_remoteDriven)
+        {
+            if (_definition && !_hasDetonated && GameplaySimulation.Time(this) >= _detonateAt) DetonateNow();
+            return;
+        }
         if (_definition && !_hasDetonated && GameplaySimulation.Time(this) >= _detonateAt) DetonateNow();
+        if (!_hasDetonated && _networkId > 0 && IsHostAuthority() && Time.time >= _nextTrackTime)
+        {
+            _nextTrackTime = Time.time + TrackInterval;
+            PublishThrowableState(0);
+        }
     }
 
     protected virtual void LateUpdate()
     {
+        if (_remoteDriven)
+        {
+            UpdateRemotePosition();
+        }
         if (Time.unscaledTime >= _nextWarningIconRefreshTime)
         {
             _nextWarningIconRefreshTime = Time.unscaledTime + WarningIconRefreshInterval;
             RefreshWarningIcon();
         }
-        if (!_hasDetonated && Definition && _rigidbody && !_rigidbody.isKinematic && !GameplaySimulation.IsReplay(this) &&
+        if (!_remoteDriven && !_hasDetonated && Definition && _rigidbody && !_rigidbody.isKinematic && !GameplaySimulation.IsReplay(this) &&
             _rigidbody.linearVelocity.sqrMagnitude > 0.01f && Time.time >= _nextThrowableObservationTime)
         {
             AIThrowableBus.Emit(transform.position, Definition.EffectType, transform);
@@ -130,6 +183,17 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
 
     protected virtual void OnDestroy()
     {
+        if (_networkId > 0)
+        {
+            if (RemoteEffects.TryGetValue(_networkId, out ThrowableEffectBase remote) && remote == this)
+            {
+                RemoteEffects.Remove(_networkId);
+            }
+            if (PendingRemoteStates.ContainsKey(_networkId) && _remoteDriven)
+            {
+                PendingRemoteStates.Remove(_networkId);
+            }
+        }
         SetWarningIconVisible(false);
         _warningResources?.Dispose();
         _warningResources = null;
@@ -367,6 +431,12 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
         _rigidbody.angularVelocity = Vector3.zero;
         IgnoreInstigatorCollisions();
         _detonateAt = GameplaySimulation.Time(this) + Mathf.Max(0f, GetFuseDuration());
+        if (IsHostAuthority())
+        {
+            _networkId = ++_nextNetworkId;
+            _nextTrackTime = Time.time + TrackInterval;
+            PublishThrowableState(0);
+        }
     }
 
     protected void ApplyRadiusDamage(float damageScale = 1f)
@@ -474,7 +544,7 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
                 continue;
             }
 
-            if (applyEffect(target) && !GameplaySimulation.IsReplay(this))
+            if (applyEffect(target) && !_visualOnly && !GameplaySimulation.IsReplay(this))
             {
                 NotifyEffectAppliedToTeammate(target);
                 CombatDamage.RaiseThrowableEffectApplied(
@@ -685,6 +755,10 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
         if (simulation != null && !simulation.UsesLegacyTiming &&
             !GameplaySimulation.BeginStep(this, nameof(DetonateNow))) return;
         _hasDetonated = true;
+        if (!_remoteDriven && _networkId > 0 && IsHostAuthority())
+        {
+            PublishThrowableState(1);
+        }
         if (!_visualOnly)
         {
             DroppedEquipmentEntity.ApplyAreaImpact(
@@ -697,51 +771,191 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
         Detonate();
     }
 
-    public static void ApplyRemoteLaunch(
-        Vector3 position, Vector3 velocity, string weaponId, float fuse)
+    public static void ApplyRemoteState(
+        Vector3 position, Vector3 velocity, string weaponId, float fuse, int networkId, int state)
     {
-        if (string.IsNullOrWhiteSpace(weaponId)) return;
-        _ = InstantiateRemoteAsync(position, velocity, weaponId, fuse);
-    }
-
-    private static async Task InstantiateRemoteAsync(
-        Vector3 position, Vector3 velocity, string weaponId, float fuse)
-    {
-        ResourceMgr resources = ResourceMgr.instance;
-        if (!resources) return;
-        ThrowableWeaponDefinitionSO definition =
-            await WeaponCatalogSO.FindThrowableDefinitionAsync(weaponId);
-        if (!definition || string.IsNullOrWhiteSpace(definition.ProjectilePrefabResourceId))
+        if (networkId <= 0)
         {
             return;
         }
-        GameObject instance;
+        if (state == 1)
+        {
+            FinishedRemoteIds.Add(networkId);
+            if (RemoteEffects.TryGetValue(networkId, out ThrowableEffectBase existing) && existing)
+            {
+                existing.DetonateNow();
+            }
+            else if (PendingRemoteStates.TryGetValue(networkId, out RemoteThrowableState pending))
+            {
+                pending.Detonated = true;
+                PendingRemoteStates[networkId] = pending;
+            }
+            return;
+        }
+        if (state != 0 || FinishedRemoteIds.Contains(networkId) || string.IsNullOrWhiteSpace(weaponId))
+        {
+            return;
+        }
+        if (RemoteEffects.TryGetValue(networkId, out ThrowableEffectBase remote) && remote)
+        {
+            remote.ApplyRemoteTrack(position, velocity, fuse);
+            return;
+        }
+        RemoteThrowableState stateValue;
+        if (PendingRemoteStates.TryGetValue(networkId, out stateValue))
+        {
+            stateValue.Position = position;
+            stateValue.Velocity = velocity;
+            stateValue.WeaponId = weaponId;
+            stateValue.Fuse = fuse;
+            PendingRemoteStates[networkId] = stateValue;
+            return;
+        }
+        PendingRemoteStates[networkId] = new RemoteThrowableState(position, velocity, weaponId, fuse, false);
+        if (PendingRemoteIds.Add(networkId))
+        {
+            _ = CreateRemoteAsync(networkId, position, velocity, weaponId, fuse);
+        }
+    }
+
+    private static async Task CreateRemoteAsync(
+        int networkId, Vector3 position, Vector3 velocity, string weaponId, float fuse)
+    {
         try
         {
-            instance = await resources.InstantiateAsync(
-                definition.ProjectilePrefabResourceId, position, Quaternion.identity);
+            ResourceMgr resources = ResourceMgr.instance;
+            if (!resources)
+            {
+                return;
+            }
+            ThrowableWeaponDefinitionSO definition = await WeaponCatalogSO.FindThrowableDefinitionAsync(weaponId);
+            if (!definition || string.IsNullOrWhiteSpace(definition.ProjectilePrefabResourceId))
+            {
+                return;
+            }
+            GameObject instance;
+            try
+            {
+                instance = await resources.InstantiateAsync(
+                    definition.ProjectilePrefabResourceId, position, Quaternion.identity);
+            }
+            catch (Exception)
+            {
+                return;
+            }
+            if (!instance)
+            {
+                return;
+            }
+            if (!instance.TryGetComponent(out ThrowableEffectBase effect))
+            {
+                resources.ReleaseInstance(instance);
+                return;
+            }
+            RemoteThrowableState state;
+            if (!PendingRemoteStates.TryGetValue(networkId, out state))
+            {
+                state = new RemoteThrowableState(position, velocity, weaponId, fuse, false);
+            }
+            effect.InitializeRemote(networkId, definition, state.Position, state.Velocity, state.Fuse);
+            if (state.Detonated)
+            {
+                effect.DetonateNow();
+            }
         }
         catch (Exception)
         {
             return;
         }
-        if (!instance) return;
-        if (!instance.TryGetComponent(out ThrowableEffectBase effect))
+        finally
         {
-            resources.ReleaseInstance(instance);
-            return;
+            PendingRemoteIds.Remove(networkId);
+            PendingRemoteStates.Remove(networkId);
         }
-        effect._visualOnly = true;
-        effect.Launch(definition, null, velocity);
-        effect.StartCoroutine(effect.ReleaseRemote(instance, Mathf.Max(1f, fuse + 3f)));
     }
 
-    private IEnumerator ReleaseRemote(GameObject instance, float seconds)
+    private void InitializeRemote(
+        int networkId, ThrowableWeaponDefinitionSO definition, Vector3 position, Vector3 velocity, float fuse)
     {
-        yield return new WaitForSeconds(seconds);
-        if (!instance) yield break;
-        if (ResourceMgr.instance) ResourceMgr.instance.ReleaseInstance(instance);
-        else Destroy(instance);
+        _networkId = networkId;
+        _remoteDriven = true;
+        _visualOnly = true;
+        _definition = definition;
+        _instigator = null;
+        _hasDetonated = false;
+        _remoteTargetPosition = position;
+        _remoteVelocity = velocity;
+        _remoteTargetTime = Time.time;
+        transform.position = position;
+        if (_rigidbody)
+        {
+            _rigidbody.isKinematic = true;
+            _rigidbody.detectCollisions = false;
+            _rigidbody.linearVelocity = Vector3.zero;
+            _rigidbody.angularVelocity = Vector3.zero;
+        }
+        if (_colliders != null)
+        {
+            for (int index = 0; index < _colliders.Length; index++)
+            {
+                if (_colliders[index])
+                {
+                    _colliders[index].enabled = false;
+                }
+            }
+        }
+        ApplyElasticityToColliders();
+        SetWarningIconVisible(false);
+        _warningPositionInitialized = false;
+        if (!string.IsNullOrWhiteSpace(definition.WarningIconResourceId))
+        {
+            LoadWarningIconAsync(definition.WarningIconResourceId);
+        }
+        _detonateAt = GameplaySimulation.Time(this) + Mathf.Max(0f, fuse) + RemoteFuseGrace;
+        RemoteEffects[networkId] = this;
+    }
+
+    private void ApplyRemoteTrack(Vector3 position, Vector3 velocity, float fuse)
+    {
+        _remoteTargetPosition = position;
+        _remoteVelocity = velocity;
+        _remoteTargetTime = Time.time;
+        _detonateAt = GameplaySimulation.Time(this) + Mathf.Max(0f, fuse) + RemoteFuseGrace;
+    }
+
+    private void UpdateRemotePosition()
+    {
+        float elapsed = Mathf.Max(0f, Time.time - _remoteTargetTime);
+        Vector3 target = _remoteTargetPosition + _remoteVelocity * elapsed;
+        if ((transform.position - target).sqrMagnitude > RemoteSnapDistance * RemoteSnapDistance)
+        {
+            transform.position = target;
+            return;
+        }
+        float blend = 1f - Mathf.Exp(-RemoteSmoothRate * Time.deltaTime);
+        transform.position = Vector3.Lerp(transform.position, target, blend);
+    }
+
+    private void PublishThrowableState(int state)
+    {
+        if (!_definition || _networkId <= 0)
+        {
+            return;
+        }
+        Vector3 velocity = _rigidbody && !_rigidbody.isKinematic ? _rigidbody.linearVelocity : Vector3.zero;
+        float remaining = Mathf.Max(0f, _detonateAt - GameplaySimulation.Time(this));
+        NetRoomFxTransport.Publish(NetRoomFxKind.ThrowableState, this,
+            transform.position, velocity, _definition.Basic.WeaponId, remaining, _networkId, 1f, state);
+    }
+
+    private bool IsHostAuthority()
+    {
+        if (GameplaySimulation.IsReplay(this))
+        {
+            return false;
+        }
+        NetworkMgr manager = NetworkMgr.Existing;
+        return manager != null && manager.IsHost && manager.State == NetworkState.InMatch;
     }
 
     internal static bool HasClearImpactPath(
@@ -773,6 +987,11 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
     private static void ResetActiveEffects()
     {
         ActiveEffects.Clear();
+        RemoteEffects.Clear();
+        PendingRemoteIds.Clear();
+        PendingRemoteStates.Clear();
+        FinishedRemoteIds.Clear();
+        _nextNetworkId = 0;
     }
 
     protected virtual void OnCollisionEnter(Collision collision)

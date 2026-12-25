@@ -142,11 +142,8 @@ public sealed class NetRoomFxTransport : MonoBehaviour
             {
                 return;
             }
-            if (message.Kind == NetRoomFxKind.Shot ||
-                message.Kind == NetRoomFxKind.PunchStart ||
-                message.Kind == NetRoomFxKind.PunchEnd ||
-                message.Kind == NetRoomFxKind.ThrowStart ||
-                message.Kind == NetRoomFxKind.ThrowCancel)
+            if (message.Kind == NetRoomFxKind.PunchStart ||
+                message.Kind == NetRoomFxKind.PunchEnd)
             {
                 return;
             }
@@ -169,18 +166,15 @@ public sealed class NetRoomFxTransport : MonoBehaviour
         if (message == null) return;
         switch (message.Kind)
         {
-            case NetRoomFxKind.Shot:
-                WeaponFeedbackCtrl.ApplyRemoteMuzzleFlash(
-                    message.Position, message.Direction, message.ResourceId);
+            case NetRoomFxKind.ThrowableState:
+                ThrowableEffectBase.ApplyRemoteState(
+                    message.Position, message.Direction, message.ResourceId,
+                    message.Fuse, message.TargetIndex, message.Surface);
                 break;
             case NetRoomFxKind.Projectile:
                 WeaponProjectileCtrl.ApplyRemoteFlight(
                     message.Position, message.Direction, message.ResourceId,
                     message.Fuse, message.Scale);
-                break;
-            case NetRoomFxKind.Throw:
-                ThrowableEffectBase.ApplyRemoteLaunch(
-                    message.Position, message.Direction, message.ResourceId, message.Fuse);
                 break;
             case NetRoomFxKind.Impact:
                 BulletImpactCtrl.ApplyRemoteImpact(
@@ -241,23 +235,21 @@ public sealed class NetRoomFxTransport : MonoBehaviour
             }
             case NetRoomFxKind.ThrowStart:
             {
-                PlayerAnimationCtrl animation = ResolveRemoteAnimation(message.ParticipantId);
-                if (animation)
+                GameObject avatar = ResolveRemoteAvatar(message.ParticipantId);
+                PlayerThrowableCtrl throwable = avatar ? avatar.GetComponent<PlayerThrowableCtrl>() : null;
+                if (throwable)
                 {
-                    if (!animation.RemoteDriven)
-                    {
-                        animation.EnterRemoteDrive();
-                    }
-                    animation.ApplyRemoteThrow(true);
+                    throwable.ApplyRemoteThrowStart(message.ResourceId);
                 }
                 break;
             }
             case NetRoomFxKind.ThrowCancel:
             {
-                PlayerAnimationCtrl animation = ResolveRemoteAnimation(message.ParticipantId);
-                if (animation)
+                GameObject avatar = ResolveRemoteAvatar(message.ParticipantId);
+                PlayerThrowableCtrl throwable = avatar ? avatar.GetComponent<PlayerThrowableCtrl>() : null;
+                if (throwable)
                 {
-                    animation.ApplyRemoteThrow(false);
+                    throwable.ApplyRemoteThrowEnd();
                 }
                 break;
             }
