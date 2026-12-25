@@ -163,6 +163,30 @@ public sealed class NetworkAvatarFactory : MonoBehaviour
                 _ = ApplyRemoteModelAsync(models, participant.ConfiguredModelId);
             }
         }
+        ApplyAppearance(instance, participant.ParticipantId);
+    }
+
+    private static void ApplyAppearance(GameObject instance, string participantId)
+    {
+        if (!instance || string.IsNullOrEmpty(participantId) ||
+            !NetworkAppearanceStore.TryGet(participantId, out NetAppearanceDetailMessage detail))
+        {
+            return;
+        }
+        if (!string.IsNullOrWhiteSpace(detail.AccessoriesJson) &&
+            instance.TryGetComponent(out WeaponAccessoryCtrl accessories))
+        {
+            AccountAccessoryData data =
+                NetworkAppearanceStore.Deserialize<AccountAccessoryData>(detail.AccessoriesJson);
+            if (data != null)
+            {
+                accessories.ApplyEquipmentSnapshot(data);
+            }
+        }
+        if (instance.TryGetComponent(out PlayerGloveSkinCtrl gloves))
+        {
+            gloves.ApplySkinSnapshot(detail.GloveSkinResourceId ?? string.Empty);
+        }
     }
 
     private static Task ApplyRemoteModelAsync(PlayerCharacterModelCtrl models, string modelId)

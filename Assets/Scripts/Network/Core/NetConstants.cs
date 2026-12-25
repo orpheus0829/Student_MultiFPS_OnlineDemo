@@ -16,6 +16,8 @@ public static class NetConstants
     public const int MaxAppVersionLength = 32;
     public const int MaxChatLength = 200;
     public const int MaxReplayChunkSize = 8 * 1024;
+    public const int MaxAvatarChunkSize = 8 * 1024;
+    public const int MaxAvatarImageBytes = 4 * 1024 * 1024;
     public const int MaxTcpQueuedPackets = 256;
 
     public const float HeartbeatInterval = 2f;

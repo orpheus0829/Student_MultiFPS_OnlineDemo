@@ -389,10 +389,12 @@ public sealed class MatchPostGameStage : MonoBehaviour
         }
         _postMatchPresentationActive = true;
         _match?.SuspendLiveGameplayForPostMatch();
-        if (MatchReplaySwitch.Enabled && _match && _match.IsNetworkMirror &&
-            !_match.BestReplayResolved)
+        if (MatchReplaySwitch.Enabled && _match && _match.IsNetworkMirror)
         {
-            yield return WaitForNetworkBestReplay();
+            if (!_match.BestReplayResolved)
+            {
+                yield return WaitForNetworkBestReplay();
+            }
             clip = _match.BestReplayClip;
         }
         if (clip != null && clip.IsValid)
@@ -1136,12 +1138,11 @@ public sealed class MatchPostGameStage : MonoBehaviour
             null,
             fallback);
 
-        if (owner != null && owner.IsLocalPlayer && !owner.IsAI &&
+        if (owner != null && !owner.IsAI &&
             PlayerAvatarLocalImage.IsImportedAvatar(owner.AvatarId))
         {
-            AccountDataService account = AccountDataService.Current;
-            Sprite importedPortrait = account != null
-                ? PlayerAvatarLocalImage.LoadImportedAvatar(account.AccountId) : null;
+            Sprite importedPortrait = PlayerAvatarLocalImage.ResolveImportedSprite(
+                owner.AvatarId, owner.ParticipantId, owner.IsLocalPlayer);
             if (importedPortrait)
             {
                 _ui?.SetReplayPlayerCard(

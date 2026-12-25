@@ -67,14 +67,20 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
     {
         public Vector3 Position;
         public Vector3 Velocity;
+        public Quaternion Rotation;
+        public Vector3 AngularVelocity;
         public string WeaponId;
         public float Fuse;
         public bool Detonated;
 
-        public RemoteThrowableState(Vector3 position, Vector3 velocity, string weaponId, float fuse, bool detonated)
+        public RemoteThrowableState(
+            Vector3 position, Vector3 velocity, Quaternion rotation,
+            Vector3 angularVelocity, string weaponId, float fuse, bool detonated)
         {
             Position = position;
             Velocity = velocity;
+            Rotation = rotation;
+            AngularVelocity = angularVelocity;
             WeaponId = weaponId;
             Fuse = fuse;
             Detonated = detonated;
@@ -88,6 +94,8 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
     private float _nextTrackTime;
     private Vector3 _remoteTargetPosition;
     private Vector3 _remoteVelocity;
+    private Quaternion _remoteTargetRotation = Quaternion.identity;
+    private Vector3 _remoteAngularVelocity;
     private float _remoteTargetTime;
 
     public bool IsRemoteDriven { get { return _remoteDriven; } }
@@ -852,12 +860,14 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
 
     public static void ApplyRemoteState(
         string ownerId, Vector3 position, Vector3 velocity, string weaponId,
-        float fuse, int networkId, int state)
+        float fuse, int networkId, int state,
+        Quaternion rotation = default(Quaternion), Vector3 angularVelocity = default(Vector3))
     {
         if (networkId <= 0)
         {
             return;
         }
+        rotation = NormalizeRemoteRotation(rotation);
         string remoteKey = MakeRemoteKey(ownerId, networkId);
         if (state == 1)
         {
@@ -879,7 +889,7 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
         }
         if (RemoteEffects.TryGetValue(remoteKey, out ThrowableEffectBase remote) && remote)
         {
-            remote.ApplyRemoteTrack(position, velocity, fuse);
+            remote.ApplyRemoteTrack(position, velocity, fuse, rotation, angularVelocity);
             return;
         }
         RemoteThrowableState stateValue;
@@ -887,16 +897,27 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
         {
             stateValue.Position = position;
             stateValue.Velocity = velocity;
+            stateValue.Rotation = rotation;
+            stateValue.AngularVelocity = angularVelocity;
             stateValue.WeaponId = weaponId;
             stateValue.Fuse = fuse;
             PendingRemoteStates[remoteKey] = stateValue;
             return;
         }
-        PendingRemoteStates[remoteKey] = new RemoteThrowableState(position, velocity, weaponId, fuse, false);
+        PendingRemoteStates[remoteKey] = new RemoteThrowableState(
+            position, velocity, rotation, angularVelocity, weaponId, fuse, false);
         if (PendingRemoteIds.Add(remoteKey))
         {
-            _ = CreateRemoteAsync(remoteKey, ownerId, networkId, position, velocity, weaponId, fuse);
+            _ = CreateRemoteAsync(remoteKey, ownerId, networkId, position, velocity,
+                rotation, angularVelocity, weaponId, fuse);
         }
+    }
+
+    private static Quaternion NormalizeRemoteRotation(Quaternion rotation)
+    {
+        float magnitudeSquared = rotation.x * rotation.x + rotation.y * rotation.y +
+            rotation.z * rotation.z + rotation.w * rotation.w;
+        return magnitudeSquared > 0.0001f ? rotation : Quaternion.identity;
     }
 
     private static string MakeRemoteKey(string ownerId, int networkId)
@@ -906,7 +927,8 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
 
     private static async Task CreateRemoteAsync(
         string remoteKey, string ownerId, int networkId,
-        Vector3 position, Vector3 velocity, string weaponId, float fuse)
+        Vector3 position, Vector3 velocity, Quaternion rotation,
+        Vector3 angularVelocity, string weaponId, float fuse)
     {
         try
         {
@@ -924,7 +946,7 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
             try
             {
                 instance = await resources.InstantiateAsync(
-                    definition.ProjectilePrefabResourceId, position, Quaternion.identity);
+                    definition.ProjectilePrefabResourceId, position, rotation);
             }
             catch (Exception)
             {
@@ -942,9 +964,12 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
             RemoteThrowableState state;
             if (!PendingRemoteStates.TryGetValue(remoteKey, out state))
             {
-                state = new RemoteThrowableState(position, velocity, weaponId, fuse, false);
+                state = new RemoteThrowableState(position, velocity, rotation,
+                    angularVelocity, weaponId, fuse, false);
             }
-            effect.InitializeRemote(remoteKey, ownerId, networkId, definition, state.Position, state.Velocity, state.Fuse);
+            effect.InitializeRemote(remoteKey, ownerId, networkId, definition,
+                state.Position, state.Velocity, state.Rotation,
+                state.AngularVelocity, state.Fuse);
             if (state.Detonated)
             {
                 effect.DetonateNow();
@@ -963,7 +988,8 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
 
     private void InitializeRemote(
         string remoteKey, string ownerId, int networkId,
-        ThrowableWeaponDefinitionSO definition, Vector3 position, Vector3 velocity, float fuse)
+        ThrowableWeaponDefinitionSO definition, Vector3 position, Vector3 velocity,
+        Quaternion rotation, Vector3 angularVelocity, float fuse)
     {
         _networkId = networkId;
         _remoteOwnerId = ownerId ?? string.Empty;
@@ -974,8 +1000,11 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
         _hasDetonated = false;
         _remoteTargetPosition = position;
         _remoteVelocity = velocity;
+        _remoteTargetRotation = NormalizeRemoteRotation(rotation);
+        _remoteAngularVelocity = angularVelocity;
         _remoteTargetTime = Time.time;
         transform.position = position;
+        transform.rotation = _remoteTargetRotation;
         if (_rigidbody)
         {
             _rigidbody.isKinematic = true;
@@ -1004,10 +1033,14 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
         RemoteEffects[remoteKey] = this;
     }
 
-    private void ApplyRemoteTrack(Vector3 position, Vector3 velocity, float fuse)
+    private void ApplyRemoteTrack(
+        Vector3 position, Vector3 velocity, float fuse,
+        Quaternion rotation, Vector3 angularVelocity)
     {
         _remoteTargetPosition = position;
         _remoteVelocity = velocity;
+        _remoteTargetRotation = NormalizeRemoteRotation(rotation);
+        _remoteAngularVelocity = angularVelocity;
         _remoteTargetTime = Time.time;
         _detonateAt = GameplaySimulation.Time(this) + Mathf.Max(0f, fuse) + RemoteFuseGrace;
     }
@@ -1016,13 +1049,22 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
     {
         float elapsed = Mathf.Max(0f, Time.time - _remoteTargetTime);
         Vector3 target = _remoteTargetPosition + _remoteVelocity * elapsed;
+        Quaternion targetRotation = _remoteTargetRotation;
+        float angularSpeed = _remoteAngularVelocity.magnitude;
+        if (angularSpeed > 0.01f)
+        {
+            targetRotation = _remoteTargetRotation * Quaternion.AngleAxis(
+                angularSpeed * Mathf.Rad2Deg * elapsed, _remoteAngularVelocity / angularSpeed);
+        }
         if ((transform.position - target).sqrMagnitude > RemoteSnapDistance * RemoteSnapDistance)
         {
             transform.position = target;
+            transform.rotation = targetRotation;
             return;
         }
         float blend = 1f - Mathf.Exp(-RemoteSmoothRate * Time.deltaTime);
         transform.position = Vector3.Lerp(transform.position, target, blend);
+        transform.rotation = Quaternion.Slerp(transform.rotation, targetRotation, blend);
     }
 
     private void PublishThrowableState(int state)
@@ -1032,9 +1074,11 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
             return;
         }
         Vector3 velocity = _rigidbody && !_rigidbody.isKinematic ? _rigidbody.linearVelocity : Vector3.zero;
+        Vector3 angularVelocity = _rigidbody && !_rigidbody.isKinematic ? _rigidbody.angularVelocity : Vector3.zero;
         float remaining = Mathf.Max(0f, _detonateAt - GameplaySimulation.Time(this));
-        NetRoomFxTransport.Publish(NetRoomFxKind.ThrowableState, this,
-            transform.position, velocity, _definition.Basic.WeaponId, remaining, _networkId, 1f, state);
+        NetRoomFxTransport.PublishThrowableState(this, transform.position, velocity,
+            transform.rotation, angularVelocity, _definition.Basic.WeaponId,
+            remaining, _networkId, state);
     }
 
     private bool IsNetworkPublisher()

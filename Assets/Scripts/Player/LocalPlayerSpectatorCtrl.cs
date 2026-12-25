@@ -768,6 +768,7 @@ public sealed class LocalPlayerSpectatorCtrl : MonoBehaviour
             killer != null && killer.IsAI,
             killer != null && killer.IsLocalPlayer,
             account != null ? account.AccountId : string.Empty,
+            killer != null ? killer.ParticipantId : string.Empty,
             sourceIconId,
             parts != null ? parts.Head : 0f,
             parts != null ? parts.Upper : 0f,

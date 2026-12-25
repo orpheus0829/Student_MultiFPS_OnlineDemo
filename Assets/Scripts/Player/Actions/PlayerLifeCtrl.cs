@@ -314,6 +314,16 @@ public sealed class PlayerLifeCtrl : MonoBehaviour
         _isDead = true;
         ApplyDeathPresentation();
         _ragdoll?.FallWithoutImpulse();
+        if (_autoRespawn && IsLocalControl())
+        {
+            RestartAutomaticRespawnCountdown(RespawnDelay);
+        }
+    }
+
+    private bool IsLocalControl()
+    {
+        return TryGetComponent(out PlayerControlAuthorityCtrl authority) &&
+            authority.IsLocallyControlled;
     }
 
     private bool IsNetworkMirrorClient()
@@ -415,7 +425,15 @@ public sealed class PlayerLifeCtrl : MonoBehaviour
 
     internal bool TryRespawnFromSpawnZone(PlayerSpawnZone zone)
     {
-        return zone && _spawnZone == zone && _autoRespawn && TryRespawn();
+        if (!zone || _spawnZone != zone || !_autoRespawn)
+        {
+            return false;
+        }
+        if (IsNetworkMirrorClient())
+        {
+            return true;
+        }
+        return TryRespawn();
     }
 
     public bool ResetForRound()

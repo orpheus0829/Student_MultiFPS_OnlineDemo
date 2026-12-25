@@ -268,6 +268,10 @@ public class PlayerActionCtrl : MonoBehaviour
     {
         if (IsClientMirrorLocal() && command.Action != GJInputAction.Aim)
         {
+            if (command.Action == GJInputAction.Punch)
+            {
+                HandlePunchCommand(command);
+            }
             return;
         }
         if (command.Action == GJInputAction.Interact)
@@ -923,7 +927,7 @@ public class PlayerActionCtrl : MonoBehaviour
         }
     }
 
-    private bool IsClientMirrorLocal()
+    public bool IsClientMirrorLocal()
     {
         NetworkMgr network = NetworkMgr.Existing;
         if (network == null || !network.IsClient ||

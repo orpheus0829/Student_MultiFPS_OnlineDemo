@@ -182,6 +182,28 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
         gameObject.AddComponent<NetworkReconnectService>();
     }
 
+    private void OnApplicationQuit()
+    {
+        if (_role == NetworkRole.Host)
+        {
+            if (_host != null)
+            {
+                _host.DismissAll();
+            }
+            ShutdownHost();
+            StopBrowsing();
+        }
+        else if (_role == NetworkRole.Client)
+        {
+            if (_client != null)
+            {
+                _client.Disconnect();
+            }
+            DetachClient();
+        }
+        _role = NetworkRole.Offline;
+    }
+
     private void OnDestroy()
     {
         if (Existing != this)

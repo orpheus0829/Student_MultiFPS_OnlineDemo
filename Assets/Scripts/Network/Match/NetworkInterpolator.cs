@@ -16,6 +16,7 @@ public sealed class NetworkInterpolator : MonoBehaviour
         public readonly List<Sample> Samples = new List<Sample>();
         public Vector3 LatestPosition;
         public Quaternion LatestRotation;
+        public NetLobbyPoseState LatestPose = NetLobbyPoseState.Default;
         public bool HasValue;
     }
 
@@ -112,7 +113,7 @@ public sealed class NetworkInterpolator : MonoBehaviour
                 }
                 if (!local)
                 {
-                    DriveAnimation(actor, before);
+                    DriveAnimation(actor, before, track.LatestPose);
                 }
                 continue;
             }
@@ -120,17 +121,17 @@ public sealed class NetworkInterpolator : MonoBehaviour
             if (!local)
             {
                 transform.rotation = Quaternion.Slerp(transform.rotation, rotation, rate);
-                DriveAnimation(actor, before);
+                DriveAnimation(actor, before, track.LatestPose);
             }
         }
     }
 
-    private static void DriveAnimation(GameObject actor, Vector3 previousPosition)
+    private static void DriveAnimation(GameObject actor, Vector3 previousPosition, NetLobbyPoseState pose)
     {
         if (!actor) return;
         Vector3 velocity = (actor.transform.position - previousPosition) /
             Mathf.Max(0.0001f, Time.unscaledDeltaTime);
-        LobbyPlayerAnimationCtrl.DriveFromVelocity(actor, velocity);
+        LobbyPlayerAnimationCtrl.DriveFromVelocity(actor, velocity, pose);
     }
 
     private static bool IsDeadActor(GameObject actor)
@@ -198,6 +199,11 @@ public sealed class NetworkInterpolator : MonoBehaviour
 
     public void SetTarget(byte slot, Vector3 position, ushort yaw)
     {
+        SetTarget(slot, position, yaw, NetLobbyPoseState.Default);
+    }
+
+    public void SetTarget(byte slot, Vector3 position, ushort yaw, NetLobbyPoseState pose)
+    {
         if (!_tracks.TryGetValue(slot, out Track track))
         {
             track = new Track();
@@ -216,6 +222,7 @@ public sealed class NetworkInterpolator : MonoBehaviour
         }
         track.LatestPosition = sample.Position;
         track.LatestRotation = sample.Rotation;
+        track.LatestPose = pose;
         track.HasValue = true;
     }
 

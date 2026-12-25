@@ -65,7 +65,7 @@ public sealed class NetworkMatchClient : MonoBehaviour
         for (int i = 0; i < snapshot.Entities.Count; i++)
         {
             NetEntitySnapshot entity = snapshot.Entities[i];
-            _interpolator.SetTarget(entity.Slot, entity.Position, entity.Yaw);
+            _interpolator.SetTarget(entity.Slot, entity.Position, entity.Yaw, entity.Pose);
             if (_prediction)
             {
                 _prediction.ApplyAuthoritative(entity.Slot, entity.Position);

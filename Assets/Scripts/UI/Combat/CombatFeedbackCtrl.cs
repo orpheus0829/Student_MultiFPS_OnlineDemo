@@ -483,14 +483,18 @@ public sealed class CombatFeedbackCtrl : MonoBehaviour
         bool isLocalInstigator = IsLocalLobbyPlayer(instigator);
         if (message.WasKill && _killFeedUI)
         {
+            KillFeedNameRelation killerRelation = isLocalInstigator
+                ? KillFeedNameRelation.Self
+                : instigator
+                    ? KillFeedNameRelation.Friendly
+                    : KillFeedNameRelation.Neutral;
             _killFeedUI.ShowKill(new KillFeedMessage(
                 instigator ? instigator.PlayerName : string.Empty,
                 victimName,
                 message.SourceIconId,
                 message.KillReasons,
-                isLocalInstigator
-                    ? KillFeedNameRelation.Self : KillFeedNameRelation.Neutral,
-                KillFeedNameRelation.Neutral));
+                killerRelation,
+                KillFeedNameRelation.Hostile));
         }
         if (!isLocalInstigator)
         {
@@ -527,7 +531,9 @@ public sealed class CombatFeedbackCtrl : MonoBehaviour
             if (identity && string.Equals(identity.ParticipantId, participantId,
                     StringComparison.Ordinal))
             {
-                return identity.PlayerInfo;
+                return identity.PlayerInfo
+                    ? identity.PlayerInfo
+                    : identity.GetComponent<PlayerInfo>();
             }
         }
         return null;

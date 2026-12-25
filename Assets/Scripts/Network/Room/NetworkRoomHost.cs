@@ -272,7 +272,7 @@ public sealed class NetworkRoomHost : IDisposable
                 continue;
             }
             participant.Connection.Send(NetMessageId.Dismiss, Array.Empty<byte>());
-            participant.Connection.CloseAfterFlush();
+            participant.Connection.FlushClose(120);
         }
         ShutdownTransport();
     }

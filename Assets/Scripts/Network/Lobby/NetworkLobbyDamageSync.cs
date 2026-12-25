@@ -60,8 +60,29 @@ public sealed class NetworkLobbyDamageSync : MonoBehaviour
         {
             return false;
         }
-        NetLobbyDamageRequest message = new NetLobbyDamageRequest(targetIndex, damage,
-            (byte)request.BodyPart, request.HitPoint, request.HitDirection);
+        NetLobbyDamageRequest message = new NetLobbyDamageRequest(
+            targetIndex,
+            damage,
+            (byte)request.BodyPart,
+            request.HitPoint,
+            request.HitDirection,
+            request.BaseDamage,
+            request.BodyDamageFactor,
+            request.SourceId,
+            request.SourceName,
+            request.SourceIconId,
+            request.SourceWeaponCategory.HasValue ? (int)request.SourceWeaponCategory.Value : -1,
+            (int)request.KillReasons,
+            request.RagdollImpulse,
+            request.HitDistance,
+            request.BaseHitScore,
+            request.DamageScorePerHealth,
+            request.WeaponScoreFactor,
+            request.DistanceScoreFactor,
+            request.BodyScoreFactor,
+            request.KillBonus,
+            request.BypassArmor,
+            request.AllowFriendlyFire);
         manager.SendToHost(NetMessageId.LobbyDamageRequest,
             NetProtocol.EncodeLobbyDamageRequest(message));
         return true;
@@ -108,11 +129,29 @@ public sealed class NetworkLobbyDamageSync : MonoBehaviour
         {
             return;
         }
-        DamageRequest request = new DamageRequest(health, message.Damage);
+        DamageRequest request = new DamageRequest(health, message.BaseDamage);
         request.Instigator = ResolveInstigator(participant.ParticipantId);
         request.BodyPart = (BodyPart)message.BodyPart;
+        request.BodyDamageFactor = message.BodyDamageFactor;
+        request.SourceId = message.SourceId;
+        request.SourceName = message.SourceName;
+        request.SourceIconId = message.SourceIconId;
+        request.SourceWeaponCategory = message.SourceWeaponCategory >= 0
+            ? (WeaponCategory?)message.SourceWeaponCategory
+            : null;
+        request.KillReasons = (DamageKillReason)message.KillReasons;
+        request.RagdollImpulse = message.RagdollImpulse;
+        request.HitDistance = message.HitDistance;
+        request.BaseHitScore = message.BaseHitScore;
+        request.DamageScorePerHealth = message.DamageScorePerHealth;
+        request.WeaponScoreFactor = message.WeaponScoreFactor;
+        request.DistanceScoreFactor = message.DistanceScoreFactor;
+        request.BodyScoreFactor = message.BodyScoreFactor;
+        request.KillBonus = message.KillBonus;
         request.HitPoint = message.HitPoint;
         request.HitDirection = message.HitDirection;
+        request.BypassArmor = message.BypassArmor;
+        request.AllowFriendlyFire = message.AllowFriendlyFire;
         CombatDamage.Apply(request);
     }
 
@@ -186,7 +225,7 @@ public sealed class NetworkLobbyDamageSync : MonoBehaviour
         for (int i = 0; i < identities.Count; i++)
         {
             RoomPlayerIdentity identity = identities[i];
-            if (identity && identity.PlayerInfo == instigator)
+            if (identity && ResolveIdentityPlayer(identity) == instigator)
             {
                 return identity.ParticipantId ?? string.Empty;
             }
@@ -206,9 +245,14 @@ public sealed class NetworkLobbyDamageSync : MonoBehaviour
             RoomPlayerIdentity identity = identities[i];
             if (identity && string.Equals(identity.ParticipantId, participantId, StringComparison.Ordinal))
             {
-                return identity.GetComponent<PlayerInfo>();
+                return ResolveIdentityPlayer(identity);
             }
         }
         return null;
+    }
+
+    private static PlayerInfo ResolveIdentityPlayer(RoomPlayerIdentity identity)
+    {
+        return identity.PlayerInfo ? identity.PlayerInfo : identity.GetComponent<PlayerInfo>();
     }
 }

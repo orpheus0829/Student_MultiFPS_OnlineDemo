@@ -140,6 +140,22 @@ public sealed class NetConnection
         _sendSignal.Set();
     }
 
+    public void FlushClose(int timeoutMs)
+    {
+        if (_closed)
+        {
+            return;
+        }
+        _closeAfterFlush = true;
+        _sendSignal.Set();
+        long deadline = NetTime.NowMs + Math.Max(0, timeoutMs);
+        while (!_closed && NetTime.NowMs < deadline)
+        {
+            Thread.Sleep(1);
+        }
+        Close();
+    }
+
     public bool TryReceive(out NetPacket packet)
     {
         return _receiveQueue.TryDequeue(out packet);

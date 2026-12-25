@@ -24,6 +24,17 @@ public sealed class RoomListPanel : MonoBehaviour
     private bool _subscribed;
     private bool _joining;
     private float _nextRefresh;
+    private GameObject _identityRoot;
+    private Image _identityPortrait;
+    private TMP_Text _identityFallback;
+    private TMP_Text _identityName;
+    private ResourceScope _identityScope;
+    private PlayerAvatarCatalogSO _identityCatalog;
+    private readonly Dictionary<string, Sprite> _identitySprites =
+        new Dictionary<string, Sprite>(StringComparer.Ordinal);
+    private readonly HashSet<string> _identityLoads = new HashSet<string>(StringComparer.Ordinal);
+    private int _identityVersion;
+    private float _nextIdentityRefresh;
 
     public event Action BackRequested;
     public event Action CreateRequested;
@@ -49,11 +60,140 @@ public sealed class RoomListPanel : MonoBehaviour
     private void OnEnable()
     {
         Subscribe();
+        _identityVersion++;
+        _identityScope = new ResourceScope(ResourceMgr.instance);
+        _identityCatalog = null;
+        _identitySprites.Clear();
+        _identityLoads.Clear();
+        EnsureIdentityWidget();
+        RefreshSelfIdentity();
+        _ = LoadIdentityCatalogAsync(_identityVersion);
     }
 
     private void OnDisable()
     {
         Unsubscribe();
+        _identityVersion++;
+        _identityScope?.Dispose();
+        _identityScope = null;
+        _identityCatalog = null;
+        _identitySprites.Clear();
+        _identityLoads.Clear();
+    }
+
+    private void EnsureIdentityWidget()
+    {
+        if (_identityRoot)
+        {
+            return;
+        }
+        RectTransform root = NetworkUiFactory.CreateRect(transform, "自己身份");
+        NetworkUiFactory.Place(root, new Vector2(1f, 1f), new Vector2(1f, 1f),
+            new Vector2(-96f, -50f), new Vector2(320f, 64f));
+        _identityRoot = root.gameObject;
+        _identityPortrait = NetworkUiFactory.CreateImage(root, "头像",
+            new Color(0.27f, 0.29f, 0.34f, 1f));
+        NetworkUiFactory.Place(_identityPortrait.rectTransform, new Vector2(1f, 0.5f),
+            new Vector2(1f, 0.5f), Vector2.zero, new Vector2(60f, 60f));
+        _identityPortrait.raycastTarget = false;
+        _identityPortrait.enabled = true;
+        _identityFallback = NetworkUiFactory.CreateText(_identityPortrait.transform, "占位",
+            "玩", 26f, Color.white, TextAlignmentOptions.Center);
+        _identityFallback.fontStyle = FontStyles.Bold;
+        NetworkUiFactory.Stretch(_identityFallback.rectTransform, 0f, 0f, 0f, 0f);
+        _identityName = NetworkUiFactory.CreateText(root, "名字", string.Empty,
+            24f, NetworkUiFactory.TitleColor, TextAlignmentOptions.Right);
+        NetworkUiFactory.Place(_identityName.rectTransform, new Vector2(1f, 0.5f),
+            new Vector2(1f, 0.5f), new Vector2(-72f, 0f), new Vector2(236f, 40f));
+        if (_titleText && _titleText.font)
+        {
+            _identityName.font = _titleText.font;
+            _identityFallback.font = _titleText.font;
+        }
+    }
+
+    private void RefreshSelfIdentity()
+    {
+        if (!_identityRoot)
+        {
+            return;
+        }
+        AccountDataService account = AccountDataService.Current;
+        string name = LocalPlayerNameService.CurrentName;
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            name = "玩家";
+        }
+        if (_identityName)
+        {
+            _identityName.text = name;
+        }
+        string avatarId = account != null ? account.AvatarId : string.Empty;
+        string modelId = account != null ? account.LastModelId : string.Empty;
+        Sprite portrait = PlayerAvatarLocalImage.ResolveImportedSprite(avatarId, string.Empty, true);
+        if (!portrait && _identityCatalog)
+        {
+            string resourceId = _identityCatalog.FindResourceId(avatarId, modelId, false);
+            if (!string.IsNullOrWhiteSpace(resourceId))
+            {
+                _identitySprites.TryGetValue(resourceId, out portrait);
+                if (!portrait && _identityLoads.Add(resourceId))
+                {
+                    _ = LoadIdentitySpriteAsync(resourceId, _identityVersion);
+                }
+            }
+        }
+        if (_identityPortrait)
+        {
+            _identityPortrait.sprite = portrait;
+            _identityPortrait.color = portrait
+                ? Color.white : new Color(0.27f, 0.29f, 0.34f, 1f);
+        }
+        if (_identityFallback)
+        {
+            _identityFallback.gameObject.SetActive(!portrait);
+            _identityFallback.text = string.IsNullOrEmpty(name) ? "?" : name.Substring(0, 1);
+        }
+    }
+
+    private async System.Threading.Tasks.Task LoadIdentityCatalogAsync(int version)
+    {
+        try
+        {
+            PlayerAvatarCatalogSO catalog = await _identityScope.LoadAsync<PlayerAvatarCatalogSO>(
+                PlayerAvatarCatalogSO.ResourceId);
+            if (!this || version != _identityVersion || !isActiveAndEnabled)
+            {
+                return;
+            }
+            _identityCatalog = catalog;
+            RefreshSelfIdentity();
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("房间列表头像目录读取失败：" + exception.Message);
+        }
+    }
+
+    private async System.Threading.Tasks.Task LoadIdentitySpriteAsync(string resourceId, int version)
+    {
+        try
+        {
+            Sprite sprite = await _identityScope.LoadAsync<Sprite>(resourceId);
+            if (!this || version != _identityVersion || !isActiveAndEnabled)
+            {
+                return;
+            }
+            if (sprite)
+            {
+                _identitySprites[resourceId] = sprite;
+                RefreshSelfIdentity();
+            }
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("房间列表头像读取失败：" + exception.Message);
+        }
     }
 
     public void Begin(RoomBrowserMode mode)
@@ -85,6 +225,11 @@ public sealed class RoomListPanel : MonoBehaviour
 
     private void Update()
     {
+        if (Time.unscaledTime >= _nextIdentityRefresh)
+        {
+            _nextIdentityRefresh = Time.unscaledTime + 0.5f;
+            RefreshSelfIdentity();
+        }
         if (_mode != RoomBrowserMode.Public ||
             Time.unscaledTime < _nextRefresh ||
             NetworkMgr.Existing == null)

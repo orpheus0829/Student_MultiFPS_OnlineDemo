@@ -380,7 +380,8 @@ public sealed class ScoreboardUI : MonoBehaviour
             PlayerCharacterModelCtrl models = player.GetComponent<PlayerCharacterModelCtrl>();
             string modelId = models ? models.CurrentModelId : string.Empty;
             string avatarId = ResolveParticipantAvatarId(player.ParticipantId);
-            _rows[row].SetIdentityVisuals(ResolveParticipantPortrait(avatarId, modelId, isLocal), null, false);
+            _rows[row].SetIdentityVisuals(ResolveParticipantPortrait(avatarId, modelId, isLocal,
+                player.ParticipantId), null, false);
             NetworkKickRow kickRow = _rows[row].GetComponent<NetworkKickRow>();
             if (!kickRow)
             {
@@ -421,13 +422,15 @@ public sealed class ScoreboardUI : MonoBehaviour
             modelId = models.CurrentModelId;
         }
         Sprite portrait = ResolveParticipantPortrait(participant.AvatarId,
-            modelId, participant.IsLocalPlayer);
+            modelId, participant.IsLocalPlayer, participant.ParticipantId);
         row.SetIdentityVisuals(portrait, null, false);
     }
 
-    private Sprite ResolveParticipantPortrait(string avatarId, string modelId, bool isLocalPlayer)
+    private Sprite ResolveParticipantPortrait(string avatarId, string modelId, bool isLocalPlayer,
+        string participantId)
     {
-        Sprite imported = PlayerAvatarLocalImage.ResolveLocalImportedSprite(avatarId, isLocalPlayer);
+        Sprite imported = PlayerAvatarLocalImage.ResolveImportedSprite(avatarId,
+            participantId, isLocalPlayer);
         if (imported)
         {
             return imported;

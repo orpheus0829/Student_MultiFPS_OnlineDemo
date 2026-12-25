@@ -102,7 +102,52 @@ public sealed class NetworkMatchHost : MonoBehaviour
             previous.Kills != current.Kills ||
             previous.Deaths != current.Deaths ||
             previous.Assists != current.Assists ||
-            previous.Score != current.Score;
+            previous.Score != current.Score ||
+            PoseChanged(previous.Pose, current.Pose);
+    }
+
+    private static bool PoseChanged(NetLobbyPoseState previous, NetLobbyPoseState current)
+    {
+        return previous.Grounded != current.Grounded ||
+            previous.Crouching != current.Crouching ||
+            previous.Sliding != current.Sliding ||
+            previous.Vaulting != current.Vaulting ||
+            Mathf.Abs(previous.VerticalSpeed - current.VerticalSpeed) > 0.25f ||
+            Mathf.Abs(previous.AimPitch - current.AimPitch) > 0.5f ||
+            Mathf.Abs(previous.AimProgress - current.AimProgress) > 0.02f;
+    }
+
+    private static NetLobbyPoseState BuildPose(GameObject actor)
+    {
+        if (!actor)
+        {
+            return NetLobbyPoseState.Default;
+        }
+        PlayerMoveCtrl move = actor.GetComponent<PlayerMoveCtrl>();
+        if (!move)
+        {
+            return NetLobbyPoseState.Default;
+        }
+        float aimPitch = 0f;
+        FirstPersonCameraCtrl camera = actor.GetComponent<FirstPersonCameraCtrl>();
+        if (camera)
+        {
+            aimPitch = camera.GetAimAngles().y;
+        }
+        float aimProgress = 0f;
+        PlayerAimCtrl aim = actor.GetComponent<PlayerAimCtrl>();
+        if (aim)
+        {
+            aimProgress = aim.AimProgress;
+        }
+        return new NetLobbyPoseState(
+            move.IsGrounded,
+            move.WorldVelocity.y,
+            aimPitch,
+            aimProgress,
+            move.IsCrouching,
+            move.IsSliding,
+            move.IsVaulting);
     }
 
     public static NetSnapshotMessage BuildSnapshot(
@@ -144,10 +189,11 @@ public sealed class NetworkMatchHost : MonoBehaviour
                     0f, MaxHealthValue)
                 : (ushort)0;
             byte flags = (byte)(participant.IsAlive ? 1 : 0);
+            NetLobbyPoseState pose = BuildPose(actor);
             entities.Add(new NetEntitySnapshot((byte)participant.Slot,
                 position, NetProtocol.QuantizeYaw(yaw), health, flags,
                 participant.Kills, participant.Deaths, participant.Assists,
-                participant.Score));
+                participant.Score, pose));
         }
         return new NetSnapshotMessage(sequence, (byte)match.State,
             (byte)Math.Min(match.RoundIndex, byte.MaxValue),

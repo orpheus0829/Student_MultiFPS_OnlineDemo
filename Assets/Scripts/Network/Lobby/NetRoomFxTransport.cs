@@ -57,6 +57,43 @@ public sealed class NetRoomFxTransport : MonoBehaviour
         }
         NetRoomFxMessage message = new NetRoomFxMessage(
             kind, participantId, position, direction, resourceId, fuse, targetIndex, scale, surface);
+        Send(message);
+    }
+
+    public static void PublishThrowableState(
+        Component actor,
+        Vector3 position,
+        Vector3 velocity,
+        Quaternion rotation,
+        Vector3 angularVelocity,
+        string weaponId,
+        float fuse,
+        int networkId,
+        int state)
+    {
+        NetworkMgr manager = NetworkMgr.Existing;
+        if (manager == null || !IsSessionActive(manager))
+        {
+            return;
+        }
+        string participantId = ResolveParticipantId(manager, actor);
+        if (string.IsNullOrWhiteSpace(participantId))
+        {
+            return;
+        }
+        NetRoomFxMessage message = new NetRoomFxMessage(
+            NetRoomFxKind.ThrowableState, participantId, position, velocity,
+            weaponId, fuse, networkId, 1f, state, rotation, angularVelocity);
+        Send(message);
+    }
+
+    private static void Send(NetRoomFxMessage message)
+    {
+        NetworkMgr manager = NetworkMgr.Existing;
+        if (manager == null)
+        {
+            return;
+        }
         byte[] payload = NetProtocol.EncodeRoomFx(message);
         if (manager.IsHost)
         {
@@ -170,7 +207,7 @@ public sealed class NetRoomFxTransport : MonoBehaviour
                 ThrowableEffectBase.ApplyRemoteState(
                     message.ParticipantId, message.Position, message.Direction,
                     message.ResourceId, message.Fuse, message.TargetIndex,
-                    message.Surface);
+                    message.Surface, message.Rotation, message.AngularVelocity);
                 break;
             case NetRoomFxKind.Projectile:
                 WeaponProjectileCtrl.ApplyRemoteFlight(

@@ -37,6 +37,11 @@ public sealed class LobbyPlayerAnimationCtrl : MonoBehaviour
 
     public static void DriveFromVelocity(GameObject avatar, Vector3 velocity)
     {
+        DriveFromVelocity(avatar, velocity, NetLobbyPoseState.Default);
+    }
+
+    public static void DriveFromVelocity(GameObject avatar, Vector3 velocity, NetLobbyPoseState pose)
+    {
         if (!avatar || !avatar.TryGetComponent(out LobbyPlayerAnimationCtrl animation))
         {
             return;
@@ -50,7 +55,7 @@ public sealed class LobbyPlayerAnimationCtrl : MonoBehaviour
         }
         animation.RemoteDriven = true;
         animation.ApplyRemotePose(Vector2.ClampMagnitude(input, 1f),
-            Mathf.Clamp(speed, 0f, 12.75f), speed > 5.5f, NetLobbyPoseState.Default);
+            Mathf.Clamp(speed, 0f, 12.75f), speed > 5.5f, pose);
     }
 
     public static LobbyPlayerAnimationCtrl Attach(GameObject instance)

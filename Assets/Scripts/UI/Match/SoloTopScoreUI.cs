@@ -80,17 +80,17 @@ public sealed class SoloTopScoreUI : MonoBehaviour
             typeof(RectTransform), typeof(TextMeshProUGUI));
         root.transform.SetParent(transform, false);
         RectTransform rect = root.GetComponent<RectTransform>();
-        rect.anchorMin = new Vector2(0.5f, 1f);
-        rect.anchorMax = new Vector2(0.5f, 1f);
-        rect.pivot = new Vector2(0.5f, 1f);
-        rect.anchoredPosition = new Vector2(0f, -10f);
-        rect.sizeDelta = new Vector2(220f, 48f);
+        rect.anchorMin = new Vector2(1f, 0.5f);
+        rect.anchorMax = new Vector2(1f, 0.5f);
+        rect.pivot = new Vector2(1f, 0.5f);
+        rect.anchoredPosition = new Vector2(-18f, 33f);
+        rect.sizeDelta = new Vector2(130f, 32f);
         _countdownText = root.GetComponent<TextMeshProUGUI>();
         _countdownText.font = _modeName && _modeName.font
             ? _modeName.font : TMP_Settings.defaultFontAsset;
-        _countdownText.fontSize = 34f;
+        _countdownText.fontSize = 26f;
         _countdownText.fontStyle = FontStyles.Bold;
-        _countdownText.alignment = TextAlignmentOptions.Center;
+        _countdownText.alignment = TextAlignmentOptions.Right;
         _countdownText.color = Color.white;
         _countdownText.raycastTarget = false;
     }
@@ -150,15 +150,19 @@ public sealed class SoloTopScoreUI : MonoBehaviour
             Sprite portrait = null;
             if (participant != null && !unresolved)
             {
-                string modelId = GetModelId(participant);
-                string resourceId = _catalog
-                    ? _catalog.FindCharacterResourceId(modelId) : string.Empty;
-                if (!string.IsNullOrWhiteSpace(resourceId))
+                portrait = PlayerAvatarLocalImage.ResolveImportedSprite(participant.AvatarId,
+                    participant.ParticipantId, participant.IsLocalPlayer);
+                if (!portrait && _catalog)
                 {
-                    _portraits.TryGetValue(resourceId, out portrait);
-                    if (!portrait && _loadingPortraits.Add(resourceId))
+                    string resourceId = _catalog.FindResourceId(participant.AvatarId,
+                        GetModelId(participant), participant.IsAI);
+                    if (!string.IsNullOrWhiteSpace(resourceId))
                     {
-                        _ = LoadPortraitAsync(resourceId, _loadVersion);
+                        _portraits.TryGetValue(resourceId, out portrait);
+                        if (!portrait && _loadingPortraits.Add(resourceId))
+                        {
+                            _ = LoadPortraitAsync(resourceId, _loadVersion);
+                        }
                     }
                 }
             }

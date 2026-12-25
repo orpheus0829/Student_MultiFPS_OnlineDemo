@@ -2777,7 +2777,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         if (participant.Info.TryGetComponent(out PlayerLifeCtrl life))
         {
             MatchRespawnPolicy respawnPolicy = GetRespawnPolicy(participant);
-            life.SetAutoRespawn(!_networkMirror && respawnPolicy.AllowsMidRoundRespawn);
+            life.SetAutoRespawn(respawnPolicy.AllowsMidRoundRespawn);
             life.SetRespawnDelayOverride(respawnPolicy.Delay);
         }
         if (!participant.Info.TryGetComponent(

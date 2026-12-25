@@ -93,6 +93,7 @@ public sealed class NetworkRoomHud : MonoBehaviour
         }
         _built = true;
         _canvas = NetworkUiFactory.CreateOverlayCanvas("房间信息界面", 70);
+        _canvas.transform.SetParent(transform, false);
         Image panel = NetworkUiFactory.CreateImage(_canvas.transform, "房间信息面板",
             NetworkUiFactory.PanelColor);
         NetworkUiFactory.Place(panel.rectTransform, new Vector2(1f, 1f),
@@ -187,13 +188,14 @@ public sealed class NetworkRoomHud : MonoBehaviour
             bool isLocal = string.Equals(entry.ParticipantId,
                 _manager.LocalParticipantId, StringComparison.Ordinal);
             row.Bind(entry.ParticipantId, entry.DisplayName, entry.IsHost, isLocal,
-                entry.LatencyMs, ResolvePortrait(entry.AvatarId, entry.ModelId, isLocal));
+                entry.LatencyMs, ResolvePortrait(entry.ParticipantId, entry.AvatarId,
+                    entry.ModelId, isLocal));
         }
     }
 
-    private Sprite ResolvePortrait(string avatarId, string modelId, bool isLocal)
+    private Sprite ResolvePortrait(string participantId, string avatarId, string modelId, bool isLocal)
     {
-        Sprite imported = PlayerAvatarLocalImage.ResolveLocalImportedSprite(avatarId, isLocal);
+        Sprite imported = PlayerAvatarLocalImage.ResolveImportedSprite(avatarId, participantId, isLocal);
         if (imported)
         {
             return imported;

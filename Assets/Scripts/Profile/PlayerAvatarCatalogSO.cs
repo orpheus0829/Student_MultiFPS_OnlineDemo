@@ -65,6 +65,10 @@ public static class PlayerAvatarLocalImage
         new Dictionary<string, Sprite>(StringComparer.Ordinal);
     private static readonly Dictionary<string, Texture2D> Textures =
         new Dictionary<string, Texture2D>(StringComparer.Ordinal);
+    private static readonly Dictionary<string, Sprite> RemoteSprites =
+        new Dictionary<string, Sprite>(StringComparer.Ordinal);
+    private static readonly Dictionary<string, Texture2D> RemoteTextures =
+        new Dictionary<string, Texture2D>(StringComparer.Ordinal);
 
     public static bool IsImportedAvatar(string avatarId)
     {
@@ -73,16 +77,137 @@ public static class PlayerAvatarLocalImage
 
     public static Sprite ResolveLocalImportedSprite(string avatarId, bool isLocalPlayer)
     {
-        if (!isLocalPlayer || !IsImportedAvatar(avatarId))
+        return ResolveImportedSprite(avatarId, string.Empty, isLocalPlayer);
+    }
+
+    public static Sprite ResolveImportedSprite(string avatarId, string participantId, bool isLocalPlayer)
+    {
+        if (!IsImportedAvatar(avatarId))
         {
             return null;
         }
-        AccountDataService account = AccountDataService.Current;
-        if (account == null || string.IsNullOrWhiteSpace(account.AccountId))
+        if (isLocalPlayer)
+        {
+            AccountDataService account = AccountDataService.Current;
+            if (account == null || string.IsNullOrWhiteSpace(account.AccountId))
+            {
+                return null;
+            }
+            return LoadImportedAvatar(account.AccountId);
+        }
+        if (string.IsNullOrEmpty(participantId))
         {
             return null;
         }
-        return LoadImportedAvatar(account.AccountId);
+        if (RemoteSprites.TryGetValue(participantId, out Sprite remote))
+        {
+            if (remote)
+            {
+                return remote;
+            }
+            RemoveRemoteImportedAvatar(participantId);
+        }
+        return null;
+    }
+
+    public static bool SetRemoteImportedAvatar(string participantId, byte[] data)
+    {
+        if (string.IsNullOrWhiteSpace(participantId) || data == null || data.Length == 0)
+        {
+            return false;
+        }
+        RemoveRemoteImportedAvatar(participantId);
+        try
+        {
+            Texture2D texture = new Texture2D(2, 2, TextureFormat.RGBA32, false);
+            if (!ImageConversion.LoadImage(texture, data, false))
+            {
+                UnityEngine.Object.Destroy(texture);
+                return false;
+            }
+            int side = Mathf.Min(texture.width, texture.height);
+            if (side <= 0)
+            {
+                UnityEngine.Object.Destroy(texture);
+                return false;
+            }
+            Rect crop = new Rect((texture.width - side) * 0.5f,
+                (texture.height - side) * 0.5f, side, side);
+            Sprite sprite = Sprite.Create(texture, crop, new Vector2(0.5f, 0.5f));
+            RemoteSprites[participantId] = sprite;
+            RemoteTextures[participantId] = texture;
+            return true;
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("远程头像解析失败：" + exception.Message);
+            return false;
+        }
+    }
+
+    public static void RemoveRemoteImportedAvatar(string participantId)
+    {
+        if (string.IsNullOrEmpty(participantId))
+        {
+            return;
+        }
+        if (RemoteSprites.TryGetValue(participantId, out Sprite sprite) && sprite)
+        {
+            UnityEngine.Object.Destroy(sprite);
+        }
+        if (RemoteTextures.TryGetValue(participantId, out Texture2D texture) && texture)
+        {
+            UnityEngine.Object.Destroy(texture);
+        }
+        RemoteSprites.Remove(participantId);
+        RemoteTextures.Remove(participantId);
+    }
+
+    public static void ClearRemoteImportedAvatars()
+    {
+        foreach (KeyValuePair<string, Sprite> pair in RemoteSprites)
+        {
+            if (pair.Value)
+            {
+                UnityEngine.Object.Destroy(pair.Value);
+            }
+        }
+        foreach (KeyValuePair<string, Texture2D> pair in RemoteTextures)
+        {
+            if (pair.Value)
+            {
+                UnityEngine.Object.Destroy(pair.Value);
+            }
+        }
+        RemoteSprites.Clear();
+        RemoteTextures.Clear();
+    }
+
+    public static byte[] ReadImportedAvatarBytes(string accountId)
+    {
+        if (string.IsNullOrWhiteSpace(accountId))
+        {
+            return null;
+        }
+        try
+        {
+            string path = GetImportedAvatarPath(accountId);
+            if (!File.Exists(path))
+            {
+                return null;
+            }
+            FileInfo info = new FileInfo(path);
+            if (info.Length <= 0 || info.Length > NetConstants.MaxAvatarImageBytes)
+            {
+                return null;
+            }
+            return File.ReadAllBytes(path);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("本地头像读取失败：" + exception.Message);
+            return null;
+        }
     }
 
     public static string GetImportedAvatarPath(string accountId)

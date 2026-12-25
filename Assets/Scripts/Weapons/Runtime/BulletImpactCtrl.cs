@@ -154,7 +154,7 @@ public sealed class BulletImpactCtrl : MonoBehaviour
             surface, 0, (int)ImpactSurfaceType.Glass);
         Quaternion rotation = Quaternion.LookRotation(normal) *
             Quaternion.Euler(0f, 0f, GameplaySimulation.RangePresentation(this, 0f, 360f));
-        _ = ShowImpactAsync(type, position, rotation, transform, _loadVersion);
+        _ = ShowImpactAsync(type, position, rotation, null, _loadVersion);
     }
 
     public static void ApplyRemoteBloodMist(Vector3 position, Vector3 direction)
@@ -316,7 +316,7 @@ public sealed class BulletImpactCtrl : MonoBehaviour
         {
             return;
         }
-        if (loadVersion != _loadVersion || !this || !isActiveAndEnabled || !hitTransform)
+        if (loadVersion != _loadVersion || !this || !isActiveAndEnabled)
         {
             return;
         }
@@ -340,13 +340,20 @@ public sealed class BulletImpactCtrl : MonoBehaviour
                 return;
             }
             GameplaySimulation.RegisterPresentation(this, instance);
-            if (loadVersion != _loadVersion || !this || !isActiveAndEnabled || !hitTransform)
+            if (loadVersion != _loadVersion || !this || !isActiveAndEnabled)
             {
                 _resourceMgr.ReleaseInstance(instance);
                 return;
             }
 
-            instance.transform.SetParent(hitTransform, true);
+            if (hitTransform)
+            {
+                instance.transform.SetParent(hitTransform, true);
+            }
+            else
+            {
+                instance.transform.SetParent(null, true);
+            }
             instance.transform.localScale = Vector3.one * _decalSize;
             BulletImpactVisual visual = null;
             if (instance.TryGetComponent(out visual))

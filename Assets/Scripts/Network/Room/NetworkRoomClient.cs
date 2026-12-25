@@ -174,6 +174,7 @@ public sealed class NetworkRoomClient : IDisposable
         if (_state == NetClientState.Joined && _connection != null && !_connection.IsClosed)
         {
             _connection.Send(NetMessageId.LeaveRoom, Array.Empty<byte>());
+            _connection.FlushClose(120);
         }
         CloseInternal();
         _state = NetClientState.Closed;

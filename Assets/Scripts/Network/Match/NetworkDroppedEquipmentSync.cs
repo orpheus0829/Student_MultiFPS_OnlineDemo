@@ -1,8 +1,11 @@
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 [DisallowMultipleComponent]
 public sealed class NetworkDroppedEquipmentSync : MonoBehaviour
 {
+    private const string LobbySceneName = "Lobby";
+
     private NetworkMgr _manager;
 
     private void OnEnable()
@@ -11,9 +14,12 @@ public sealed class NetworkDroppedEquipmentSync : MonoBehaviour
         DroppedEquipmentEntity.NetworkSpawned += HandleSpawned;
         DroppedEquipmentEntity.NetworkRemoved += HandleRemoved;
         DroppedEquipmentEntity.NetworkImpacted += HandleImpacted;
+        DroppedEquipmentEntity.NetworkSpawnRequested += HandleSpawnRequested;
+        DroppedEquipmentEntity.NetworkRemoveRequested += HandleRemoveRequested;
         if (_manager != null)
         {
             _manager.ClientPacketReceived += HandleClientPacket;
+            _manager.HostPacketReceived += HandleHostPacket;
             _manager.StateChanged += HandleStateChanged;
         }
     }
@@ -23,9 +29,12 @@ public sealed class NetworkDroppedEquipmentSync : MonoBehaviour
         DroppedEquipmentEntity.NetworkSpawned -= HandleSpawned;
         DroppedEquipmentEntity.NetworkRemoved -= HandleRemoved;
         DroppedEquipmentEntity.NetworkImpacted -= HandleImpacted;
+        DroppedEquipmentEntity.NetworkSpawnRequested -= HandleSpawnRequested;
+        DroppedEquipmentEntity.NetworkRemoveRequested -= HandleRemoveRequested;
         if (_manager != null)
         {
             _manager.ClientPacketReceived -= HandleClientPacket;
+            _manager.HostPacketReceived -= HandleHostPacket;
             _manager.StateChanged -= HandleStateChanged;
             _manager = null;
         }
@@ -34,7 +43,7 @@ public sealed class NetworkDroppedEquipmentSync : MonoBehaviour
     private bool CanBroadcast()
     {
         return _manager != null && _manager.IsHost &&
-            _manager.State == NetworkState.InMatch;
+            DroppedEquipmentEntity.IsHostSessionActive();
     }
 
     private void HandleSpawned(DroppedEquipmentEntity entity)
@@ -78,11 +87,62 @@ public sealed class NetworkDroppedEquipmentSync : MonoBehaviour
             NetProtocol.EncodeDroppedEquipment(message));
     }
 
+    private void HandleSpawnRequested(NetDroppedEquipmentMessage message)
+    {
+        if (message == null || _manager == null || !_manager.IsClient ||
+            !DroppedEquipmentEntity.IsClientLobbySessionActive())
+        {
+            return;
+        }
+        _manager.SendToHost(NetMessageId.DroppedEquipment,
+            NetProtocol.EncodeDroppedEquipment(message));
+    }
+
+    private void HandleRemoveRequested(int networkId)
+    {
+        if (networkId <= 0 || _manager == null || !_manager.IsClient ||
+            !DroppedEquipmentEntity.IsClientLobbySessionActive())
+        {
+            return;
+        }
+        NetDroppedEquipmentMessage message = new NetDroppedEquipmentMessage(
+            networkId, NetDroppedEquipmentKind.RemoveRequest);
+        _manager.SendToHost(NetMessageId.DroppedEquipment,
+            NetProtocol.EncodeDroppedEquipment(message));
+    }
+
+    private void HandleHostPacket(NetworkParticipant participant, NetPacket packet)
+    {
+        if (packet == null || packet.Type != NetMessageId.DroppedEquipment ||
+            _manager == null || !_manager.IsHost ||
+            !DroppedEquipmentEntity.IsHostSessionActive())
+        {
+            return;
+        }
+        if (!NetProtocol.TryDecodeDroppedEquipment(packet.Payload, 0,
+            packet.Payload.Length, out NetDroppedEquipmentMessage message))
+        {
+            return;
+        }
+        if (message.Kind == (byte)NetDroppedEquipmentKind.SpawnRequest)
+        {
+            _ = DroppedEquipmentEntity.HostAcceptSpawnRequestAsync(message);
+        }
+        else if (message.Kind == (byte)NetDroppedEquipmentKind.RemoveRequest)
+        {
+            DroppedEquipmentEntity.ApplyNetworkRemoveRequest(message.NetworkId);
+        }
+        else if (message.Kind == (byte)NetDroppedEquipmentKind.SyncRequest)
+        {
+            DroppedEquipmentEntity.HostSyncAll();
+        }
+    }
+
     private void HandleClientPacket(NetPacket packet)
     {
         if (packet == null || packet.Type != NetMessageId.DroppedEquipment ||
             _manager == null || !_manager.IsClient ||
-            _manager.State != NetworkState.InMatch)
+            !DroppedEquipmentEntity.IsClientSessionActive())
         {
             return;
         }
@@ -108,9 +168,30 @@ public sealed class NetworkDroppedEquipmentSync : MonoBehaviour
 
     private void HandleStateChanged(NetworkState previous, NetworkState current)
     {
-        if (current != NetworkState.InMatch)
+        if (_manager == null)
         {
-            DroppedEquipmentEntity.ClearRemote();
+            return;
         }
+        if (current == NetworkState.Lobby && _manager.IsClient && IsLobbyScene())
+        {
+            DroppedEquipmentEntity.ClearLocalForClientSession();
+            DroppedEquipmentEntity.ClearRemote();
+            _manager.SendToHost(NetMessageId.DroppedEquipment,
+                NetProtocol.EncodeDroppedEquipment(
+                    new NetDroppedEquipmentMessage(NetDroppedEquipmentKind.SyncRequest)));
+            return;
+        }
+        if (current == NetworkState.InMatch ||
+            ((current == NetworkState.Hosting || current == NetworkState.Lobby) &&
+             IsLobbyScene()))
+        {
+            return;
+        }
+        DroppedEquipmentEntity.ClearRemote();
+    }
+
+    private static bool IsLobbyScene()
+    {
+        return SceneManager.GetActiveScene().name == LobbySceneName;
     }
 }

@@ -60,6 +60,8 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
     public static event Action<DroppedEquipmentEntity> NetworkSpawned;
     public static event Action<int> NetworkRemoved;
     public static event Action<DroppedEquipmentEntity, Vector3, float, Vector3> NetworkImpacted;
+    public static event Action<NetDroppedEquipmentMessage> NetworkSpawnRequested;
+    public static event Action<int> NetworkRemoveRequested;
 
     public string WeaponResourceId { get { return _weaponResourceId; } }
     public int MagazineAmmo { get { return _magazineAmmo; } }
@@ -319,12 +321,31 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
     private void Remove()
     {
         if (!this) return;
-        if (!_networkMirror && _networkId != 0 && !GameplaySimulation.IsReplay(this))
+        if (_networkId != 0 && !GameplaySimulation.IsReplay(this))
         {
             int removedId = _networkId;
+            if (_networkMirror)
+            {
+                NetworkEntities.Remove(removedId);
+            }
             _networkId = 0;
-            NetworkRemoved?.Invoke(removedId);
+            if (_networkMirror)
+            {
+                if (IsClientLobbySessionActive())
+                {
+                    NetworkRemoveRequested?.Invoke(removedId);
+                }
+            }
+            else
+            {
+                NetworkRemoved?.Invoke(removedId);
+            }
         }
+        DiscardLocalInstance();
+    }
+
+    private void DiscardLocalInstance()
+    {
         gameObject.SetActive(false);
         if (_resourceInstance && _resources) _resources.ReleaseInstance(gameObject);
         else Destroy(gameObject);
@@ -381,7 +402,11 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
 
     public async void Interact(GameObject interactor)
     {
-        if (_networkMirror || !CanInteract(interactor))
+        if (_networkMirror && !IsClientLobbySessionActive())
+        {
+            return;
+        }
+        if (!CanInteract(interactor))
         {
             return;
         }
@@ -428,6 +453,8 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
         NetworkSpawned = null;
         NetworkRemoved = null;
         NetworkImpacted = null;
+        NetworkSpawnRequested = null;
+        NetworkRemoveRequested = null;
         _nextNetworkId = 0;
         _remoteGeneration = 0;
     }
@@ -713,6 +740,13 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
         {
             return false;
         }
+        bool replay = GameplaySimulation.IsReplay(this);
+        if (!_networkMirror && _networkId == 0 && !replay && IsClientLobbySessionActive())
+        {
+            RequestHostSpawn();
+            DiscardLocalInstance();
+            return true;
+        }
         bool activated = false;
         if (!gameObject.activeSelf)
         {
@@ -733,8 +767,7 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
             }
             _pendingVelocity = Vector3.zero;
         }
-        if (activated && !_networkMirror && _networkId == 0 &&
-            !GameplaySimulation.IsReplay(this) && IsHostMatchActive())
+        if (activated && !_networkMirror && _networkId == 0 && !replay && IsHostSessionActive())
         {
             _networkId = ++_nextNetworkId;
             NetworkSpawned?.Invoke(this);
@@ -742,27 +775,87 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
         return true;
     }
 
-    private static bool IsHostMatchActive()
+    private void RequestHostSpawn()
     {
-        NetworkMgr manager = NetworkMgr.Existing;
-        return manager != null && manager.IsHost && manager.State == NetworkState.InMatch;
+        Vector3 velocity = _pendingVelocity;
+        if (!IsFiniteVector(velocity))
+        {
+            velocity = Vector3.zero;
+        }
+        else if (velocity.sqrMagnitude > MaxDroppedImpulse * MaxDroppedImpulse)
+        {
+            velocity = velocity.normalized * MaxDroppedImpulse;
+        }
+        NetDroppedEquipmentMessage message = new NetDroppedEquipmentMessage(
+            0, _isThrowable, _weaponResourceId, _magazineAmmo, _reserveAmmo,
+            _throwableResourceId, (byte)_throwableCategory, _throwableCapacity,
+            transform.position, transform.rotation, transform.localScale,
+            velocity, _lifetimeSeconds, NetDroppedEquipmentKind.SpawnRequest);
+        NetworkSpawnRequested?.Invoke(message);
     }
 
-    private static bool IsClientMatchActive()
+    private const string LobbySceneName = "Lobby";
+
+    public static bool IsHostSessionActive()
     {
         NetworkMgr manager = NetworkMgr.Existing;
-        return manager != null && manager.IsClient && manager.State == NetworkState.InMatch;
+        if (manager == null || !manager.IsHost) return false;
+        if (manager.State == NetworkState.InMatch) return true;
+        return manager.IsInRoomLobby && IsLobbyScene();
     }
 
-    public static async Task ApplyNetworkSpawnAsync(NetDroppedEquipmentMessage message)
+    public static bool IsClientSessionActive()
     {
-        if (message == null || message.NetworkId <= 0 ||
-            NetworkEntities.ContainsKey(message.NetworkId))
+        NetworkMgr manager = NetworkMgr.Existing;
+        if (manager == null || !manager.IsClient) return false;
+        if (manager.State == NetworkState.InMatch) return true;
+        return manager.State == NetworkState.Lobby && IsLobbyScene();
+    }
+
+    public static bool IsClientLobbySessionActive()
+    {
+        NetworkMgr manager = NetworkMgr.Existing;
+        return manager != null && manager.IsClient &&
+            manager.State == NetworkState.Lobby && IsLobbyScene();
+    }
+
+    private static bool IsLobbyScene()
+    {
+        return SceneManager.GetActiveScene().name == LobbySceneName;
+    }
+
+    public static Task ApplyNetworkSpawnAsync(NetDroppedEquipmentMessage message)
+    {
+        return SpawnFromMessageAsync(message, true);
+    }
+
+    public static Task HostAcceptSpawnRequestAsync(NetDroppedEquipmentMessage message)
+    {
+        return SpawnFromMessageAsync(message, false);
+    }
+
+    private static async Task SpawnFromMessageAsync(NetDroppedEquipmentMessage message, bool mirror)
+    {
+        if (message == null)
+        {
+            return;
+        }
+        if (mirror)
+        {
+            if (message.NetworkId <= 0 || NetworkEntities.ContainsKey(message.NetworkId))
+            {
+                return;
+            }
+        }
+        else if (!IsHostSessionActive())
         {
             return;
         }
         int generation = _remoteGeneration;
-        PendingRemovals.Remove(message.NetworkId);
+        if (mirror)
+        {
+            PendingRemovals.Remove(message.NetworkId);
+        }
         ResourceMgr resources = ResourceMgr.instance;
         if (!resources)
         {
@@ -807,9 +900,19 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
                 resources.Release<WeaponDefinitionSO>(message.WeaponResourceId);
             }
         }
-        if (string.IsNullOrWhiteSpace(modelResourceId) ||
-            generation != _remoteGeneration || !IsClientMatchActive() ||
-            PendingRemovals.Remove(message.NetworkId))
+        if (string.IsNullOrWhiteSpace(modelResourceId))
+        {
+            return;
+        }
+        if (mirror)
+        {
+            if (generation != _remoteGeneration || !IsClientSessionActive() ||
+                PendingRemovals.Remove(message.NetworkId))
+            {
+                return;
+            }
+        }
+        else if (!IsHostSessionActive())
         {
             return;
         }
@@ -821,15 +924,23 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
         }
         catch (Exception exception)
         {
-            Debug.LogWarning("掉落装备镜像创建失败：" + exception.Message);
+            Debug.LogWarning("掉落装备创建失败：" + exception.Message);
         }
         if (!dropped)
         {
             return;
         }
-        if (generation != _remoteGeneration || !IsClientMatchActive() ||
-            PendingRemovals.Remove(message.NetworkId) ||
-            NetworkEntities.ContainsKey(message.NetworkId))
+        if (mirror)
+        {
+            if (generation != _remoteGeneration || !IsClientSessionActive() ||
+                PendingRemovals.Remove(message.NetworkId) ||
+                NetworkEntities.ContainsKey(message.NetworkId))
+            {
+                resources.ReleaseInstance(dropped);
+                return;
+            }
+        }
+        else if (!IsHostSessionActive())
         {
             resources.ReleaseInstance(dropped);
             return;
@@ -851,9 +962,17 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
         entity._magazineAmmo = Mathf.Max(0, message.MagazineAmmo);
         entity._reserveAmmo = Mathf.Max(0, message.ReserveAmmo);
         entity._category = category;
-        entity._networkMirror = true;
-        entity._networkId = message.NetworkId;
-        NetworkEntities[message.NetworkId] = entity;
+        entity._networkMirror = mirror;
+        entity._launchVelocity = message.Velocity;
+        if (mirror)
+        {
+            entity._networkId = message.NetworkId;
+            NetworkEntities[message.NetworkId] = entity;
+        }
+        else
+        {
+            entity._networkId = ++_nextNetworkId;
+        }
         entity.gameObject.SetActive(true);
         if (entity.TryGetComponent(out Rigidbody body))
         {
@@ -861,6 +980,65 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
             body.linearVelocity = message.Velocity;
             body.angularVelocity = Vector3.zero;
             body.WakeUp();
+        }
+        if (!mirror)
+        {
+            NetworkSpawned?.Invoke(entity);
+        }
+    }
+
+    public static void ApplyNetworkRemoveRequest(int networkId)
+    {
+        if (networkId <= 0)
+        {
+            return;
+        }
+        for (int i = All.Count - 1; i >= 0; i--)
+        {
+            DroppedEquipmentEntity entity = All[i];
+            if (entity && !entity._networkMirror && entity._networkId == networkId)
+            {
+                entity.Remove();
+                return;
+            }
+        }
+    }
+
+    public static void HostSyncAll()
+    {
+        if (!IsHostSessionActive())
+        {
+            return;
+        }
+        DroppedEquipmentEntity[] snapshot = All.ToArray();
+        for (int i = 0; i < snapshot.Length; i++)
+        {
+            DroppedEquipmentEntity entity = snapshot[i];
+            if (!entity || entity._networkMirror || !entity.isActiveAndEnabled ||
+                GameplaySimulation.IsReplay(entity))
+            {
+                continue;
+            }
+            if (entity._networkId == 0)
+            {
+                entity._networkId = ++_nextNetworkId;
+            }
+            NetworkSpawned?.Invoke(entity);
+        }
+    }
+
+    public static void ClearLocalForClientSession()
+    {
+        DroppedEquipmentEntity[] snapshot = All.ToArray();
+        for (int i = 0; i < snapshot.Length; i++)
+        {
+            DroppedEquipmentEntity entity = snapshot[i];
+            if (!entity || entity._networkMirror || GameplaySimulation.IsReplay(entity))
+            {
+                continue;
+            }
+            entity._networkId = 0;
+            entity.Remove();
         }
     }
 
@@ -875,6 +1053,7 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
             NetworkEntities.Remove(networkId);
             if (entity)
             {
+                entity._networkId = 0;
                 entity.Remove();
             }
             return;

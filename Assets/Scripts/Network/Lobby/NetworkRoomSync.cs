@@ -6,8 +6,6 @@ using UnityEngine;
 [RequireComponent(typeof(RoomSessionCtrl))]
 public sealed class NetworkRoomSync : MonoBehaviour
 {
-    private readonly Dictionary<string, NetAppearanceDetailMessage> _details =
-        new Dictionary<string, NetAppearanceDetailMessage>(StringComparer.Ordinal);
     private RoomSessionCtrl _session;
     private NetworkMgr _manager;
     private LobbyAvatarSpawner _spawner;
@@ -66,13 +64,13 @@ public sealed class NetworkRoomSync : MonoBehaviour
         if (_manager.Role == NetworkRole.Offline)
         {
             _session.ReturnToOfflineAuthority();
-            _details.Clear();
             return;
         }
 
         SyncLocalIdentity();
         _session.ApplyExternalSnapshot(
-            BuildParticipants(_manager.Roster, _manager.LocalParticipantId, _details),
+            BuildParticipants(_manager.Roster, _manager.LocalParticipantId,
+                NetworkAppearanceStore.Entries),
             _manager.HostParticipantId,
             _manager.LocalParticipantId);
     }
@@ -136,30 +134,13 @@ public sealed class NetworkRoomSync : MonoBehaviour
                 isLocal,
                 null,
                 entry.ModelId ?? string.Empty,
-                TryDeserialize<PlayerLoadoutSnapshot>(detail != null
+                NetworkAppearanceStore.Deserialize<PlayerLoadoutSnapshot>(detail != null
                     ? detail.LoadoutJson : string.Empty),
-                TryDeserialize<AccountAccessoryData>(detail != null
+                NetworkAppearanceStore.Deserialize<AccountAccessoryData>(detail != null
                     ? detail.AccessoriesJson : string.Empty),
                 entry.AvatarId));
         }
         return participants;
-    }
-
-    private static T TryDeserialize<T>(string json) where T : class
-    {
-        if (string.IsNullOrWhiteSpace(json))
-        {
-            return null;
-        }
-        try
-        {
-            return JsonUtility.FromJson<T>(json);
-        }
-        catch (Exception exception)
-        {
-            Debug.LogWarning("联机外观快照解析失败：" + exception.Message);
-            return null;
-        }
     }
 
     public void ApplyAppearanceDetail(NetAppearanceDetailMessage detail)
@@ -168,14 +149,14 @@ public sealed class NetworkRoomSync : MonoBehaviour
         {
             return;
         }
-        _details[detail.ParticipantId] = detail;
+        NetworkAppearanceStore.Set(detail);
         SyncNow();
         ApplyToAvatar(detail.ParticipantId);
     }
 
     private void ApplyToAvatar(string participantId)
     {
-        if (!_details.TryGetValue(participantId,
+        if (!NetworkAppearanceStore.TryGet(participantId,
             out NetAppearanceDetailMessage detail))
         {
             return;
@@ -193,7 +174,7 @@ public sealed class NetworkRoomSync : MonoBehaviour
             avatar.TryGetComponent(out WeaponAccessoryCtrl accessories))
         {
             AccountAccessoryData data =
-                TryDeserialize<AccountAccessoryData>(detail.AccessoriesJson);
+                NetworkAppearanceStore.Deserialize<AccountAccessoryData>(detail.AccessoriesJson);
             if (data != null)
             {
                 accessories.ApplyEquipmentSnapshot(data);

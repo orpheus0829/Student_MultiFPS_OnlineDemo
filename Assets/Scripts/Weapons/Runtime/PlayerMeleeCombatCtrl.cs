@@ -137,7 +137,7 @@ public sealed class PlayerMeleeCombatCtrl : MonoBehaviour
         _impactResolved = false;
         _isPunching = true;
         PunchStarted?.Invoke();
-        if (!GameplaySimulation.IsReplay(this))
+        if (!GameplaySimulation.IsReplay(this) && !IsLocalMirrorPresentation())
         {
             NetRoomFxTransport.Publish(NetRoomFxKind.PunchStart, this,
                 transform.position, transform.forward);
@@ -167,11 +167,16 @@ public sealed class PlayerMeleeCombatCtrl : MonoBehaviour
 
     private void PublishPunchEnd()
     {
-        if (!GameplaySimulation.IsReplay(this))
+        if (!GameplaySimulation.IsReplay(this) && !IsLocalMirrorPresentation())
         {
             NetRoomFxTransport.Publish(NetRoomFxKind.PunchEnd, this,
                 transform.position, transform.forward);
         }
+    }
+
+    private bool IsLocalMirrorPresentation()
+    {
+        return _actionCtrl && _actionCtrl.IsClientMirrorLocal();
     }
 
     public void SetWeaponDataForTests(WeaponDefinitionSO weaponData)
@@ -233,7 +238,7 @@ public sealed class PlayerMeleeCombatCtrl : MonoBehaviour
 
     private void ResolveMeleeHit()
     {
-        if (!_weaponData)
+        if (!_weaponData || IsLocalMirrorPresentation())
         {
             return;
         }

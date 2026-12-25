@@ -54,8 +54,8 @@ public sealed class DeathDamageCardUI : MonoBehaviour
     }
 
     public void Show(string playerName, string modelId, string avatarId,
-        bool isAI, bool isLocalPlayer, string accountId, string weaponIconId,
-        float headDamage, float upperDamage, float lowerDamage,
+        bool isAI, bool isLocalPlayer, string accountId, string participantId,
+        string weaponIconId, float headDamage, float upperDamage, float lowerDamage,
         float remainingHealth, float maximumHealth)
     {
         Hide();
@@ -75,7 +75,7 @@ public sealed class DeathDamageCardUI : MonoBehaviour
         RefreshHealth(remainingHealth, maximumHealth);
         int version = _loadVersion;
         _ = LoadVisualsAsync(modelId, avatarId, isAI, isLocalPlayer, accountId,
-            weaponIconId, version);
+            participantId, weaponIconId, version);
     }
 
     public void Hide()
@@ -125,7 +125,7 @@ public sealed class DeathDamageCardUI : MonoBehaviour
     }
 
     private async Task LoadVisualsAsync(string modelId, string avatarId, bool isAI,
-        bool isLocalPlayer, string accountId, string weaponIconId, int version)
+        bool isLocalPlayer, string accountId, string participantId, string weaponIconId, int version)
     {
         try
         {
@@ -150,10 +150,11 @@ public sealed class DeathDamageCardUI : MonoBehaviour
 
             Sprite portrait = null;
             string portraitId = string.Empty;
-            if (!isAI && isLocalPlayer &&
-                PlayerAvatarLocalImage.IsImportedAvatar(avatarId))
+            if (!isAI && PlayerAvatarLocalImage.IsImportedAvatar(avatarId))
             {
-                portrait = PlayerAvatarLocalImage.LoadImportedAvatar(accountId);
+                portrait = isLocalPlayer
+                    ? PlayerAvatarLocalImage.LoadImportedAvatar(accountId)
+                    : PlayerAvatarLocalImage.ResolveImportedSprite(avatarId, participantId, false);
             }
             if (!portrait && (!string.IsNullOrWhiteSpace(avatarId) ||
                 !string.IsNullOrWhiteSpace(modelId)))
