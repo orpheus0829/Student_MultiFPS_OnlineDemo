@@ -120,6 +120,11 @@ public sealed class PlayerOperationRouter : MonoBehaviour
         });
     }
 
+    public void SubmitAimAngles(Vector2 angles)
+    {
+        _camera?.SetAimAngles(angles);
+    }
+
     public void SubmitInteraction(WorldInteractable target)
     {
         if (!target)

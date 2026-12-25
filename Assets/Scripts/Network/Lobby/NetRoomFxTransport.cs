@@ -253,6 +253,35 @@ public sealed class NetRoomFxTransport : MonoBehaviour
                 }
                 break;
             }
+            case NetRoomFxKind.MuzzleFlash:
+            {
+                GameObject avatar = ResolveRemoteAvatar(message.ParticipantId);
+                WeaponFeedbackCtrl feedback = avatar ? avatar.GetComponent<WeaponFeedbackCtrl>() : null;
+                if (feedback)
+                {
+                    feedback.ApplyRemoteMuzzleFlash(
+                        message.ResourceId, message.Position, message.Direction);
+                }
+                break;
+            }
+            case NetRoomFxKind.ThrowableExposure:
+            {
+                MatchManager match = MatchManager.Current;
+                MatchParticipant participant = match != null
+                    ? match.GetParticipantBySlot(message.TargetIndex) : null;
+                if (participant != null && participant.IsLocalPlayer && participant.Info)
+                {
+                    PlayerThrowableStatusCtrl status =
+                        participant.Info.GetComponent<PlayerThrowableStatusCtrl>();
+                    if (status)
+                    {
+                        status.Apply(message.Fuse, message.Scale,
+                            message.Direction.x, message.Direction.y, message.Direction.z,
+                            (ThrowableEffectType)message.Surface, message.Position);
+                    }
+                }
+                break;
+            }
         }
     }
 

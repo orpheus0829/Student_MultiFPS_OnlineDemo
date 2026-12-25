@@ -5,6 +5,7 @@ public sealed class NetworkParticipant
     private readonly string _participantId;
     private string _displayName;
     private string _modelId;
+    private string _avatarId;
     private readonly bool _isHost;
     private readonly ushort _key;
     private readonly NetConnection _connection;
@@ -16,6 +17,8 @@ public sealed class NetworkParticipant
     public string DisplayName { get { return _displayName; } }
 
     public string ModelId { get { return _modelId; } }
+
+    public string AvatarId { get { return _avatarId; } }
 
     public bool IsHost { get { return _isHost; } }
 
@@ -43,11 +46,13 @@ public sealed class NetworkParticipant
         string modelId,
         bool isHost,
         ushort key,
-        NetConnection connection)
+        NetConnection connection,
+        string avatarId = "")
     {
         _participantId = participantId ?? string.Empty;
         _displayName = displayName ?? string.Empty;
         _modelId = modelId ?? string.Empty;
+        _avatarId = avatarId ?? string.Empty;
         _isHost = isHost;
         _key = key;
         _connection = connection;
@@ -63,8 +68,14 @@ public sealed class NetworkParticipant
         _modelId = modelId ?? string.Empty;
     }
 
+    public void SetAvatarId(string avatarId)
+    {
+        _avatarId = avatarId ?? string.Empty;
+    }
+
     public NetParticipantEntry ToEntry()
     {
-        return new NetParticipantEntry(_participantId, _displayName, _modelId, _isHost, _latencyMs);
+        return new NetParticipantEntry(_participantId, _displayName, _modelId, _isHost,
+            _latencyMs, _avatarId);
     }
 }

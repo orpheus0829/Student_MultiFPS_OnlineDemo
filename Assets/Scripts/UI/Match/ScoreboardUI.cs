@@ -617,7 +617,7 @@ public sealed class ScoreboardUI : MonoBehaviour
         }
         _roundTimerText.text = (_manager.IsBombPlanted ? BombTimerIcon : string.Empty) +
             string.Format("{0:00}:{1:00}", totalSeconds / 60, totalSeconds % 60);
-        _roundTimerText.color = _manager.IsObjectiveTimerActive
+        _roundTimerText.color = _manager.IsObjectiveTimerActive || totalSeconds <= 30
             ? new Color(1f, 0.18f, 0.12f, 1f) : Color.white;
     }
 

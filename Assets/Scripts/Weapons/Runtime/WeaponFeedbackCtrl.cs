@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using System.Threading.Tasks;
 using UnityEngine;
@@ -313,6 +314,61 @@ public sealed class WeaponFeedbackCtrl : MonoBehaviour
 
         PlayFireSound(weaponData.Audio);
         PlayMuzzleFlash();
+        PublishMuzzleFlash(weaponData);
+    }
+
+    private void PublishMuzzleFlash(WeaponDefinitionSO weaponData)
+    {
+        if (!weaponData)
+        {
+            return;
+        }
+        Transform muzzle = _thirdPersonMuzzleFlash
+            ? _thirdPersonMuzzleFlash.transform.parent
+            : (_weaponViewCtrl ? _weaponViewCtrl.ThirdPersonMuzzlePoint : null);
+        Vector3 position = muzzle ? muzzle.position : transform.position + Vector3.up * 1.5f;
+        Vector3 direction = _cameraCtrl ? _cameraCtrl.GetLookDirection() : transform.forward;
+        NetRoomFxTransport.Publish(NetRoomFxKind.MuzzleFlash, this, position, direction,
+            weaponData.Effects.MuzzleFlashResourceId);
+    }
+
+    public void ApplyRemoteMuzzleFlash(string resourceId, Vector3 position, Vector3 direction)
+    {
+        if (_thirdPersonMuzzleFlash)
+        {
+            PlayMuzzleFlash(_thirdPersonMuzzleFlash);
+            return;
+        }
+        if (string.IsNullOrWhiteSpace(resourceId) || !_resourceMgr)
+        {
+            return;
+        }
+        StartCoroutine(PlayRemoteMuzzleFlashRoutine(resourceId, position, direction));
+    }
+
+    private IEnumerator PlayRemoteMuzzleFlashRoutine(
+        string resourceId,
+        Vector3 position,
+        Vector3 direction)
+    {
+        Task<GameObject> task = _resourceMgr.InstantiateAsync(
+            resourceId, position, Quaternion.LookRotation(direction, Vector3.up));
+        while (task != null && !task.IsCompleted)
+        {
+            yield return null;
+        }
+        if (task == null || task.IsFaulted || !task.Result)
+        {
+            yield break;
+        }
+        GameObject instance = task.Result;
+        SetLayerRecursively(instance.transform, 8);
+        PlayMuzzleFlash(instance);
+        yield return new WaitForSeconds(0.14f);
+        if (instance && _resourceMgr)
+        {
+            _resourceMgr.ReleaseInstance(instance);
+        }
     }
 
     private void PlayFireSound(WeaponAudioData audioData)

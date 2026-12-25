@@ -89,7 +89,8 @@ public sealed class NetworkMatchHost : MonoBehaviour
             }
         }
         return new NetSnapshotMessage(_sequence, full.State, full.RoundIndex,
-            full.RoundTimeRemaining, full.Teams, delta, forceFull);
+            full.RoundTimeRemaining, full.Teams, delta, forceFull,
+            full.PreparationProgress);
     }
 
     private static bool HasChanged(NetEntitySnapshot previous, NetEntitySnapshot current)
@@ -150,7 +151,8 @@ public sealed class NetworkMatchHost : MonoBehaviour
         }
         return new NetSnapshotMessage(sequence, (byte)match.State,
             (byte)Math.Min(match.RoundIndex, byte.MaxValue),
-            match.RoundTimeRemaining, teams, entities);
+            match.RoundTimeRemaining, teams, entities, true,
+            match.PreparationProgress);
     }
 
     private static GameObject ResolveActor(MatchParticipant participant, NetEntityRegistry registry)
@@ -236,6 +238,11 @@ public sealed class NetworkMatchHost : MonoBehaviour
             commandSequence++;
             if (!fresh || !IsAllowedAction(command.Action))
             {
+                continue;
+            }
+            if (command.Action == (byte)GJInputAction.Look)
+            {
+                router.SubmitAimAngles(command.Value);
                 continue;
             }
             router.SubmitInput(new PlayerInputCommand(

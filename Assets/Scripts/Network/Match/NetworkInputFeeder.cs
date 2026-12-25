@@ -157,8 +157,18 @@ public sealed class NetworkInputFeeder : MonoBehaviour
         {
             return;
         }
+        Vector2 value = command.Value;
+        if (command.Action == GJInputAction.Look &&
+            LocalPlayerLocator.TryGet(out GameObject player))
+        {
+            FirstPersonCameraCtrl camera = player.GetComponentInChildren<FirstPersonCameraCtrl>(true);
+            if (camera)
+            {
+                value = camera.GetAimAngles();
+            }
+        }
         _commands.Add(new NetInputCommand((byte)command.Action,
-            (byte)command.Phase, command.Value));
+            (byte)command.Phase, value));
     }
 
     private static byte FindLocalSlot()

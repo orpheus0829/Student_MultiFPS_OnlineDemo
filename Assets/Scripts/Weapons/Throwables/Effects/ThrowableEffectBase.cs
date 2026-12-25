@@ -523,11 +523,12 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
             status.Apply(_definition.StatusDuration, holdDuration, moveMultiplier, lookMultiplier,
                 initialOpacity, _definition.EffectType, transform.position);
             return true;
-        }, requireCameraVisibility);
+        }, requireCameraVisibility, holdDuration, moveMultiplier, lookMultiplier, initialOpacity);
     }
 
     protected void ApplyEffectToVisibleTargets(float radius, System.Func<CharacterHealth, bool> applyEffect,
-        bool requireCameraVisibility = false)
+        bool requireCameraVisibility = false, float holdDuration = 0f,
+        float moveMultiplier = 1f, float lookMultiplier = 1f, float initialOpacity = 1f)
     {
         if (!_definition || applyEffect == null)
         {
@@ -547,6 +548,8 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
 
             if (applyEffect(target) && !_visualOnly && !GameplaySimulation.IsReplay(this))
             {
+                PublishThrowableExposure(target, holdDuration, moveMultiplier,
+                    lookMultiplier, initialOpacity);
                 NotifyEffectAppliedToTeammate(target);
                 CombatDamage.RaiseThrowableEffectApplied(
                     _instigator, target.PlayerInfo, _definition.Basic.WeaponId);
@@ -558,6 +561,26 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
                 }
             }
         }
+    }
+
+    private void PublishThrowableExposure(CharacterHealth target, float holdDuration,
+        float moveMultiplier, float lookMultiplier, float initialOpacity)
+    {
+        if (!IsHostAuthority() || !_definition || !target || !target.PlayerInfo)
+        {
+            return;
+        }
+        MatchManager match = MatchManager.Current;
+        MatchParticipant participant = match ? match.GetParticipant(target.PlayerInfo) : null;
+        if (participant == null || participant.IsAI)
+        {
+            return;
+        }
+        Vector3 exposure = new Vector3(moveMultiplier, lookMultiplier, initialOpacity);
+        NetRoomFxTransport.Publish(NetRoomFxKind.ThrowableExposure, this,
+            transform.position, exposure, _definition.Basic.WeaponId,
+            _definition.StatusDuration, participant.Slot, holdDuration,
+            (int)_definition.EffectType);
     }
 
     private void NotifyEffectAppliedToTeammate(CharacterHealth target)

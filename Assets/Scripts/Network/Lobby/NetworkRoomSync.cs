@@ -139,7 +139,8 @@ public sealed class NetworkRoomSync : MonoBehaviour
                 TryDeserialize<PlayerLoadoutSnapshot>(detail != null
                     ? detail.LoadoutJson : string.Empty),
                 TryDeserialize<AccountAccessoryData>(detail != null
-                    ? detail.AccessoriesJson : string.Empty)));
+                    ? detail.AccessoriesJson : string.Empty),
+                entry.AvatarId));
         }
         return participants;
     }

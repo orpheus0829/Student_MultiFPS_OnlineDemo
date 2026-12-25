@@ -17,8 +17,16 @@ public sealed class NetworkReplayTransfer : MonoBehaviour
         public byte[] Data;
     }
 
+    private sealed class OutgoingChunk
+    {
+        public byte[] Payload;
+        public string ParticipantId;
+        public bool Complete;
+    }
+
     private readonly Dictionary<byte, Incoming> _incoming =
         new Dictionary<byte, Incoming>();
+    private readonly Queue<OutgoingChunk> _outgoing = new Queue<OutgoingChunk>();
     private NetworkMgr _manager;
 
     private void OnEnable()
@@ -40,6 +48,31 @@ public sealed class NetworkReplayTransfer : MonoBehaviour
             _manager = null;
         }
         _incoming.Clear();
+        _outgoing.Clear();
+    }
+
+    private void Update()
+    {
+        if (_outgoing.Count == 0 || _manager == null || !_manager.IsHost)
+        {
+            return;
+        }
+        int budget = 8;
+        while (budget-- > 0 && _outgoing.Count > 0)
+        {
+            OutgoingChunk chunk = _outgoing.Dequeue();
+            NetMessageId type = chunk.Complete
+                ? NetMessageId.ReplayComplete : NetMessageId.ReplayChunk;
+            if (string.IsNullOrEmpty(chunk.ParticipantId))
+            {
+                _manager.BroadcastToParticipants(type, chunk.Payload);
+            }
+            else
+            {
+                _manager.SendToParticipantId(chunk.ParticipantId,
+                    type, chunk.Payload);
+            }
+        }
     }
 
     public void BeginHostTransfer()
@@ -53,6 +86,7 @@ public sealed class NetworkReplayTransfer : MonoBehaviour
         {
             return;
         }
+        _outgoing.Clear();
         MatchReplayClip best = match.BestReplayClip;
         if (best != null && best.IsValid)
         {
@@ -97,15 +131,11 @@ public sealed class NetworkReplayTransfer : MonoBehaviour
             int count = (int)Math.Min(chunkSize, total - offset);
             byte[] payload = NetProtocol.EncodeReplayChunk(channel, offset,
                 total, data, (int)offset, count);
-            if (string.IsNullOrEmpty(participantId))
+            _outgoing.Enqueue(new OutgoingChunk
             {
-                _manager.BroadcastToParticipants(NetMessageId.ReplayChunk, payload);
-            }
-            else
-            {
-                _manager.SendToParticipantId(participantId,
-                    NetMessageId.ReplayChunk, payload);
-            }
+                Payload = payload,
+                ParticipantId = participantId
+            });
             offset += (uint)count;
         }
         SendComplete(channel, participantId);
@@ -114,15 +144,12 @@ public sealed class NetworkReplayTransfer : MonoBehaviour
     private void SendComplete(byte channel, string participantId)
     {
         byte[] complete = NetProtocol.EncodeReplayComplete(channel);
-        if (string.IsNullOrEmpty(participantId))
+        _outgoing.Enqueue(new OutgoingChunk
         {
-            _manager.BroadcastToParticipants(NetMessageId.ReplayComplete, complete);
-        }
-        else
-        {
-            _manager.SendToParticipantId(participantId,
-                NetMessageId.ReplayComplete, complete);
-        }
+            Payload = complete,
+            ParticipantId = participantId,
+            Complete = true
+        });
     }
 
     private void HandleClientPacket(NetPacket packet)
@@ -201,6 +228,7 @@ public sealed class NetworkReplayTransfer : MonoBehaviour
             current == NetworkState.Lobby || current == NetworkState.InMatch)
         {
             _incoming.Clear();
+            _outgoing.Clear();
         }
     }
 

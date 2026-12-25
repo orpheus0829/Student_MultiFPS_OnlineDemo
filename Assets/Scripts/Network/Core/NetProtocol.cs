@@ -10,25 +10,29 @@ public sealed class NetParticipantEntry
     private readonly string _modelId;
     private readonly bool _isHost;
     private readonly ushort _latencyMs;
+    private readonly string _avatarId;
 
     public string ParticipantId { get { return _participantId; } }
     public string DisplayName { get { return _displayName; } }
     public string ModelId { get { return _modelId; } }
     public bool IsHost { get { return _isHost; } }
     public ushort LatencyMs { get { return _latencyMs; } }
+    public string AvatarId { get { return _avatarId; } }
 
     public NetParticipantEntry(
         string participantId,
         string displayName,
         string modelId,
         bool isHost,
-        ushort latencyMs = 0)
+        ushort latencyMs = 0,
+        string avatarId = "")
     {
         _participantId = participantId ?? string.Empty;
         _displayName = displayName ?? string.Empty;
         _modelId = modelId ?? string.Empty;
         _isHost = isHost;
         _latencyMs = latencyMs;
+        _avatarId = avatarId ?? string.Empty;
     }
 }
 
@@ -39,15 +43,18 @@ public sealed class NetAppearanceDetailMessage
     public string GloveSkinResourceId { get; }
     public string AccessoriesJson { get; }
     public string LoadoutJson { get; }
+    public string AvatarId { get; }
 
     public NetAppearanceDetailMessage(string participantId, string modelId,
-        string gloveSkinResourceId, string accessoriesJson, string loadoutJson)
+        string gloveSkinResourceId, string accessoriesJson, string loadoutJson,
+        string avatarId = "")
     {
         ParticipantId = participantId ?? string.Empty;
         ModelId = modelId ?? string.Empty;
         GloveSkinResourceId = gloveSkinResourceId ?? string.Empty;
         AccessoriesJson = accessoriesJson ?? string.Empty;
         LoadoutJson = loadoutJson ?? string.Empty;
+        AvatarId = avatarId ?? string.Empty;
     }
 }
 
@@ -58,25 +65,29 @@ public sealed class NetHelloMessage
     private readonly string _playerName;
     private readonly string _modelId;
     private readonly ulong _clientNonce;
+    private readonly string _avatarId;
 
     public ushort ProtocolVersion { get { return _protocolVersion; } }
     public string AppVersion { get { return _appVersion; } }
     public string PlayerName { get { return _playerName; } }
     public string ModelId { get { return _modelId; } }
     public ulong ClientNonce { get { return _clientNonce; } }
+    public string AvatarId { get { return _avatarId; } }
 
     public NetHelloMessage(
         ushort protocolVersion,
         string appVersion,
         string playerName,
         string modelId,
-        ulong clientNonce)
+        ulong clientNonce,
+        string avatarId = "")
     {
         _protocolVersion = protocolVersion;
         _appVersion = appVersion ?? string.Empty;
         _playerName = playerName ?? string.Empty;
         _modelId = modelId ?? string.Empty;
         _clientNonce = clientNonce;
+        _avatarId = avatarId ?? string.Empty;
     }
 }
 
@@ -246,7 +257,9 @@ public enum NetRoomFxKind : byte
     PunchEnd = 14,
     ThrowStart = 15,
     ThrowCancel = 16,
-    ThrowableState = 17
+    ThrowableState = 17,
+    MuzzleFlash = 18,
+    ThrowableExposure = 19
 }
 
 public sealed class NetRoomFxMessage
@@ -516,6 +529,7 @@ public sealed class NetSnapshotMessage
     public byte State { get; }
     public byte RoundIndex { get; }
     public float RoundTimeRemaining { get; }
+    public float PreparationProgress { get; }
     public IReadOnlyList<NetTeamSnapshot> Teams { get; }
     public IReadOnlyList<NetEntitySnapshot> Entities { get; }
     public bool Full { get; }
@@ -524,18 +538,28 @@ public sealed class NetSnapshotMessage
         float roundTimeRemaining, IEnumerable<NetTeamSnapshot> teams,
         IEnumerable<NetEntitySnapshot> entities)
         : this(sequence, state, roundIndex, roundTimeRemaining, teams,
-            entities, true)
+            entities, true, 0f)
     {
     }
 
     public NetSnapshotMessage(uint sequence, byte state, byte roundIndex,
         float roundTimeRemaining, IEnumerable<NetTeamSnapshot> teams,
         IEnumerable<NetEntitySnapshot> entities, bool full)
+        : this(sequence, state, roundIndex, roundTimeRemaining, teams,
+            entities, full, 0f)
+    {
+    }
+
+    public NetSnapshotMessage(uint sequence, byte state, byte roundIndex,
+        float roundTimeRemaining, IEnumerable<NetTeamSnapshot> teams,
+        IEnumerable<NetEntitySnapshot> entities, bool full,
+        float preparationProgress)
     {
         Sequence = sequence;
         State = state;
         RoundIndex = roundIndex;
         RoundTimeRemaining = roundTimeRemaining;
+        PreparationProgress = preparationProgress;
         Teams = teams != null ? new List<NetTeamSnapshot>(teams) : new List<NetTeamSnapshot>();
         Entities = entities != null ? new List<NetEntitySnapshot>(entities) : new List<NetEntitySnapshot>();
         Full = full;
@@ -1002,6 +1026,7 @@ public static class NetProtocol
         writer.WriteString(Limit(message.PlayerName, NetConstants.MaxNameLength));
         writer.WriteString(Limit(message.ModelId, NetConstants.MaxModelIdLength));
         writer.WriteUInt64(message.ClientNonce);
+        writer.WriteString(Limit(message.AvatarId, NetConstants.MaxResourceIdLength));
         return writer.ToArray();
     }
 
@@ -1014,11 +1039,17 @@ public static class NetProtocol
         string playerName = reader.ReadString(NetConstants.MaxNameLength);
         string modelId = reader.ReadString(NetConstants.MaxModelIdLength);
         ulong clientNonce = reader.ReadUInt64();
+        string avatarId = string.Empty;
+        if (!reader.Failed && reader.Remaining >= 2)
+        {
+            avatarId = reader.ReadString(NetConstants.MaxResourceIdLength);
+        }
         if (reader.Failed)
         {
             return false;
         }
-        message = new NetHelloMessage(protocolVersion, appVersion, playerName, modelId, clientNonce);
+        message = new NetHelloMessage(protocolVersion, appVersion, playerName, modelId,
+            clientNonce, avatarId);
         return true;
     }
 
@@ -1619,6 +1650,29 @@ public static class NetProtocol
         return !reader.Failed;
     }
 
+    public static byte[] EncodeDisplayNameUpdate(string displayName)
+    {
+        NetWriter writer = new NetWriter();
+        writer.WriteString(Limit(displayName, NetConstants.MaxNameLength));
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeDisplayNameUpdate(
+        byte[] data,
+        int offset,
+        int length,
+        out string displayName)
+    {
+        displayName = string.Empty;
+        if (data == null || length < 2)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        displayName = reader.ReadString(NetConstants.MaxNameLength);
+        return !reader.Failed && !string.IsNullOrWhiteSpace(displayName);
+    }
+
     public static byte[] EncodeAppearanceDetail(NetAppearanceDetailMessage message)
     {
         NetWriter writer = new NetWriter(256);
@@ -1631,6 +1685,7 @@ public static class NetProtocol
             NetConstants.MaxAppearanceJsonLength));
         writer.WriteString(Limit(message.LoadoutJson,
             NetConstants.MaxAppearanceJsonLength));
+        writer.WriteString(Limit(message.AvatarId, NetConstants.MaxResourceIdLength));
         return writer.ToArray();
     }
 
@@ -1651,12 +1706,17 @@ public static class NetProtocol
         string gloveSkin = reader.ReadString(NetConstants.MaxResourceIdLength);
         string accessories = reader.ReadString(NetConstants.MaxAppearanceJsonLength);
         string loadout = reader.ReadString(NetConstants.MaxAppearanceJsonLength);
+        string avatarId = string.Empty;
+        if (!reader.Failed && reader.Remaining >= 2)
+        {
+            avatarId = reader.ReadString(NetConstants.MaxResourceIdLength);
+        }
         if (reader.Failed)
         {
             return false;
         }
         message = new NetAppearanceDetailMessage(
-            participantId, modelId, gloveSkin, accessories, loadout);
+            participantId, modelId, gloveSkin, accessories, loadout, avatarId);
         return true;
     }
 
@@ -2659,6 +2719,7 @@ public static class NetProtocol
             writer.WriteInt32(entity.Score);
         }
         writer.WriteBool(message.Full);
+        writer.WriteFloat(message.PreparationProgress);
         return writer.ToArray();
     }
 
@@ -2724,12 +2785,17 @@ public static class NetProtocol
         {
             full = reader.ReadBool();
         }
+        float preparationProgress = 0f;
+        if (!reader.Failed && reader.Remaining >= 4)
+        {
+            preparationProgress = reader.ReadFloat();
+        }
         if (reader.Failed)
         {
             return false;
         }
         message = new NetSnapshotMessage(sequence, state, roundIndex,
-            roundTime, teams, entities, full);
+            roundTime, teams, entities, full, preparationProgress);
         return true;
     }
 
@@ -2888,6 +2954,7 @@ public static class NetProtocol
                 writer.WriteString(string.Empty);
                 writer.WriteBool(false);
                 writer.WriteUInt16(0);
+                writer.WriteString(string.Empty);
                 continue;
             }
             writer.WriteString(entry.ParticipantId);
@@ -2895,6 +2962,7 @@ public static class NetProtocol
             writer.WriteString(Limit(entry.ModelId, NetConstants.MaxModelIdLength));
             writer.WriteBool(entry.IsHost);
             writer.WriteUInt16(entry.LatencyMs);
+            writer.WriteString(Limit(entry.AvatarId, NetConstants.MaxResourceIdLength));
         }
     }
 
@@ -2909,11 +2977,17 @@ public static class NetProtocol
             string modelId = reader.ReadString(NetConstants.MaxModelIdLength);
             bool isHost = reader.ReadBool();
             ushort latencyMs = reader.ReadUInt16();
+            string avatarId = string.Empty;
+            if (!reader.Failed && reader.Remaining >= 2)
+            {
+                avatarId = reader.ReadString(NetConstants.MaxResourceIdLength);
+            }
             if (reader.Failed)
             {
                 break;
             }
-            roster.Add(new NetParticipantEntry(id, displayName, modelId, isHost, latencyMs));
+            roster.Add(new NetParticipantEntry(id, displayName, modelId, isHost,
+                latencyMs, avatarId));
         }
         return roster;
     }

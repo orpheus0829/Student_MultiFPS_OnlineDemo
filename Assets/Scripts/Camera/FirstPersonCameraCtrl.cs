@@ -287,12 +287,31 @@ public class FirstPersonCameraCtrl : MonoBehaviour
 
     public Ray GetCenterAimRay()
     {
-        if (_viewCamera)
+        bool localView = !_controlAuthority || _controlAuthority.IsLocallyControlled;
+        if (_viewCamera && localView)
         {
             return _viewCamera.ViewportPointToRay(new Vector3(0.5f, 0.5f, 0f));
         }
 
-        return new Ray(_pitchPivot.position, _pitchPivot.forward);
+        return new Ray(_pitchPivot.position, GetLookDirection());
+    }
+
+    public Vector2 GetAimAngles()
+    {
+        return new Vector2(_yaw, _pitch);
+    }
+
+    public void SetAimAngles(Vector2 angles)
+    {
+        if (!_yawRoot || !_pitchPivot)
+        {
+            return;
+        }
+        float minPitch = _playerData ? _playerData.MinPitch : -85f;
+        float maxPitch = _playerData ? _playerData.MaxPitch : 85f;
+        _yaw = NormalizeAngle(angles.x);
+        _pitch = Mathf.Clamp(angles.y, minPitch, maxPitch);
+        FaceAimDirection();
     }
 
     public void SetAimDirection(Vector3 worldDirection)

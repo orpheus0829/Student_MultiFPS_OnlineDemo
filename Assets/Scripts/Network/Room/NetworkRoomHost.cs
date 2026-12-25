@@ -439,7 +439,8 @@ public sealed class NetworkRoomHost : IDisposable
             hello.ModelId,
             false,
             key,
-            connection);
+            connection,
+            hello.AvatarId);
         connection.ParticipantId = participantId;
         connection.EnableHeartbeat();
         _participants.Add(participant);
@@ -487,15 +488,34 @@ public sealed class NetworkRoomHost : IDisposable
         {
             return;
         }
+        participant.SetAvatarId(detail.AvatarId);
         NetAppearanceDetailMessage authorized = new NetAppearanceDetailMessage(
             participant.ParticipantId,
             detail.ModelId,
             detail.GloveSkinResourceId,
             detail.AccessoriesJson,
-            detail.LoadoutJson);
+            detail.LoadoutJson,
+            detail.AvatarId);
         byte[] payload = NetProtocol.EncodeAppearanceDetail(authorized);
         Broadcast(NetMessageId.AppearanceDetail, payload);
+        BroadcastRoster();
         NetworkAppearanceRelay.ApplyLocal(authorized);
+    }
+
+    private void HandleDisplayNameUpdate(NetworkParticipant participant, NetPacket packet)
+    {
+        if (participant == null || packet == null ||
+            !NetProtocol.TryDecodeDisplayNameUpdate(packet.Payload, 0,
+                packet.Payload.Length, out string displayName))
+        {
+            return;
+        }
+        if (string.Equals(participant.DisplayName, displayName, StringComparison.Ordinal))
+        {
+            return;
+        }
+        participant.SetDisplayName(displayName);
+        BroadcastRoster();
     }
 
     private void PollUdp()
@@ -594,6 +614,11 @@ public sealed class NetworkRoomHost : IDisposable
                 if (packet.Type == NetMessageId.AppearanceDetail)
                 {
                     HandleAppearanceDetail(participant, packet);
+                    continue;
+                }
+                if (packet.Type == NetMessageId.DisplayNameUpdate)
+                {
+                    HandleDisplayNameUpdate(participant, packet);
                     continue;
                 }
                 PacketReceived?.Invoke(participant, packet);

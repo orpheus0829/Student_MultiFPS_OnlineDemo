@@ -218,7 +218,8 @@ public sealed class NetworkRoomClient : IDisposable
             _appVersion,
             _playerName,
             _modelId,
-            _clientNonce);
+            _clientNonce,
+            AccountDataService.Current.AvatarId);
         Send(NetMessageId.Hello, NetProtocol.EncodeHello(hello));
     }
 

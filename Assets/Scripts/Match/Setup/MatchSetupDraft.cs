@@ -11,6 +11,7 @@ public sealed class MatchSetupDraft
         public bool IsAI;
         public bool IsLocalPlayer;
         public string ModelId;
+        public string AvatarId;
         public AIDifficulty Difficulty;
         public PlayerLoadoutSnapshot Loadout;
     }

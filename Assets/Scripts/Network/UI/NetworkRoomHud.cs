@@ -187,17 +187,17 @@ public sealed class NetworkRoomHud : MonoBehaviour
             bool isLocal = string.Equals(entry.ParticipantId,
                 _manager.LocalParticipantId, StringComparison.Ordinal);
             row.Bind(entry.ParticipantId, entry.DisplayName, entry.IsHost, isLocal,
-                entry.LatencyMs, ResolvePortrait(entry.ModelId));
+                entry.LatencyMs, ResolvePortrait(entry.AvatarId, entry.ModelId));
         }
     }
 
-    private Sprite ResolvePortrait(string modelId)
+    private Sprite ResolvePortrait(string avatarId, string modelId)
     {
-        if (_catalog == null || string.IsNullOrWhiteSpace(modelId))
+        if (_catalog == null)
         {
             return null;
         }
-        string resourceId = _catalog.FindCharacterResourceId(modelId);
+        string resourceId = _catalog.FindResourceId(avatarId, modelId);
         if (string.IsNullOrWhiteSpace(resourceId))
         {
             return null;

@@ -2,8 +2,6 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.IO;
-using System.Runtime.InteropServices;
-using System.Text;
 using System.Threading.Tasks;
 using TMPro;
 using UnityEngine;
@@ -95,6 +93,10 @@ public sealed class MyProfileMenuUI : MonoBehaviour
     private CareerProfilePageView _careerProfileView;
     private Coroutine _avatarImportRoutine;
     private bool _avatarImportPending;
+    private GameObject _avatarPickerRoot;
+    private TMP_InputField _avatarPathInput;
+    private TMP_Text _avatarPickerHint;
+    private RectTransform _avatarListContent;
 
     public bool IsOpen { get { return _isOpen; } }
     public Task LoadingTask { get { return _loadingTask; } }
@@ -225,6 +227,7 @@ public sealed class MyProfileMenuUI : MonoBehaviour
             return;
         }
         _isOpen = false;
+        CloseManagedAvatarPicker();
         StopAvatarImport();
         _openVersion++;
         _detailVersion++;
@@ -764,6 +767,7 @@ public sealed class MyProfileMenuUI : MonoBehaviour
         RefreshAvatarSelection();
         RefreshProfile();
         SetText(_avatarStatusText, string.Empty);
+        NetworkAppearanceSync.NotifyProfileChanged();
     }
 
     private void ImportAvatar()
@@ -776,13 +780,14 @@ public sealed class MyProfileMenuUI : MonoBehaviour
         _avatarImportPending = true;
         Coroutine routine = StartCoroutine(ImportAvatarFromAndroidPicker());
         _avatarImportRoutine = _avatarImportPending ? routine : null;
-#else
-        string sourcePath = OpenAvatarFilePicker();
-        if (string.IsNullOrWhiteSpace(sourcePath))
+#elif UNITY_EDITOR
+        string sourcePath = UnityEditor.EditorUtility.OpenFilePanel("选择头像", string.Empty, "png,jpg,jpeg");
+        if (!string.IsNullOrWhiteSpace(sourcePath))
         {
-            return;
+            ApplyImportedAvatar(sourcePath);
         }
-        ApplyImportedAvatar(sourcePath);
+#else
+        OpenManagedAvatarPicker();
 #endif
     }
 
@@ -878,6 +883,7 @@ public sealed class MyProfileMenuUI : MonoBehaviour
             }
             RefreshAvatarSelection();
             SetSprite(_profileAvatar, importedSprite);
+            NetworkAppearanceSync.NotifyProfileChanged();
         }
         catch (Exception exception)
         {
@@ -1116,60 +1122,210 @@ public sealed class MyProfileMenuUI : MonoBehaviour
             ? null : PlayerAvatarLocalImage.LoadImportedAvatar(_account.AccountId);
     }
 
-    private static string OpenAvatarFilePicker()
+    private void OpenManagedAvatarPicker()
     {
-#if UNITY_EDITOR
-        return UnityEditor.EditorUtility.OpenFilePanel("选择头像", string.Empty, "png,jpg,jpeg");
-#elif UNITY_STANDALONE_WIN
-        OpenFileName dialog = new OpenFileName
+        if (_avatarPickerRoot)
         {
-            StructSize = Marshal.SizeOf(typeof(OpenFileName)),
-            Filter = "图片文件\0*.png;*.jpg;*.jpeg\0PNG\0*.png\0JPEG\0*.jpg;*.jpeg\0\0",
-            File = new StringBuilder(32768),
-            MaxFile = 32768,
-            Title = "选择头像",
-            Flags = 0x00080000 | 0x00001000 | 0x00000800
-        };
-        return GetOpenFileNameW(ref dialog) ? dialog.File.ToString() : string.Empty;
-#else
-        return string.Empty;
-#endif
+            Destroy(_avatarPickerRoot);
+        }
+        GameObject root = new GameObject("本地头像选择界面",
+            typeof(RectTransform), typeof(Image));
+        root.transform.SetParent(transform, false);
+        RectTransform rootRect = root.GetComponent<RectTransform>();
+        rootRect.anchorMin = Vector2.zero;
+        rootRect.anchorMax = Vector2.one;
+        rootRect.offsetMin = Vector2.zero;
+        rootRect.offsetMax = Vector2.zero;
+        Image background = root.GetComponent<Image>();
+        background.color = new Color32(12, 14, 20, 235);
+        _avatarPickerRoot = root;
+
+        TMP_Text title = CreatePickerText(root.transform, "标题", "选择本地头像图片",
+            30f, new Vector2(0.5f, 1f), new Vector2(0f, -48f), new Vector2(700f, 48f));
+        title.alignment = TextAlignmentOptions.Center;
+
+        TMP_InputField pathInput = CreatePickerInput(root.transform,
+            new Vector2(0.5f, 1f), new Vector2(0f, -110f), new Vector2(760f, 52f));
+        _avatarPathInput = pathInput;
+
+        Button confirm = CreatePickerButton(root.transform, "确认导入",
+            new Vector2(0.5f, 1f), new Vector2(-110f, -178f), new Vector2(210f, 50f));
+        confirm.onClick.AddListener(HandleAvatarPickerConfirm);
+
+        Button cancel = CreatePickerButton(root.transform, "取消",
+            new Vector2(0.5f, 1f), new Vector2(110f, -178f), new Vector2(210f, 50f));
+        cancel.onClick.AddListener(CloseManagedAvatarPicker);
+
+        _avatarPickerHint = CreatePickerText(root.transform, "提示", string.Empty,
+            20f, new Vector2(0.5f, 1f), new Vector2(0f, -226f), new Vector2(800f, 40f));
+        _avatarPickerHint.alignment = TextAlignmentOptions.Center;
+
+        GameObject listObject = new GameObject("头像文件列表", typeof(RectTransform), typeof(Image));
+        listObject.transform.SetParent(root.transform, false);
+        RectTransform listRect = listObject.GetComponent<RectTransform>();
+        listRect.anchorMin = new Vector2(0.5f, 0f);
+        listRect.anchorMax = new Vector2(0.5f, 0f);
+        listRect.pivot = new Vector2(0.5f, 0f);
+        listRect.anchoredPosition = new Vector2(0f, 40f);
+        listRect.sizeDelta = new Vector2(800f, 420f);
+        listObject.GetComponent<Image>().color = new Color32(28, 32, 42, 240);
+        ScrollRect scroll = listObject.AddComponent<ScrollRect>();
+        scroll.horizontal = false;
+        scroll.vertical = true;
+        GameObject content = new GameObject("内容", typeof(RectTransform), typeof(VerticalLayoutGroup));
+        content.transform.SetParent(listObject.transform, false);
+        RectTransform contentRect = content.GetComponent<RectTransform>();
+        contentRect.anchorMin = new Vector2(0f, 1f);
+        contentRect.anchorMax = new Vector2(1f, 1f);
+        contentRect.pivot = new Vector2(0.5f, 1f);
+        contentRect.offsetMin = new Vector2(0f, 0f);
+        contentRect.offsetMax = new Vector2(0f, 0f);
+        VerticalLayoutGroup layout = content.GetComponent<VerticalLayoutGroup>();
+        layout.childControlHeight = true;
+        layout.childForceExpandHeight = false;
+        layout.spacing = 4f;
+        layout.padding = new RectOffset(8, 8, 8, 8);
+        scroll.content = contentRect;
+        _avatarListContent = contentRect;
+
+        List<string> candidates = new List<string>();
+        CollectAvatarCandidates(Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), candidates);
+        CollectAvatarCandidates(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), candidates);
+        CollectAvatarCandidates(Application.persistentDataPath, candidates);
+        if (candidates.Count == 0 && _avatarPickerHint)
+        {
+            _avatarPickerHint.text = "未找到常用目录中的图片，可直接粘贴图片完整路径后确认";
+        }
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            string path = candidates[i];
+            Button row = CreatePickerButton(contentRect, Path.GetFileName(path),
+                new Vector2(0.5f, 1f), Vector2.zero, new Vector2(760f, 44f));
+            AvatarCandidateButton candidate = row.gameObject.AddComponent<AvatarCandidateButton>();
+            candidate.Path = path;
+            candidate.Selected = SetManagedAvatarPath;
+            row.onClick.AddListener(candidate.HandleClick);
+        }
     }
 
-#if UNITY_STANDALONE_WIN && !UNITY_EDITOR
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
-    private struct OpenFileName
+    private void SetManagedAvatarPath(string path)
     {
-        public int StructSize;
-        public IntPtr Owner;
-        public IntPtr Instance;
-        [MarshalAs(UnmanagedType.LPWStr)] public string Filter;
-        public IntPtr CustomFilter;
-        public uint MaxCustomFilter;
-        public uint FilterIndex;
-        [MarshalAs(UnmanagedType.LPWStr)] public StringBuilder File;
-        public uint MaxFile;
-        [MarshalAs(UnmanagedType.LPWStr)] public StringBuilder FileTitle;
-        public uint MaxFileTitle;
-        [MarshalAs(UnmanagedType.LPWStr)] public string InitialDirectory;
-        [MarshalAs(UnmanagedType.LPWStr)] public string Title;
-        public uint Flags;
-        public ushort FileOffset;
-        public ushort FileExtension;
-        [MarshalAs(UnmanagedType.LPWStr)] public string DefaultExtension;
-        public IntPtr CustomData;
-        public IntPtr Hook;
-        [MarshalAs(UnmanagedType.LPWStr)] public string TemplateName;
-        public IntPtr Reserved;
-        public uint ReservedValue;
-        public uint FlagsExtended;
+        if (_avatarPathInput) _avatarPathInput.text = path;
     }
 
-    [DllImport("comdlg32.dll", EntryPoint = "GetOpenFileNameW", CharSet = CharSet.Unicode,
-        SetLastError = true)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetOpenFileNameW(ref OpenFileName dialog);
-#endif
+    private void HandleAvatarPickerConfirm()
+    {
+        string path = _avatarPathInput ? _avatarPathInput.text.Trim() : string.Empty;
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            if (_avatarPickerHint) _avatarPickerHint.text = "请输入或选择图片路径";
+            return;
+        }
+        if (!File.Exists(path))
+        {
+            if (_avatarPickerHint) _avatarPickerHint.text = "文件不存在，请检查路径";
+            return;
+        }
+        CloseManagedAvatarPicker();
+        ApplyImportedAvatar(path);
+    }
+
+    private void CloseManagedAvatarPicker()
+    {
+        if (_avatarPickerRoot)
+        {
+            Destroy(_avatarPickerRoot);
+            _avatarPickerRoot = null;
+        }
+        _avatarPathInput = null;
+        _avatarPickerHint = null;
+        _avatarListContent = null;
+    }
+
+    private static void CollectAvatarCandidates(string directory, List<string> result)
+    {
+        if (string.IsNullOrWhiteSpace(directory) || !Directory.Exists(directory))
+        {
+            return;
+        }
+        try
+        {
+            string[] files = Directory.GetFiles(directory);
+            for (int i = 0; i < files.Length && result.Count < 60; i++)
+            {
+                string extension = Path.GetExtension(files[i]);
+                if (string.Equals(extension, ".png", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(extension, ".jpg", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(extension, ".jpeg", StringComparison.OrdinalIgnoreCase))
+                {
+                    result.Add(files[i]);
+                }
+            }
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    private static TMP_Text CreatePickerText(Transform parent, string name, string text,
+        float fontSize, Vector2 anchor, Vector2 position, Vector2 size)
+    {
+        GameObject item = new GameObject(name, typeof(RectTransform), typeof(TextMeshProUGUI));
+        item.transform.SetParent(parent, false);
+        RectTransform rect = item.GetComponent<RectTransform>();
+        rect.anchorMin = anchor;
+        rect.anchorMax = anchor;
+        rect.anchoredPosition = position;
+        rect.sizeDelta = size;
+        TMP_Text label = item.GetComponent<TextMeshProUGUI>();
+        label.text = text;
+        if (TMP_Settings.defaultFontAsset)
+        {
+            label.font = TMP_Settings.defaultFontAsset;
+        }
+        label.fontSize = fontSize;
+        label.color = Color.white;
+        label.raycastTarget = false;
+        return label;
+    }
+
+    private static TMP_InputField CreatePickerInput(Transform parent, Vector2 anchor,
+        Vector2 position, Vector2 size)
+    {
+        GameObject item = new GameObject("图片路径", typeof(RectTransform), typeof(Image),
+            typeof(TMP_InputField));
+        item.transform.SetParent(parent, false);
+        RectTransform rect = item.GetComponent<RectTransform>();
+        rect.anchorMin = anchor;
+        rect.anchorMax = anchor;
+        rect.anchoredPosition = position;
+        rect.sizeDelta = size;
+        item.GetComponent<Image>().color = new Color32(36, 40, 50, 255);
+        TMP_InputField input = item.GetComponent<TMP_InputField>();
+        input.textComponent = CreatePickerText(item.transform, "文本", string.Empty,
+            20f, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(720f, 44f));
+        input.textComponent.alignment = TextAlignmentOptions.Left;
+        input.textComponent.rectTransform.offsetMin = new Vector2(14f, 0f);
+        input.textComponent.rectTransform.offsetMax = new Vector2(-14f, 0f);
+        return input;
+    }
+
+    private static Button CreatePickerButton(Transform parent, string label,
+        Vector2 anchor, Vector2 position, Vector2 size)
+    {
+        GameObject item = new GameObject(label, typeof(RectTransform), typeof(Image), typeof(Button));
+        item.transform.SetParent(parent, false);
+        RectTransform rect = item.GetComponent<RectTransform>();
+        rect.anchorMin = anchor;
+        rect.anchorMax = anchor;
+        rect.anchoredPosition = position;
+        rect.sizeDelta = size;
+        item.GetComponent<Image>().color = new Color32(62, 68, 82, 255);
+        TMP_Text text = CreatePickerText(item.transform, "文字", label,
+            22f, new Vector2(0.5f, 0.5f), Vector2.zero, size);
+        text.alignment = TextAlignmentOptions.Center;
+        return item.GetComponent<Button>();
+    }
 
     private void RefreshAvatarSelection()
     {
@@ -1770,6 +1926,20 @@ public sealed class MyProfileMenuUI : MonoBehaviour
         _replayCards.Clear();
         _replayRecords.Clear();
         ResetReplayPage();
+    }
+
+    private sealed class AvatarCandidateButton : MonoBehaviour
+    {
+        public string Path;
+        public Action<string> Selected;
+
+        public void HandleClick()
+        {
+            if (Selected != null)
+            {
+                Selected(Path);
+            }
+        }
     }
 
 }

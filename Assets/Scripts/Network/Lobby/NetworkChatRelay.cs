@@ -20,6 +20,8 @@ public sealed class NetworkChatRelay : MonoBehaviour
         _manager.HostPacketReceived += HandleHostPacketReceived;
         _manager.ClientPacketReceived += HandleClientPacketReceived;
         _manager.JoinedRoom += HandleJoinedRoom;
+        _manager.ParticipantJoined += HandleParticipantJoined;
+        _manager.ParticipantRemoved += HandleParticipantRemoved;
         _manager.Disconnected += HandleDisconnected;
     }
 
@@ -32,6 +34,8 @@ public sealed class NetworkChatRelay : MonoBehaviour
         _manager.HostPacketReceived -= HandleHostPacketReceived;
         _manager.ClientPacketReceived -= HandleClientPacketReceived;
         _manager.JoinedRoom -= HandleJoinedRoom;
+        _manager.ParticipantJoined -= HandleParticipantJoined;
+        _manager.ParticipantRemoved -= HandleParticipantRemoved;
         _manager.Disconnected -= HandleDisconnected;
         _manager = null;
     }
@@ -144,6 +148,36 @@ public sealed class NetworkChatRelay : MonoBehaviour
         {
             LocalChatService.PublishNotice(LobbyContext, "已进入房间：" + _manager.RoomName);
         }
+    }
+
+    private void HandleParticipantJoined(NetworkParticipant participant)
+    {
+        if (participant == null || _manager == null || !_manager.IsHost)
+        {
+            return;
+        }
+        PublishNoticeToRoom(participant.DisplayName + " 加入了房间");
+    }
+
+    private void HandleParticipantRemoved(NetworkParticipant participant,
+        NetDisconnectReason reason)
+    {
+        if (participant == null || _manager == null || !_manager.IsHost)
+        {
+            return;
+        }
+        PublishNoticeToRoom(participant.DisplayName + " 离开了房间");
+    }
+
+    private void PublishNoticeToRoom(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text) || _manager == null)
+        {
+            return;
+        }
+        NetChatMessage message = new NetChatMessage(string.Empty, string.Empty,
+            text.Trim(), (byte)ChatChannel.Notice, -1, Time.unscaledTime);
+        Publish(LobbyContext, message);
     }
 
     private void HandleDisconnected(NetDisconnectReason reason)

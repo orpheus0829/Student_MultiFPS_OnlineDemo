@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityEngine;
 
 public static class NetworkAppearanceSync
@@ -25,6 +26,33 @@ public static class NetworkAppearanceSync
             NetProtocol.EncodeAppearanceUpdate(modelId));
     }
 
+    public static bool TryReportDisplayName()
+    {
+        NetworkMgr mgr = NetworkMgr.Existing;
+        if (mgr == null || mgr.Role == NetworkRole.Offline ||
+            !mgr.IsInRoomLobby || string.IsNullOrWhiteSpace(mgr.LocalParticipantId))
+        {
+            return false;
+        }
+        string name = LocalPlayerNameService.CurrentName;
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            return false;
+        }
+        IReadOnlyList<NetParticipantEntry> roster = mgr.Roster;
+        for (int i = 0; i < roster.Count; i++)
+        {
+            NetParticipantEntry entry = roster[i];
+            if (entry != null &&
+                string.Equals(entry.ParticipantId, mgr.LocalParticipantId, StringComparison.Ordinal) &&
+                string.Equals(entry.DisplayName, name.Trim(), StringComparison.Ordinal))
+            {
+                return false;
+            }
+        }
+        return mgr.UpdateDisplayName(name);
+    }
+
     public static bool TryReportDetail()
     {
         NetworkMgr mgr = NetworkMgr.Existing;
@@ -48,6 +76,7 @@ public static class NetworkAppearanceSync
         _lastSignature = signature;
         if (mgr.IsHost)
         {
+            mgr.UpdateHostAvatarId(detail.AvatarId);
             NetworkAppearanceRelay.ApplyLocal(detail);
             mgr.BroadcastToParticipants(NetMessageId.AppearanceDetail, payload);
             return true;
@@ -76,7 +105,15 @@ public static class NetworkAppearanceSync
             modelId,
             AccountDataService.Current.GloveSkinResourceId,
             accessories,
-            loadout);
+            loadout,
+            AccountDataService.Current.AvatarId);
+    }
+
+    public static void NotifyProfileChanged()
+    {
+        Reset();
+        TryReportDisplayName();
+        TryReportDetail();
     }
 
     public static void Reset()

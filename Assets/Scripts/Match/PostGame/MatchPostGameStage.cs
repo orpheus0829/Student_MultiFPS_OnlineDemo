@@ -14,7 +14,7 @@ public sealed class MatchPostGameStage : MonoBehaviour
     private const string RifleIdleState = "Rifle_Idle_GunDown";
     private const string Kar98kResourceId = "weapon.kar98k.data";
     private const float ReplayWhiteFadeDuration = 0.65f;
-    private const float NetworkReplayWaitTimeout = 10f;
+    private const float NetworkReplayWaitTimeout = 20f;
 
     [Header("胜利队伍展示")]
     [SerializeField, InspectorName("胜利展示根节点")] private GameObject _victoryRoot;

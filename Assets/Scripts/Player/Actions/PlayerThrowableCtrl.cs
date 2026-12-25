@@ -345,7 +345,7 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
     {
         if (dead)
         {
-            FinishThrow();
+            FinishThrow(false, true);
             return;
         }
         if (!_presentation || !_presentation.IsActive || !_animation)
@@ -1266,7 +1266,7 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
         HideTrajectoryPreview();
         if (_remoteDriven)
         {
-            FinishThrow();
+            FinishThrow(false, true);
             return;
         }
         if (!_isThrowing)
@@ -1367,14 +1367,14 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
             _resourceMgr.ReleaseInstance(_projectile);
         }
         _projectile = null;
-        FinishThrow();
+        FinishThrow(false, true);
         if (restoreWeapon && _inventory && !_inventory.IsSwitching)
         {
             _inventory.TryEquipPrimaryOrSidearm();
         }
     }
 
-    private void FinishThrow(bool playEquip = false)
+    private void FinishThrow(bool playEquip = false, bool canceled = false)
     {
         _throwInputHeld = false;
         HideTrajectoryPreview();
@@ -1384,7 +1384,7 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
         }
         _version++;
         _isThrowing = false;
-        if (!_remoteDriven && !GameplaySimulation.IsReplay(this))
+        if (canceled && !_remoteDriven && !GameplaySimulation.IsReplay(this))
         {
             NetRoomFxTransport.Publish(NetRoomFxKind.ThrowCancel, this,
                 transform.position, transform.forward);

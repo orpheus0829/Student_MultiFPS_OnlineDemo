@@ -28,6 +28,7 @@ public class PlayerActionCtrl : MonoBehaviour
     private bool _wasAirborne;
     private bool _isPunching;
     private PlayerThrowableStatusCtrl _throwableStatus;
+    private PlayerControlAuthorityCtrl _authority;
 
     public event Action<PlayerInputCommand> CommandReceived;
     public event Action<bool> OperationLockChanged;
@@ -105,6 +106,7 @@ public class PlayerActionCtrl : MonoBehaviour
     private void Awake()
     {
         TryGetComponent(out _throwableStatus);
+        TryGetComponent(out _authority);
         if (!_moveCtrl)
         {
             TryGetComponent(out _moveCtrl);
@@ -264,6 +266,10 @@ public class PlayerActionCtrl : MonoBehaviour
 
     public void Receive(PlayerInputCommand command)
     {
+        if (IsClientMirrorLocal() && command.Action != GJInputAction.Aim)
+        {
+            return;
+        }
         if (command.Action == GJInputAction.Interact)
         {
             CommandReceived?.Invoke(command);
@@ -915,6 +921,22 @@ public class PlayerActionCtrl : MonoBehaviour
         {
             _cameraMotionCtrl.PlayLandingFeedback();
         }
+    }
+
+    private bool IsClientMirrorLocal()
+    {
+        NetworkMgr network = NetworkMgr.Existing;
+        if (network == null || !network.IsClient ||
+            network.State != NetworkState.InMatch)
+        {
+            return false;
+        }
+        MatchManager match = MatchManager.Current;
+        if (match == null || !match.IsNetworkMirror)
+        {
+            return false;
+        }
+        return _authority && _authority.IsLocallyControlled;
     }
 
 }

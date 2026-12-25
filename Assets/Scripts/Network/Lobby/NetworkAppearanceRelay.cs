@@ -35,6 +35,7 @@ public sealed class NetworkAppearanceRelay : MonoBehaviour
             return;
         }
         _nextReport = Time.unscaledTime + NetConstants.AppearanceReportInterval;
+        NetworkAppearanceSync.TryReportDisplayName();
         NetworkAppearanceSync.TryReportDetail();
     }
 
@@ -54,7 +55,8 @@ public sealed class NetworkAppearanceRelay : MonoBehaviour
 
     private void HandleStateChanged(NetworkState previous, NetworkState current)
     {
-        if (current != NetworkState.Hosting && current != NetworkState.Lobby)
+        if (current == NetworkState.Hosting || current == NetworkState.Lobby ||
+            current == NetworkState.Offline || current == NetworkState.Disconnected)
         {
             NetworkAppearanceSync.Reset();
         }

@@ -72,9 +72,9 @@ public sealed class PlayerControlAuthorityApplier : MonoBehaviour
         }
         else if (local && clientMirror)
         {
-            if (_action) _action.enabled = false;
+            if (_action) _action.enabled = true;
             if (_move) _move.enabled = true;
-            if (_aim) _aim.enabled = false;
+            if (_aim) _aim.enabled = true;
             if (_combat) _combat.enabled = true;
             if (_weaponAction) _weaponAction.enabled = true;
         }
@@ -85,6 +85,7 @@ public sealed class PlayerControlAuthorityApplier : MonoBehaviour
         else if (!clientMirror)
         {
             SetSimulationEnabled(true);
+            if (_throwable) _throwable.SetRemoteDriven(false);
         }
         else
         {
@@ -100,6 +101,11 @@ public sealed class PlayerControlAuthorityApplier : MonoBehaviour
             {
                 _combat.enabled = true;
                 _combat.SetRemoteDriven(true);
+            }
+            if (_throwable)
+            {
+                _throwable.enabled = true;
+                _throwable.SetRemoteDriven(true);
             }
         }
 

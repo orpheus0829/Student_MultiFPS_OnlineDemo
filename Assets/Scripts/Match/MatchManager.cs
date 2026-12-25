@@ -100,6 +100,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
     private bool _networkMirror;
     private bool _networkResultApplied;
     private float _networkRoundTimeRemaining;
+    private float _networkPreparationProgress;
     private MatchHistoryRecord _networkResultRecord;
     private byte _networkBombState = 255;
     private byte _networkBombCarrierSlot = 255;
@@ -389,7 +390,11 @@ public sealed class MatchManager : BaseMgr<MatchManager>
     public bool IsNetworkMirror { get { return _networkMirror; } }
     public float PreparationProgress
     {
-        get { return _matchPrewarm != null ? _matchPrewarm.Progress01 : 0f; }
+        get
+        {
+            return _networkMirror ? _networkPreparationProgress :
+                _matchPrewarm != null ? _matchPrewarm.Progress01 : 0f;
+        }
     }
 
     public void ApplyNetworkSnapshot(NetSnapshotMessage snapshot)
@@ -399,6 +404,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
             return;
         }
         _networkRoundTimeRemaining = Mathf.Max(0f, snapshot.RoundTimeRemaining);
+        _networkPreparationProgress = Mathf.Clamp01(snapshot.PreparationProgress);
         _roundIndex = snapshot.RoundIndex;
         for (int i = 0; i < snapshot.Teams.Count; i++)
         {
@@ -420,9 +426,14 @@ public sealed class MatchManager : BaseMgr<MatchManager>
             bool isAlive = (entity.Flags & 1) != 0;
             participant.ApplyNetworkStats(entity.Kills, entity.Deaths,
                 entity.Assists, entity.Score);
-            if (participant.Health)
+            CharacterHealth health = participant.Health;
+            if (!health && participant.Info)
             {
-                participant.Health.ApplyNetworkHealth(entity.Health);
+                participant.Info.TryGetComponent(out health);
+            }
+            if (health)
+            {
+                health.ApplyNetworkHealth(entity.Health);
             }
             participant.ApplyNetworkAliveState(isAlive);
             PlayerLifeCtrl life = null;
@@ -467,6 +478,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         _networkBombState = 255;
         _networkBombCarrierSlot = 255;
         _networkRoundTimeRemaining = 0f;
+        _networkPreparationProgress = 0f;
         _config = config;
         _historyAccountId = AccountDataService.ActiveAccountId;
         _replayModeAllowsHighlight = false;
@@ -498,6 +510,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         _networkResultApplied = true;
         _localMatchSettled = true;
         _networkRoundTimeRemaining = 0f;
+        _networkPreparationProgress = 0f;
         for (int i = 0; i < result.Teams.Count; i++)
         {
             NetTeamSnapshot team = result.Teams[i];

@@ -86,6 +86,14 @@ public sealed class CombatFeedbackCtrl : MonoBehaviour
         }
     }
 
+    private void Update()
+    {
+        if (_match == null)
+        {
+            BindMatch();
+        }
+    }
+
     private void Start()
     {
         PlayerRequiredEnvironmentCtrl environment =
@@ -407,7 +415,7 @@ public sealed class CombatFeedbackCtrl : MonoBehaviour
 
     private void BindMatch()
     {
-        MatchManager manager = MatchManager.Current;
+        MatchManager manager = MatchManager.Instance;
         if (_match == manager) return;
         UnbindMatch();
         _match = manager;

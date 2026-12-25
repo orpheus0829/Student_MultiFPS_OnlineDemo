@@ -14,8 +14,10 @@ public sealed class NetworkKickController : MonoBehaviour
     private GameplayModalSession _modal;
     private NetworkConfirmDialog _dialog;
     private GameObject _player;
+    private LobbyPlayerInputCtrl _lobbyInput;
     private string _pendingId = string.Empty;
     private string _pendingName = string.Empty;
+    private int _lastHandledFrame = -1;
     private bool _open;
 
     public bool IsPanelOpen { get { return _open; } }
@@ -28,6 +30,11 @@ public sealed class NetworkKickController : MonoBehaviour
 
     private void OnDisable()
     {
+        if (_lobbyInput)
+        {
+            _lobbyInput.CommandIssued -= HandleLobbyCommand;
+            _lobbyInput = null;
+        }
         ClosePanel();
         CloseDialog();
         Active = null;
@@ -44,6 +51,7 @@ public sealed class NetworkKickController : MonoBehaviour
 
     private void Update()
     {
+        TryBindLobbyInput();
         if (!CanOpenPanel())
         {
             if (_open || _dialog)
@@ -58,6 +66,56 @@ public sealed class NetworkKickController : MonoBehaviour
         {
             return;
         }
+        HandleScoreboardPressed();
+    }
+
+    private void TryBindLobbyInput()
+    {
+        if (!LocalPlayerLocator.TryGet(out GameObject player))
+        {
+            if (_lobbyInput)
+            {
+                _lobbyInput.CommandIssued -= HandleLobbyCommand;
+                _lobbyInput = null;
+            }
+            return;
+        }
+        LobbyPlayerInputCtrl input = player.GetComponent<LobbyPlayerInputCtrl>();
+        if (input == _lobbyInput)
+        {
+            return;
+        }
+        if (_lobbyInput)
+        {
+            _lobbyInput.CommandIssued -= HandleLobbyCommand;
+        }
+        _lobbyInput = input;
+        if (_lobbyInput)
+        {
+            _lobbyInput.CommandIssued += HandleLobbyCommand;
+        }
+    }
+
+    private void HandleLobbyCommand(PlayerInputCommand command)
+    {
+        if (command.Action != GJInputAction.Scoreboard ||
+            !CanOpenPanel() || _open)
+        {
+            return;
+        }
+        if (command.Phase == PlayerInputPhase.Started)
+        {
+            HandleScoreboardPressed();
+        }
+    }
+
+    private void HandleScoreboardPressed()
+    {
+        if (_lastHandledFrame == Time.frameCount)
+        {
+            return;
+        }
+        _lastHandledFrame = Time.frameCount;
         ScoreboardUI scoreboard = FindFirstObjectByType<ScoreboardUI>();
         if (scoreboard)
         {

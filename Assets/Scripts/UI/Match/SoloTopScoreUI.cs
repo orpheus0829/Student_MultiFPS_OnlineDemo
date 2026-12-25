@@ -58,6 +58,7 @@ public sealed class SoloTopScoreUI : MonoBehaviour
     [SerializeField] private TMP_Text _modeName;
     [SerializeField] private TMP_Text _targetScore;
     [SerializeField] private TMP_Text _unrankedLocalScore;
+    [SerializeField] private TMP_Text _countdownText;
     [SerializeField] private SoloTopScoreEntryUI[] _entries;
 
     private readonly List<MatchParticipant> _ranking = new List<MatchParticipant>();
@@ -67,8 +68,36 @@ public sealed class SoloTopScoreUI : MonoBehaviour
     private ResourceScope _resourceScope;
     private int _loadVersion;
 
+    private void Awake()
+    {
+        EnsureCountdownText();
+    }
+
+    private void EnsureCountdownText()
+    {
+        if (_countdownText) return;
+        GameObject root = new GameObject("个人战倒计时",
+            typeof(RectTransform), typeof(TextMeshProUGUI));
+        root.transform.SetParent(transform, false);
+        RectTransform rect = root.GetComponent<RectTransform>();
+        rect.anchorMin = new Vector2(0.5f, 1f);
+        rect.anchorMax = new Vector2(0.5f, 1f);
+        rect.pivot = new Vector2(0.5f, 1f);
+        rect.anchoredPosition = new Vector2(0f, -10f);
+        rect.sizeDelta = new Vector2(220f, 48f);
+        _countdownText = root.GetComponent<TextMeshProUGUI>();
+        _countdownText.font = _modeName && _modeName.font
+            ? _modeName.font : TMP_Settings.defaultFontAsset;
+        _countdownText.fontSize = 34f;
+        _countdownText.fontStyle = FontStyles.Bold;
+        _countdownText.alignment = TextAlignmentOptions.Center;
+        _countdownText.color = Color.white;
+        _countdownText.raycastTarget = false;
+    }
+
     private void OnEnable()
     {
+        EnsureCountdownText();
         _loadVersion++;
         _resourceScope = new ResourceScope(ResourceMgr.instance);
         _ = LoadCatalogAsync(_loadVersion);
@@ -95,6 +124,7 @@ public sealed class SoloTopScoreUI : MonoBehaviour
             _targetScore.text = match.Config.Registry.GetInt(
                 "solo.scoreToWin", mode.ScoreToWin > 0 ? mode.ScoreToWin : 30).ToString();
         }
+        RefreshCountdown(match);
 
         _ranking.Clear();
         MatchParticipant local = null;
@@ -144,6 +174,22 @@ public sealed class SoloTopScoreUI : MonoBehaviour
                 _unrankedLocalScore.text = playerName + ":" + local.Kills;
             }
         }
+    }
+
+    private void RefreshCountdown(MatchManager match)
+    {
+        if (!_countdownText) return;
+        bool active = match.State == MatchState.InRound || match.State == MatchState.Countdown ||
+            match.State == MatchState.Preparing;
+        _countdownText.gameObject.SetActive(active);
+        if (!active) return;
+        int seconds = Mathf.Max(0, Mathf.CeilToInt(match.State == MatchState.Preparing
+            ? match.Config.Registry.GetFloat("solo.roundTimeLimit", match.Config.Mode.RoundTimeLimit)
+            : match.State == MatchState.Countdown
+                ? match.CountdownRemaining : match.RoundTimeRemaining));
+        _countdownText.text = string.Format("{0:00}:{1:00}", seconds / 60, seconds % 60);
+        _countdownText.color = seconds <= 30
+            ? new Color(1f, 0.18f, 0.12f, 1f) : Color.white;
     }
 
     private async Task LoadCatalogAsync(int version)

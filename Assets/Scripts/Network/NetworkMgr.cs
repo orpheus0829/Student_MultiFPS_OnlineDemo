@@ -563,6 +563,53 @@ public sealed class NetworkMgr : BaseMgr<NetworkMgr>
         return true;
     }
 
+    public bool UpdateDisplayName(string displayName)
+    {
+        if (string.IsNullOrWhiteSpace(displayName) ||
+            _role == NetworkRole.Offline || !IsInRoomLobby)
+        {
+            return false;
+        }
+        string normalized = NetProtocol.Limit(displayName.Trim(), NetConstants.MaxNameLength);
+        if (_role == NetworkRole.Host && _host != null)
+        {
+            NetworkParticipant host = _host.FindParticipant(_hostParticipantId);
+            if (host == null || string.Equals(host.DisplayName, normalized, StringComparison.Ordinal))
+            {
+                return false;
+            }
+            host.SetDisplayName(normalized);
+            _host.BroadcastRoster();
+            RefreshHostRoster();
+            RosterChanged?.Invoke();
+            return true;
+        }
+        if (_role == NetworkRole.Client)
+        {
+            return SendToHost(NetMessageId.DisplayNameUpdate,
+                NetProtocol.EncodeDisplayNameUpdate(normalized));
+        }
+        return false;
+    }
+
+    public bool UpdateHostAvatarId(string avatarId)
+    {
+        if (_role != NetworkRole.Host || _host == null || !IsInRoomLobby)
+        {
+            return false;
+        }
+        NetworkParticipant host = _host.FindParticipant(_hostParticipantId);
+        if (host == null || string.Equals(host.AvatarId, avatarId ?? string.Empty, StringComparison.Ordinal))
+        {
+            return false;
+        }
+        host.SetAvatarId(avatarId);
+        _host.BroadcastRoster();
+        RefreshHostRoster();
+        RosterChanged?.Invoke();
+        return true;
+    }
+
     public bool SendToHost(NetMessageId type, byte[] payload)
     {
         if (_role != NetworkRole.Client || _client == null)

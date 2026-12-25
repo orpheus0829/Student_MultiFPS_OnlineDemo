@@ -40,6 +40,7 @@ public static class LocalPlayerNameService
         if (!account.SetNickname(normalized)) return false;
         ApplyToActiveLocalPlayer();
         Changed?.Invoke(normalized);
+        NetworkAppearanceSync.NotifyProfileChanged();
         return true;
     }
 
