@@ -927,7 +927,8 @@ public enum NetDroppedEquipmentKind : byte
     Impact = 2,
     SpawnRequest = 3,
     RemoveRequest = 4,
-    SyncRequest = 5
+    SyncRequest = 5,
+    Pose = 6
 }
 
 public sealed class NetDroppedEquipmentMessage
@@ -1041,6 +1042,17 @@ public sealed class NetDroppedEquipmentMessage
         Scale = scale;
         Velocity = velocity;
         LifetimeSeconds = lifetimeSeconds;
+    }
+
+    public NetDroppedEquipmentMessage(int networkId, Vector3 position, Quaternion rotation, Vector3 scale)
+    {
+        Kind = (byte)NetDroppedEquipmentKind.Pose;
+        NetworkId = networkId;
+        Position = position;
+        Rotation = rotation;
+        Scale = scale;
+        WeaponResourceId = string.Empty;
+        ThrowableResourceId = string.Empty;
     }
 
     public NetDroppedEquipmentMessage(int networkId, Vector3 direction, float impulse, Vector3 hitPoint)
@@ -1460,6 +1472,7 @@ public static class NetProtocol
     private const byte LobbyPoseVaultingFlag = 32;
     private const float LobbyVerticalSpeedRange = 24f;
     private const float LobbyAimPitchRange = 90f;
+    private const int MaxThrowableCountEntries = 8;
 
     private static void WriteLobbyPoseExtension(
         NetWriter writer,
@@ -2440,6 +2453,16 @@ public static class NetProtocol
         return true;
     }
 
+    private static bool IsFinite(float value)
+    {
+        return !float.IsNaN(value) && !float.IsInfinity(value);
+    }
+
+    private static bool IsFiniteVector(Vector3 value)
+    {
+        return IsFinite(value.x) && IsFinite(value.y) && IsFinite(value.z);
+    }
+
     public static byte[] EncodeDroppedEquipment(NetDroppedEquipmentMessage message)
     {
         NetWriter writer = new NetWriter(96);
@@ -2470,6 +2493,15 @@ public static class NetProtocol
             writer.WriteFloat(message.Impulse);
             writer.WriteVector3(message.HitPoint);
         }
+        else if (message.Kind == (byte)NetDroppedEquipmentKind.Pose)
+        {
+            writer.WriteVector3(message.Position);
+            writer.WriteFloat(message.Rotation.x);
+            writer.WriteFloat(message.Rotation.y);
+            writer.WriteFloat(message.Rotation.z);
+            writer.WriteFloat(message.Rotation.w);
+            writer.WriteVector3(message.Scale);
+        }
         return writer.ToArray();
     }
 
@@ -2487,7 +2519,7 @@ public static class NetProtocol
         NetReader reader = new NetReader(data, offset, length);
         byte kind = reader.ReadByte();
         int networkId = reader.ReadInt32();
-        if (reader.Failed || kind > (byte)NetDroppedEquipmentKind.SyncRequest)
+        if (reader.Failed || kind > (byte)NetDroppedEquipmentKind.Pose)
         {
             return false;
         }
@@ -2522,6 +2554,25 @@ public static class NetProtocol
                 return false;
             }
             message = new NetDroppedEquipmentMessage(networkId, direction, impulse, hitPoint);
+            return true;
+        }
+        if (kind == (byte)NetDroppedEquipmentKind.Pose)
+        {
+            Vector3 posePosition = reader.ReadVector3();
+            float poseRotationX = reader.ReadFloat();
+            float poseRotationY = reader.ReadFloat();
+            float poseRotationZ = reader.ReadFloat();
+            float poseRotationW = reader.ReadFloat();
+            Vector3 poseScale = reader.ReadVector3();
+            if (reader.Failed || !IsFiniteVector(posePosition) || !IsFiniteVector(poseScale) ||
+                !IsFinite(poseRotationX) || !IsFinite(poseRotationY) ||
+                !IsFinite(poseRotationZ) || !IsFinite(poseRotationW) ||
+                poseScale.x <= 0f || poseScale.y <= 0f || poseScale.z <= 0f)
+            {
+                return false;
+            }
+            message = new NetDroppedEquipmentMessage(networkId, posePosition,
+                new Quaternion(poseRotationX, poseRotationY, poseRotationZ, poseRotationW), poseScale);
             return true;
         }
         bool isThrowable = reader.ReadBool();
@@ -2892,6 +2943,66 @@ public static class NetProtocol
         }
         message = new NetDamageAppliedMessage(instigatorSlot, targetSlot, bodyPart,
             killReasons, awardedScore, appliedDamage, sourceId, sourceName, sourceIconId, wasKill);
+        return true;
+    }
+
+    public static byte[] EncodeParticipantThrowables(byte slot, int[] tacticalCounts, int[] damageCounts)
+    {
+        NetWriter writer = new NetWriter(64);
+        writer.WriteByte(slot);
+        WriteThrowableCounts(writer, tacticalCounts);
+        WriteThrowableCounts(writer, damageCounts);
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeParticipantThrowables(byte[] data, int offset, int length,
+        out byte slot, out int[] tacticalCounts, out int[] damageCounts)
+    {
+        slot = 0;
+        tacticalCounts = null;
+        damageCounts = null;
+        if (data == null || length < 3)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        slot = reader.ReadByte();
+        if (!ReadThrowableCounts(reader, out tacticalCounts) ||
+            !ReadThrowableCounts(reader, out damageCounts))
+        {
+            return false;
+        }
+        return !reader.Failed;
+    }
+
+    private static void WriteThrowableCounts(NetWriter writer, int[] counts)
+    {
+        int length = counts != null ? Mathf.Min(counts.Length, MaxThrowableCountEntries) : 0;
+        writer.WriteByte((byte)length);
+        for (int i = 0; i < length; i++)
+        {
+            writer.WriteInt32(counts[i]);
+        }
+    }
+
+    private static bool ReadThrowableCounts(NetReader reader, out int[] counts)
+    {
+        counts = null;
+        byte length = reader.ReadByte();
+        if (reader.Failed || length > MaxThrowableCountEntries)
+        {
+            return false;
+        }
+        counts = new int[length];
+        for (int i = 0; i < length; i++)
+        {
+            int value = reader.ReadInt32();
+            if (reader.Failed || value < 0 || value > 99)
+            {
+                return false;
+            }
+            counts[i] = value;
+        }
         return true;
     }
 

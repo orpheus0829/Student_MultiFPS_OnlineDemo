@@ -123,19 +123,19 @@ public sealed class NetworkMatchHost : MonoBehaviour
         {
             return NetLobbyPoseState.Default;
         }
-        PlayerMoveCtrl move = actor.GetComponent<PlayerMoveCtrl>();
+        PlayerMoveCtrl move = actor.GetComponentInChildren<PlayerMoveCtrl>(true);
         if (!move)
         {
             return NetLobbyPoseState.Default;
         }
         float aimPitch = 0f;
-        FirstPersonCameraCtrl camera = actor.GetComponent<FirstPersonCameraCtrl>();
+        FirstPersonCameraCtrl camera = actor.GetComponentInChildren<FirstPersonCameraCtrl>(true);
         if (camera)
         {
-            aimPitch = camera.GetAimAngles().y;
+            aimPitch = -camera.GetAimAngles().y;
         }
         float aimProgress = 0f;
-        PlayerAimCtrl aim = actor.GetComponent<PlayerAimCtrl>();
+        PlayerAimCtrl aim = actor.GetComponentInChildren<PlayerAimCtrl>(true);
         if (aim)
         {
             aimProgress = aim.AimProgress;

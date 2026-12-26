@@ -363,6 +363,7 @@ public sealed class PlayerLifeCtrl : MonoBehaviour
         }
         RestoreControls();
         _isDead = false;
+        _weaponViewCtrl?.SetFirstPersonArmsVisible(true);
         _weaponViewCtrl?.SetWeaponModelsVisible(true);
         if (_animationCtrl && _animationCtrl.FirstPersonView)
         {
@@ -413,12 +414,13 @@ public sealed class PlayerLifeCtrl : MonoBehaviour
             _characterController.enabled = true;
         }
         RestoreControls();
+        _isDead = false;
+        _weaponViewCtrl?.SetFirstPersonArmsVisible(true);
         _weaponViewCtrl?.SetWeaponModelsVisible(true);
         if (_animationCtrl && _animationCtrl.FirstPersonView)
         {
             _animationCtrl.FirstPersonView.gameObject.SetActive(true);
         }
-        _isDead = false;
         Respawned?.Invoke();
         return true;
     }

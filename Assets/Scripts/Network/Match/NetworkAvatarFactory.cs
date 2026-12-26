@@ -84,10 +84,15 @@ public sealed class NetworkAvatarFactory : MonoBehaviour
                 }
                 return;
             }
+            MatchManager match = MatchManager.Instance;
+            if (!match || match.GetParticipantBySlot(slot) == null)
+            {
+                ResourceMgr.instance.ReleaseInstance(instance);
+                return;
+            }
             _spawned.Add(instance);
             _spawnedSlots.Add(slot);
             Configure(instance, participant, _manager.IsHost);
-            MatchManager match = MatchManager.Instance;
             CharacterHealth health = instance.GetComponent<CharacterHealth>();
             if (match && health)
             {
@@ -214,6 +219,34 @@ public sealed class NetworkAvatarFactory : MonoBehaviour
         if (component)
         {
             component.enabled = enabled;
+        }
+    }
+
+    public void RemoveSlot(int slot)
+    {
+        _pending.Remove(slot);
+        NetworkInterpolator interpolator = GetComponent<NetworkInterpolator>();
+        if (interpolator)
+        {
+            interpolator.RemoveTarget((byte)slot);
+        }
+        for (int i = _spawnedSlots.Count - 1; i >= 0; i--)
+        {
+            if (_spawnedSlots[i] != slot)
+            {
+                continue;
+            }
+            GameObject instance = _spawned[i];
+            if (instance && _registry)
+            {
+                _registry.Unregister(slot);
+            }
+            if (instance)
+            {
+                ResourceMgr.instance.ReleaseInstance(instance);
+            }
+            _spawned.RemoveAt(i);
+            _spawnedSlots.RemoveAt(i);
         }
     }
 

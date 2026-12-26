@@ -870,6 +870,10 @@ public sealed class MatchInputReplayRunner : IDisposable
                     if (change.HasBombSlot) actor.Inventory.AddBombSlot();
                     else if (actor.Inventory.HasBombSlot) await actor.Inventory.RemoveBombSlotAsync();
                     await actor.Inventory.InitializeSimulationSelectionAsync(change.CurrentWeaponIndex);
+                    if (change.RespawnLoadout != null)
+                    {
+                        actor.Inventory.RestoreRespawnLoadout(change.RespawnLoadout);
+                    }
                 }
                 break;
             case MatchParticipantChangeKind.Ammo:
@@ -1215,6 +1219,10 @@ public sealed class MatchInputReplayRunner : IDisposable
                 {
                     return;
                 }
+            }
+            if (bootstrap.RespawnLoadout != null)
+            {
+                actor.Inventory.RestoreRespawnLoadout(bootstrap.RespawnLoadout);
             }
             if (bootstrap.HasBombSlot) actor.Inventory.AddBombSlot();
             await actor.Inventory.InitializeSimulationSelectionAsync(bootstrap.CurrentWeaponIndex);

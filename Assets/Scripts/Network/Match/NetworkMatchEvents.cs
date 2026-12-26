@@ -61,6 +61,7 @@ public sealed class NetworkMatchEvents : MonoBehaviour
         _match.MatchFinished += HandleMatchFinished;
         _match.KillAwarded += HandleKillAwarded;
         _match.RoundStateChanged += HandleRoundStateChanged;
+        _match.ParticipantStateChanged += HandleParticipantStateChanged;
         CombatDamage.DamageResolved += HandleDamageResolved;
     }
 
@@ -73,6 +74,7 @@ public sealed class NetworkMatchEvents : MonoBehaviour
         _match.MatchFinished -= HandleMatchFinished;
         _match.KillAwarded -= HandleKillAwarded;
         _match.RoundStateChanged -= HandleRoundStateChanged;
+        _match.ParticipantStateChanged -= HandleParticipantStateChanged;
         CombatDamage.DamageResolved -= HandleDamageResolved;
         _match = null;
     }
@@ -138,6 +140,19 @@ public sealed class NetworkMatchEvents : MonoBehaviour
             NetProtocol.EncodeDamageApplied(message));
     }
 
+    private void HandleParticipantStateChanged(MatchParticipantChange change)
+    {
+        if (_manager == null || !_manager.IsHost || _match == null ||
+            change.Kind != MatchParticipantChangeKind.Throwables || change.Throwables == null ||
+            _manager.State != NetworkState.InMatch)
+        {
+            return;
+        }
+        _manager.BroadcastToParticipants(NetMessageId.ParticipantThrowables,
+            NetProtocol.EncodeParticipantThrowables((byte)change.Slot,
+                change.Throwables.TacticalCounts, change.Throwables.DamageCounts));
+    }
+
     private void HandleRoundStateChanged(MatchState state)
     {
         if (_manager == null || !_manager.IsHost ||
@@ -190,6 +205,14 @@ public sealed class NetworkMatchEvents : MonoBehaviour
                 packet.Payload.Length, out NetDamageAppliedMessage damage))
         {
             match.ApplyNetworkDamage(damage);
+            return;
+        }
+        if (packet.Type == NetMessageId.ParticipantThrowables && match &&
+            NetProtocol.TryDecodeParticipantThrowables(packet.Payload, 0,
+                packet.Payload.Length, out byte throwSlot,
+                out int[] tacticalCounts, out int[] damageCounts))
+        {
+            match.ApplyNetworkThrowables(throwSlot, tacticalCounts, damageCounts);
         }
     }
 

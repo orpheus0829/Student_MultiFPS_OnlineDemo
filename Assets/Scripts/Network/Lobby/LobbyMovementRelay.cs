@@ -406,6 +406,22 @@ public sealed class LobbyMovementRelay : MonoBehaviour
         float aimPitch = 0f;
         PlayerViewEndpoint endpoint = player.GetComponent<PlayerViewEndpoint>();
         Camera viewCamera = endpoint ? endpoint.ViewCamera : null;
+        if (!viewCamera)
+        {
+            LobbyPlayerCameraCtrl lobbyCamera = player.GetComponentInChildren<LobbyPlayerCameraCtrl>(true);
+            if (lobbyCamera)
+            {
+                viewCamera = lobbyCamera.ViewCamera;
+            }
+        }
+        if (!viewCamera)
+        {
+            FirstPersonCameraCtrl firstPersonCamera = player.GetComponentInChildren<FirstPersonCameraCtrl>(true);
+            if (firstPersonCamera)
+            {
+                viewCamera = firstPersonCamera.ViewCamera;
+            }
+        }
         if (viewCamera)
         {
             Vector3 forward = viewCamera.transform.forward;

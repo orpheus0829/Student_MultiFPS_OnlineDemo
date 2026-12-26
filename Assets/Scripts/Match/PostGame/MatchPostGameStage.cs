@@ -964,6 +964,7 @@ public sealed class MatchPostGameStage : MonoBehaviour
             SetReplayFailure("回放初始化失败");
             _replayRunner?.Dispose();
             _replayRunner = null;
+            CleanupVisuals();
             yield break;
         }
         ActivateExclusiveCamera(_replayRunner.ViewCamera);
@@ -1629,6 +1630,8 @@ public sealed class MatchPostGameStage : MonoBehaviour
         _replayChat = null;
         ReleaseReplayPreparation();
         CleanupStageActors();
+        _postMatchPresentationActive = false;
+        RestoreLiveParticipantVisuals();
     }
 
     private void ReleaseReplayPreparation()

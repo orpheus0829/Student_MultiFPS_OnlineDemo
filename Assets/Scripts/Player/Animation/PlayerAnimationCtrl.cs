@@ -34,6 +34,7 @@ public sealed class PlayerAnimationCtrl : MonoBehaviour
     [SerializeField, InspectorName("安比近战刀预制体")] private GameObject _meleeBladePrefab;
 
     private FirstPersonCameraCtrl _cameraCtrl;
+    private PlayerControlAuthorityCtrl _controlAuthority;
     private Transform _firstPersonMeleeRoot;
     private CharacterHealth _health;
     private PlayerThirdPersonGripCtrl _grip;
@@ -191,6 +192,7 @@ public sealed class PlayerAnimationCtrl : MonoBehaviour
         }
         TryGetComponent(out _health);
         TryGetComponent(out _grip);
+        TryGetComponent(out _controlAuthority);
         _cameraCtrl = GetComponentInChildren<FirstPersonCameraCtrl>(true);
         Camera viewCamera = _cameraCtrl
             ? _cameraCtrl.GetComponentInChildren<Camera>(true)
@@ -407,12 +409,17 @@ public sealed class PlayerAnimationCtrl : MonoBehaviour
         }
 
         Transform thirdHand = FindLeftHand(_thirdPersonView, true);
-        _firstPersonMeleeBlade = SpawnBlade(
-            _firstPersonMeleeRoot,
-            melee.FirstPersonStartPosition,
-            melee.FirstPersonStartRotation,
-            melee.FirstPersonStartScale,
-            "FP_BLACK_STICK");
+        bool firstPersonViewer = !_remoteDriven &&
+            (!_controlAuthority || _controlAuthority.IsLocallyControlled);
+        if (firstPersonViewer)
+        {
+            _firstPersonMeleeBlade = SpawnBlade(
+                _firstPersonMeleeRoot,
+                melee.FirstPersonStartPosition,
+                melee.FirstPersonStartRotation,
+                melee.FirstPersonStartScale,
+                "FP_BLACK_STICK");
+        }
         _thirdPersonMeleeBlade = SpawnBlade(
             thirdHand,
             melee.ThirdPersonPosition,

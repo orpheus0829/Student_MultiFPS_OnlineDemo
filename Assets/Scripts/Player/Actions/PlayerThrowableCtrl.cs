@@ -79,6 +79,8 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
     private bool _previewEnabled;
     private float _nextPreviewPreferenceRefresh;
     private float _remoteHoldLimit;
+    private int[] _pendingNetworkTacticalCounts;
+    private int[] _pendingNetworkDamageCounts;
 
     public event Action InventoryChanged;
     public event Action<ThrowableWeaponDefinitionSO, Vector3, Vector3> ProjectileLaunched;
@@ -249,6 +251,8 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
         _resources = null;
         _isPrepared = false;
         _pendingThrow = default;
+        _pendingNetworkTacticalCounts = null;
+        _pendingNetworkDamageCounts = null;
     }
 
     public bool TryThrow(GJInputAction action)
@@ -510,8 +514,26 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
 
     private void ApplyCounts(ThrowableInventoryState state)
     {
-        bool tacticalChanged = SetCounts(_tacticalThrowables, _tacticalCounts, state?.TacticalCounts);
-        bool damageChanged = SetCounts(_damageThrowables, _damageCounts, state?.DamageCounts);
+        ApplyCountArrays(state?.TacticalCounts, state?.DamageCounts);
+    }
+
+    public void ApplyNetworkCounts(int[] tacticalCounts, int[] damageCounts)
+    {
+        if (!_isPrepared)
+        {
+            _pendingNetworkTacticalCounts = tacticalCounts;
+            _pendingNetworkDamageCounts = damageCounts;
+            return;
+        }
+        _pendingNetworkTacticalCounts = null;
+        _pendingNetworkDamageCounts = null;
+        ApplyCountArrays(tacticalCounts, damageCounts);
+    }
+
+    private void ApplyCountArrays(int[] tacticalCounts, int[] damageCounts)
+    {
+        bool tacticalChanged = SetCounts(_tacticalThrowables, _tacticalCounts, tacticalCounts);
+        bool damageChanged = SetCounts(_damageThrowables, _damageCounts, damageCounts);
         if (tacticalChanged || damageChanged) InventoryChanged?.Invoke();
     }
 
@@ -836,6 +858,15 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
             {
                 Debug.LogError($"{name} 的投掷物或动画配置不完整。", this);
                 return;
+            }
+            if (_pendingNetworkTacticalCounts != null || _pendingNetworkDamageCounts != null)
+            {
+                int[] tacticalCounts = _pendingNetworkTacticalCounts;
+                int[] damageCounts = _pendingNetworkDamageCounts;
+                _pendingNetworkTacticalCounts = null;
+                _pendingNetworkDamageCounts = null;
+                SetCounts(_tacticalThrowables, _tacticalCounts, tacticalCounts);
+                SetCounts(_damageThrowables, _damageCounts, damageCounts);
             }
             InventoryChanged?.Invoke();
             GJInputAction pending = _pendingThrow;

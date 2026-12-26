@@ -53,6 +53,15 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
     private Vector3 _launchVelocity;
     private WeaponCategory? _category;
     private Vector3 _pendingVelocity;
+    private Vector3 _lastNetworkPosition;
+    private Quaternion _lastNetworkRotation;
+    private Vector3 _lastNetworkScale;
+    private bool _networkPoseTracking;
+    private float _nextNetworkPoseTime;
+    private Vector3 _remotePosePosition;
+    private Quaternion _remotePoseRotation;
+    private Vector3 _remotePoseScale;
+    private bool _hasRemotePose;
     private float _expiresAt;
     private ResourceMgr _resources;
     private bool _resourceInstance;
@@ -62,6 +71,7 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
     public static event Action<DroppedEquipmentEntity, Vector3, float, Vector3> NetworkImpacted;
     public static event Action<NetDroppedEquipmentMessage> NetworkSpawnRequested;
     public static event Action<int> NetworkRemoveRequested;
+    public static event Action<DroppedEquipmentEntity> NetworkPoseUpdated;
 
     public string WeaponResourceId { get { return _weaponResourceId; } }
     public int MagazineAmmo { get { return _magazineAmmo; } }
@@ -295,6 +305,75 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
         RemoveExpired();
     }
 
+    private void LateUpdate()
+    {
+        if (_networkMirror)
+        {
+            UpdateRemotePose();
+            return;
+        }
+        if (_networkId <= 0 || !_networkPoseTracking || !IsHostSessionActive() ||
+            GameplaySimulation.IsReplay(this))
+        {
+            return;
+        }
+        float now = GameplaySimulation.UnscaledTime(this);
+        if (now < _nextNetworkPoseTime)
+        {
+            return;
+        }
+        Vector3 position = transform.position;
+        Quaternion rotation = transform.rotation;
+        Vector3 scale = transform.localScale;
+        if (!IsFiniteVector(position) || !IsFiniteVector(scale))
+        {
+            return;
+        }
+        bool changed = (position - _lastNetworkPosition).sqrMagnitude >
+                NetworkPosePositionThreshold * NetworkPosePositionThreshold ||
+            Quaternion.Angle(rotation, _lastNetworkRotation) > NetworkPoseRotationThreshold ||
+            (scale - _lastNetworkScale).sqrMagnitude >
+                NetworkPoseScaleThreshold * NetworkPoseScaleThreshold;
+        if (!changed)
+        {
+            return;
+        }
+        MarkNetworkPoseSynced();
+        _nextNetworkPoseTime = now + NetworkPoseInterval;
+        NetworkPoseUpdated?.Invoke(this);
+    }
+
+    private void MarkNetworkPoseSynced()
+    {
+        _lastNetworkPosition = transform.position;
+        _lastNetworkRotation = transform.rotation;
+        _lastNetworkScale = transform.localScale;
+        _networkPoseTracking = true;
+        _nextNetworkPoseTime = 0f;
+    }
+
+    private void UpdateRemotePose()
+    {
+        if (!_hasRemotePose || Time.deltaTime <= 0f)
+        {
+            return;
+        }
+        float blend = 1f - Mathf.Exp(-NetworkPoseLerpSpeed * Time.deltaTime);
+        transform.position = Vector3.Lerp(transform.position, _remotePosePosition, blend);
+        transform.rotation = Quaternion.Slerp(transform.rotation, _remotePoseRotation, blend);
+    }
+
+    private void SnapToNetworkPose(Vector3 position, Quaternion rotation, Vector3 scale)
+    {
+        _remotePosePosition = position;
+        _remotePoseRotation = rotation;
+        _remotePoseScale = scale;
+        _hasRemotePose = true;
+        transform.position = position;
+        transform.rotation = rotation;
+        transform.localScale = scale;
+    }
+
     private void OnDisable()
     {
         All.Remove(this);
@@ -331,7 +410,7 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
             _networkId = 0;
             if (_networkMirror)
             {
-                if (IsClientLobbySessionActive())
+                if (IsClientSessionActive())
                 {
                     NetworkRemoveRequested?.Invoke(removedId);
                 }
@@ -455,6 +534,7 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
         NetworkImpacted = null;
         NetworkSpawnRequested = null;
         NetworkRemoveRequested = null;
+        NetworkPoseUpdated = null;
         _nextNetworkId = 0;
         _remoteGeneration = 0;
     }
@@ -741,7 +821,7 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
             return false;
         }
         bool replay = GameplaySimulation.IsReplay(this);
-        if (!_networkMirror && _networkId == 0 && !replay && IsClientLobbySessionActive())
+        if (!_networkMirror && _networkId == 0 && !replay && IsClientSessionActive())
         {
             RequestHostSpawn();
             DiscardLocalInstance();
@@ -771,6 +851,7 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
         {
             _networkId = ++_nextNetworkId;
             NetworkSpawned?.Invoke(this);
+            MarkNetworkPoseSynced();
         }
         return true;
     }
@@ -968,6 +1049,7 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
         {
             entity._networkId = message.NetworkId;
             NetworkEntities[message.NetworkId] = entity;
+            entity.SnapToNetworkPose(message.Position, message.Rotation, message.Scale);
         }
         else
         {
@@ -976,14 +1058,24 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
         entity.gameObject.SetActive(true);
         if (entity.TryGetComponent(out Rigidbody body))
         {
-            body.isKinematic = false;
-            body.linearVelocity = message.Velocity;
-            body.angularVelocity = Vector3.zero;
-            body.WakeUp();
+            if (mirror)
+            {
+                body.isKinematic = true;
+                body.linearVelocity = Vector3.zero;
+                body.angularVelocity = Vector3.zero;
+            }
+            else
+            {
+                body.isKinematic = false;
+                body.linearVelocity = message.Velocity;
+                body.angularVelocity = Vector3.zero;
+                body.WakeUp();
+            }
         }
         if (!mirror)
         {
             NetworkSpawned?.Invoke(entity);
+            entity.MarkNetworkPoseSynced();
         }
     }
 
@@ -1024,6 +1116,7 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
                 entity._networkId = ++_nextNetworkId;
             }
             NetworkSpawned?.Invoke(entity);
+            entity.MarkNetworkPoseSynced();
         }
     }
 
@@ -1040,6 +1133,32 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
             entity._networkId = 0;
             entity.Remove();
         }
+    }
+
+    public static void ApplyNetworkPose(int networkId, Vector3 position,
+        Quaternion rotation, Vector3 scale)
+    {
+        if (networkId <= 0 || !IsFiniteVector(position) ||
+            !IsFiniteVector(new Vector3(rotation.x, rotation.y, rotation.z)) ||
+            !IsFinite(rotation.w) || !IsFiniteVector(scale) ||
+            scale.x <= 0f || scale.y <= 0f || scale.z <= 0f)
+        {
+            return;
+        }
+        if (!NetworkEntities.TryGetValue(networkId, out DroppedEquipmentEntity entity) ||
+            !entity || !entity._networkMirror)
+        {
+            return;
+        }
+        if (!entity._hasRemotePose)
+        {
+            entity.SnapToNetworkPose(position, rotation, scale);
+            return;
+        }
+        entity._remotePosePosition = position;
+        entity._remotePoseRotation = rotation;
+        entity._remotePoseScale = scale;
+        entity.transform.localScale = scale;
     }
 
     public static void ApplyNetworkRemove(int networkId)
@@ -1109,6 +1228,11 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
 
     private const float MaxDroppedBoundsSize = 2f;
     private const float MaxDroppedImpulse = 60f;
+    private const float NetworkPoseInterval = 0.08f;
+    private const float NetworkPosePositionThreshold = 0.02f;
+    private const float NetworkPoseRotationThreshold = 1.5f;
+    private const float NetworkPoseScaleThreshold = 0.005f;
+    private const float NetworkPoseLerpSpeed = 30f;
 
     private static bool IsFinite(float value)
     {

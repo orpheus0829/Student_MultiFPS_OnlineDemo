@@ -100,7 +100,7 @@ public sealed class RangeWeaponSpawner : MonoBehaviour
     public async void SpawnIfNeeded()
     {
         if (_spawned || _spawning || !isActiveAndEnabled) return;
-        if (DroppedEquipmentEntity.IsClientLobbySessionActive()) return;
+        if (DroppedEquipmentEntity.IsClientSessionActive()) return;
         if (_weaponType == RangeWeaponType.Kolibri)
         {
             return;

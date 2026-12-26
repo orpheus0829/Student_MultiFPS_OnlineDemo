@@ -49,6 +49,7 @@ public enum NetMessageId : byte
     DroppedEquipment = 53,
     AvatarImageChunk = 54,
     AvatarImageComplete = 55,
+    ParticipantThrowables = 56,
 
     UdpBind = 80,
     UdpBindAck = 81,

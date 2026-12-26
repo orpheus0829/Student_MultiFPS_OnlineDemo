@@ -61,6 +61,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         new List<Behaviour>();
 
     private MatchConfig _config;
+    private NetworkMgr _networkRosterSource;
     private string _historyAccountId = AccountDataService.OfflineAccountId;
     private Task _matchHistorySaveTask;
     private MatchState _state = MatchState.Idle;
@@ -369,6 +370,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         CombatDamage.DamageResolved -= HandleDamageResolved;
         CombatDamage.ThrowableEffectApplied -= HandleThrowableEffectApplied;
         DetachParticipantStates();
+        DetachNetworkRoster();
     }
 
     private void HandleActiveSceneChanged(Scene previous, Scene next)
@@ -480,6 +482,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         _networkRoundTimeRemaining = 0f;
         _networkPreparationProgress = 0f;
         _config = config;
+        AttachNetworkRoster();
         _historyAccountId = AccountDataService.ActiveAccountId;
         _replayModeAllowsHighlight = false;
         _highlightTracker = null;
@@ -499,6 +502,96 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         BindExistingLocalPlayer();
         RosterChanged?.Invoke();
         return true;
+    }
+
+    private void AttachNetworkRoster()
+    {
+        DetachNetworkRoster();
+        NetworkMgr network = NetworkMgr.Existing != null ? NetworkMgr.Existing : NetworkMgr.instance;
+        if (network == null)
+        {
+            return;
+        }
+        _networkRosterSource = network;
+        _networkRosterSource.RosterChanged += HandleNetworkRosterChanged;
+    }
+
+    private void DetachNetworkRoster()
+    {
+        if (_networkRosterSource == null)
+        {
+            return;
+        }
+        _networkRosterSource.RosterChanged -= HandleNetworkRosterChanged;
+        _networkRosterSource = null;
+    }
+
+    private void HandleNetworkRosterChanged()
+    {
+        if (_networkRosterSource == null || _config == null ||
+            _networkRosterSource.Role == NetworkRole.Offline)
+        {
+            return;
+        }
+        NetworkState state = _networkRosterSource.State;
+        if (state != NetworkState.InMatch && state != NetworkState.PostGame)
+        {
+            return;
+        }
+        IReadOnlyList<NetParticipantEntry> networkRoster = _networkRosterSource.Roster;
+        if (networkRoster == null || networkRoster.Count == 0)
+        {
+            return;
+        }
+        for (int i = _roster.Count - 1; i >= 0; i--)
+        {
+            MatchParticipant participant = _roster[i];
+            if (participant == null || participant.IsAI || participant.IsLocalPlayer ||
+                string.IsNullOrEmpty(participant.ParticipantId))
+            {
+                continue;
+            }
+            if (ContainsNetworkParticipant(networkRoster, participant.ParticipantId))
+            {
+                continue;
+            }
+            RemoveNetworkParticipant(participant);
+        }
+    }
+
+    private static bool ContainsNetworkParticipant(
+        IReadOnlyList<NetParticipantEntry> roster, string participantId)
+    {
+        for (int i = 0; i < roster.Count; i++)
+        {
+            NetParticipantEntry entry = roster[i];
+            if (entry != null && string.Equals(entry.ParticipantId, participantId, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void RemoveNetworkParticipant(MatchParticipant participant)
+    {
+        int slot = participant.Slot;
+        UnbindParticipant(participant);
+        _roster.Remove(participant);
+        _participantsBySlot.Remove(slot);
+        if (_participantsByTeam.TryGetValue(participant.Team, out List<MatchParticipant> team))
+        {
+            team.Remove(participant);
+        }
+        if (_networkRosterSource != null)
+        {
+            NetworkAvatarFactory avatarFactory = _networkRosterSource.GetComponent<NetworkAvatarFactory>();
+            if (avatarFactory)
+            {
+                avatarFactory.RemoveSlot(slot);
+            }
+        }
+        RosterChanged?.Invoke();
     }
 
     public bool ApplyNetworkMatchResult(NetMatchResultMessage result)
@@ -624,6 +717,24 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         NetworkDamageApplied?.Invoke(message);
     }
 
+    public void ApplyNetworkThrowables(byte slot, int[] tacticalCounts, int[] damageCounts)
+    {
+        if (!_networkMirror)
+        {
+            return;
+        }
+        MatchParticipant participant = GetParticipantBySlot(slot);
+        if (participant == null || !participant.IsLocalPlayer || !participant.Health)
+        {
+            return;
+        }
+        PlayerThrowableCtrl throwables = participant.Health.GetComponent<PlayerThrowableCtrl>();
+        if (throwables)
+        {
+            throwables.ApplyNetworkCounts(tacticalCounts, damageCounts);
+        }
+    }
+
     public void ApplyNetworkState(byte state)
     {
         if (!_networkMirror || state > (byte)MatchState.RoundOver)
@@ -685,6 +796,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         LocalMatchSummary = null;
         _localMatchSettled = false;
         _config = config;
+        AttachNetworkRoster();
         _historyAccountId = AccountDataService.ActiveAccountId;
         MatchHighlightConfig highlightConfig = new MatchHighlightConfig(config.Registry);
         _replayModeAllowsHighlight = highlightConfig.Enabled;
@@ -755,6 +867,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         _matchPrewarm?.Release();
         _config = null;
         _rules = null;
+        DetachNetworkRoster();
         SetState(MatchState.Idle);
         RosterChanged?.Invoke();
         if (leavingScene)
@@ -2626,12 +2739,38 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         {
             _bombRuntime.OnRoundStart();
         }
+        ReviveDeadParticipantsForRound();
         NotifyAiRoundStart();
         SetMovementLocked(false);
         SetState(MatchState.InRound);
         GrantSpawnProtectionToAll();
         _replayRecorder?.BeginRound(this);
         _bombEconomy?.BeginRoundBuyWindow();
+    }
+
+    private void ReviveDeadParticipantsForRound()
+    {
+        for (int i = 0; i < _roster.Count; i++)
+        {
+            MatchParticipant participant = _roster[i];
+            if (participant == null || !participant.Health)
+            {
+                continue;
+            }
+            if (participant.Info && participant.Info.TryGetComponent(out PlayerLifeCtrl life))
+            {
+                if (life.IsDead || participant.Health.IsDead)
+                {
+                    life.ResetForRound();
+                }
+                continue;
+            }
+            if (participant.Health.IsDead)
+            {
+                participant.Health.ResetHealth();
+            }
+        }
+        RefreshAliveStates();
     }
 
     private bool AreSimulationResourcesReady()

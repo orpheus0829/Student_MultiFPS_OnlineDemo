@@ -16,6 +16,7 @@ public sealed class NetworkDroppedEquipmentSync : MonoBehaviour
         DroppedEquipmentEntity.NetworkImpacted += HandleImpacted;
         DroppedEquipmentEntity.NetworkSpawnRequested += HandleSpawnRequested;
         DroppedEquipmentEntity.NetworkRemoveRequested += HandleRemoveRequested;
+        DroppedEquipmentEntity.NetworkPoseUpdated += HandlePoseUpdated;
         if (_manager != null)
         {
             _manager.ClientPacketReceived += HandleClientPacket;
@@ -31,6 +32,7 @@ public sealed class NetworkDroppedEquipmentSync : MonoBehaviour
         DroppedEquipmentEntity.NetworkImpacted -= HandleImpacted;
         DroppedEquipmentEntity.NetworkSpawnRequested -= HandleSpawnRequested;
         DroppedEquipmentEntity.NetworkRemoveRequested -= HandleRemoveRequested;
+        DroppedEquipmentEntity.NetworkPoseUpdated -= HandlePoseUpdated;
         if (_manager != null)
         {
             _manager.ClientPacketReceived -= HandleClientPacket;
@@ -87,10 +89,23 @@ public sealed class NetworkDroppedEquipmentSync : MonoBehaviour
             NetProtocol.EncodeDroppedEquipment(message));
     }
 
+    private void HandlePoseUpdated(DroppedEquipmentEntity entity)
+    {
+        if (!entity || entity.NetworkId <= 0 || !CanBroadcast())
+        {
+            return;
+        }
+        NetDroppedEquipmentMessage message = new NetDroppedEquipmentMessage(
+            entity.NetworkId, entity.transform.position,
+            entity.transform.rotation, entity.transform.localScale);
+        _manager.BroadcastToParticipants(NetMessageId.DroppedEquipment,
+            NetProtocol.EncodeDroppedEquipment(message));
+    }
+
     private void HandleSpawnRequested(NetDroppedEquipmentMessage message)
     {
         if (message == null || _manager == null || !_manager.IsClient ||
-            !DroppedEquipmentEntity.IsClientLobbySessionActive())
+            !DroppedEquipmentEntity.IsClientSessionActive())
         {
             return;
         }
@@ -101,7 +116,7 @@ public sealed class NetworkDroppedEquipmentSync : MonoBehaviour
     private void HandleRemoveRequested(int networkId)
     {
         if (networkId <= 0 || _manager == null || !_manager.IsClient ||
-            !DroppedEquipmentEntity.IsClientLobbySessionActive())
+            !DroppedEquipmentEntity.IsClientSessionActive())
         {
             return;
         }
@@ -163,6 +178,11 @@ public sealed class NetworkDroppedEquipmentSync : MonoBehaviour
         {
             DroppedEquipmentEntity.ApplyNetworkImpact(message.NetworkId,
                 message.Direction, message.Impulse, message.HitPoint);
+        }
+        else if (message.Kind == (byte)NetDroppedEquipmentKind.Pose)
+        {
+            DroppedEquipmentEntity.ApplyNetworkPose(message.NetworkId,
+                message.Position, message.Rotation, message.Scale);
         }
     }
 
