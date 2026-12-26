@@ -87,6 +87,10 @@ public sealed class MatchSetupService
         {
             return false;
         }
+        if (slot.Team != team && LeavesTeamEmpty(slot.Team))
+        {
+            return false;
+        }
         slot.Team = team;
         Changed?.Invoke();
         return true;
@@ -164,6 +168,10 @@ public sealed class MatchSetupService
         {
             return false;
         }
+        if (LeavesTeamEmpty(slot.Team))
+        {
+            return false;
+        }
         Draft.MutableSlots.Remove(slot);
         NormalizeSoloTeams();
         Changed?.Invoke();
@@ -172,9 +180,25 @@ public sealed class MatchSetupService
 
     public void RemoveAllAI()
     {
-        if (!CanMutate())
+        if (!CanMutate() || !Draft.Mode)
         {
             return;
+        }
+        if (Draft.Mode.Kind != ModeKind.Solo && Draft.Mode.TeamCount > 1)
+        {
+            for (int team = 0; team < Draft.Mode.TeamCount; team++)
+            {
+                int total = TeamCount(team);
+                if (total <= 0)
+                {
+                    continue;
+                }
+                int aiCount = TeamAICount(team);
+                if (total - aiCount <= 0)
+                {
+                    return;
+                }
+            }
         }
         Draft.MutableSlots.RemoveAll(slot => slot.IsAI);
         NormalizeSoloTeams();
@@ -230,6 +254,10 @@ public sealed class MatchSetupService
         {
             return false;
         }
+        if (slot.Team != team && LeavesTeamEmpty(slot.Team))
+        {
+            return false;
+        }
         slot.Team = team;
         Draft.MutableSlots.Remove(slot);
         Draft.MutableSlots.Add(slot);
@@ -242,6 +270,16 @@ public sealed class MatchSetupService
         if (!CanMutate() || !Draft.Mode || !Draft.Map || Draft.MutableSlots.Count == 0)
         {
             return null;
+        }
+        if (Draft.Mode.Kind != ModeKind.Solo && Draft.Mode.TeamCount > 1)
+        {
+            for (int team = 0; team < Draft.Mode.TeamCount; team++)
+            {
+                if (TeamCount(team) <= 0)
+                {
+                    return null;
+                }
+            }
         }
         List<MatchSlotConfig> slots = new List<MatchSlotConfig>();
         for (int i = 0; i < Draft.MutableSlots.Count; i++)
@@ -307,6 +345,11 @@ public sealed class MatchSetupService
         return true;
     }
 
+    public bool CanEdit
+    {
+        get { return CanMutate(); }
+    }
+
     private bool CanMutate()
     {
         return _session && _session.IsLocalHost;
@@ -333,6 +376,29 @@ public sealed class MatchSetupService
             }
         }
         return count;
+    }
+
+    private int TeamAICount(int team)
+    {
+        int count = 0;
+        for (int i = 0; i < Draft.MutableSlots.Count; i++)
+        {
+            if (Draft.MutableSlots[i].Team == team && Draft.MutableSlots[i].IsAI)
+            {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    private bool LeavesTeamEmpty(int team)
+    {
+        if (!Draft.Mode || Draft.Mode.Kind == ModeKind.Solo ||
+            Draft.Mode.TeamCount <= 1)
+        {
+            return false;
+        }
+        return TeamCount(team) <= 1;
     }
 
     private MatchSetupDraft.Slot FindLocalPlayer()

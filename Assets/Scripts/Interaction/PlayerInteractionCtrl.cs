@@ -232,6 +232,11 @@ public sealed class PlayerInteractionCtrl : MonoBehaviour
         {
             return false;
         }
+        if (interactable.TryGetInteraction(out BombDefuseInteraction defuse) &&
+            !defuse.CanInteract(gameObject))
+        {
+            return false;
+        }
 
         return !_camera || HasLineOfSight(interactable);
     }

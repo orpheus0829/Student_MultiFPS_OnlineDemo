@@ -25,6 +25,8 @@ public sealed class MatchHistoryPlayerRecord
     [SerializeField] private int _deaths;
     [SerializeField] private int _assists;
     [SerializeField] private int _score;
+    [SerializeField] private bool _leftEarly;
+    [SerializeField] private int _rank;
     [SerializeField] private List<WeaponMatchStatistics> _weaponStatistics =
         new List<WeaponMatchStatistics>();
 
@@ -44,9 +46,15 @@ public sealed class MatchHistoryPlayerRecord
     public int Deaths { get { return _deaths; } }
     public int Assists { get { return _assists; } }
     public int Score { get { return _score; } }
+    public bool LeftEarly { get { return _leftEarly; } }
+    public int Rank { get { return _rank; } }
     public IReadOnlyList<WeaponMatchStatistics> WeaponStatistics
     {
         get { return _weaponStatistics ?? (IReadOnlyList<WeaponMatchStatistics>)Array.Empty<WeaponMatchStatistics>(); }
+    }
+
+    private MatchHistoryPlayerRecord()
+    {
     }
 
     public MatchHistoryPlayerRecord(MatchParticipant participant)
@@ -69,12 +77,67 @@ public sealed class MatchHistoryPlayerRecord
         _score = participant.Score;
     }
 
+    public MatchHistoryPlayerRecord(NetParticipantResult source)
+    {
+        if (source == null) return;
+        _slot = source.Slot;
+        _team = source.Team;
+        _isAI = false;
+        _playerName = source.PlayerName ?? string.Empty;
+        _modelId = source.ModelId ?? string.Empty;
+        _avatarId = source.AvatarId ?? string.Empty;
+        _selectedPrimaryWeaponResourceId = source.PrimaryWeaponResourceId ?? string.Empty;
+        _kills = source.Kills;
+        _headshotKills = source.HeadshotKills;
+        _bestKillStreak = source.BestKillStreak;
+        _deaths = source.Deaths;
+        _assists = source.Assists;
+        _score = source.Score;
+        _leftEarly = source.LeftEarly;
+        _rank = source.Rank;
+        SetWeaponStatistics(NetworkMatchResult.ConvertWeapons(source.Weapons));
+    }
+
     internal void SetWeaponStatistics(IReadOnlyList<WeaponMatchStatistics> statistics)
     {
         _weaponStatistics = new List<WeaponMatchStatistics>();
         if (statistics == null) return;
         for (int i = 0; i < statistics.Count; i++)
             if (statistics[i] != null) _weaponStatistics.Add(statistics[i].Clone());
+    }
+
+    internal void SetLeftEarly(bool leftEarly)
+    {
+        _leftEarly = leftEarly;
+    }
+
+    internal void SetRank(int rank)
+    {
+        _rank = rank;
+    }
+
+    internal MatchHistoryPlayerRecord Clone()
+    {
+        MatchHistoryPlayerRecord copy = new MatchHistoryPlayerRecord
+        {
+            _slot = _slot,
+            _team = _team,
+            _isAI = _isAI,
+            _playerName = _playerName,
+            _modelId = _modelId,
+            _avatarId = _avatarId,
+            _selectedPrimaryWeaponResourceId = _selectedPrimaryWeaponResourceId,
+            _kills = _kills,
+            _headshotKills = _headshotKills,
+            _bestKillStreak = _bestKillStreak,
+            _deaths = _deaths,
+            _assists = _assists,
+            _score = _score,
+            _leftEarly = _leftEarly,
+            _rank = _rank
+        };
+        copy.SetWeaponStatistics(_weaponStatistics);
+        return copy;
     }
 }
 
@@ -97,6 +160,7 @@ public sealed class MatchHistoryRecord
     [SerializeField] private bool _hasScoreSnapshot;
     [SerializeField] private bool _hasCareerDetails;
     [SerializeField] private int _highlightSlot = -1;
+    [SerializeField] private bool _leftEarly;
     [SerializeField] private int _winningTeam;
     [SerializeField] private MatchHistoryOutcome _outcome;
     [SerializeField] private List<MatchHistoryPlayerRecord> _players =
@@ -144,6 +208,7 @@ public sealed class MatchHistoryRecord
     public bool HasScoreSnapshot { get { return _hasScoreSnapshot; } }
     public bool HasCareerDetails { get { return _hasCareerDetails; } }
     public int HighlightSlot { get { return _highlightSlot; } }
+    public bool LeftEarly { get { return _leftEarly; } }
     public int FriendlyScore
     {
         get { return IsSolo ? GetSoloComparisonScore(true) :
@@ -215,6 +280,44 @@ public sealed class MatchHistoryRecord
     public void SetHighlightSlot(int slot)
     {
         _highlightSlot = slot;
+    }
+
+    public void SetLeftEarly(bool leftEarly)
+    {
+        _leftEarly = leftEarly;
+    }
+
+    public void SetPlayerRank(int slot, int rank)
+    {
+        if (_players == null) return;
+        for (int i = 0; i < _players.Count; i++)
+        {
+            if (_players[i] != null && _players[i].Slot == slot)
+            {
+                _players[i].SetRank(rank);
+                return;
+            }
+        }
+    }
+
+    public void SetPlayerLeftEarly(int slot, bool leftEarly)
+    {
+        if (_players == null) return;
+        for (int i = 0; i < _players.Count; i++)
+        {
+            if (_players[i] != null && _players[i].Slot == slot)
+            {
+                _players[i].SetLeftEarly(leftEarly);
+                return;
+            }
+        }
+    }
+
+    public void AddPlayerRecord(MatchHistoryPlayerRecord player)
+    {
+        if (player == null) return;
+        if (_players == null) _players = new List<MatchHistoryPlayerRecord>();
+        _players.Add(player.Clone());
     }
 
     public void SetWeaponStatistics(int slot, IReadOnlyList<WeaponMatchStatistics> statistics)

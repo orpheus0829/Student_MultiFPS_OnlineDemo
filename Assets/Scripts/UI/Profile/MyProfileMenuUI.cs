@@ -324,10 +324,10 @@ public sealed class MyProfileMenuUI : MonoBehaviour
         SetPageActive(_replaysPage, false);
         _detailPage.SetActive(true);
         int detailVersion = ++_detailVersion;
-        SetText(_detailOutcomeText, MatchHistoryCardUI.GetOutcomeText(record.Outcome));
+        SetText(_detailOutcomeText, MatchHistoryCardUI.GetOutcomeText(record));
         if (_detailOutcomeText)
         {
-            _detailOutcomeText.color = MatchHistoryCardUI.GetOutcomeColor(record.Outcome);
+            _detailOutcomeText.color = MatchHistoryCardUI.GetOutcomeColor(record);
         }
         SetText(_detailFriendlyScoreText, MatchHistoryCardUI.FormatScore(record, true));
         SetText(_detailHostileScoreText, MatchHistoryCardUI.FormatScore(record, false));
@@ -361,8 +361,10 @@ public sealed class MyProfileMenuUI : MonoBehaviour
             }
             MatchHistoryPlayerRecord player = _sortedPlayers[i];
             string displayName = player.PlayerName +
+                (player.LeftEarly ? "  <color=#FF6C63>提前退出</color>" : string.Empty) +
                 (player.IsAI ? "  <color=#E6C85B>AI</color>" : string.Empty);
-            row.Bind(i + 1, displayName, player.Kills, player.Deaths, player.Assists, player.Score,
+            int displayedRank = player.Rank > 0 ? player.Rank : i + 1;
+            row.Bind(displayedRank, displayName, player.Kills, player.Deaths, player.Assists, player.Score,
                 player.Team == record.LocalTeam, player.Slot == record.LocalSlot, true, false, false);
             row.SetIdentityVisuals(null, null, false);
             _ = LoadDetailIdentityAsync(row, player,
@@ -1409,6 +1411,14 @@ public sealed class MyProfileMenuUI : MonoBehaviour
     private static int CompareHistoryPlayers(MatchHistoryPlayerRecord first,
         MatchHistoryPlayerRecord second, bool solo)
     {
+        if (first != null && second != null && first.Rank > 0 && second.Rank > 0)
+        {
+            int rank = first.Rank.CompareTo(second.Rank);
+            if (rank != 0)
+            {
+                return rank;
+            }
+        }
         if (!solo)
         {
             int team = first.Team.CompareTo(second.Team);

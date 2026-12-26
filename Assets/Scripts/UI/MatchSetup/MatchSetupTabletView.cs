@@ -363,7 +363,7 @@ public sealed class MatchSetupTabletView : MonoBehaviour
 
     private void HandleDragBegan(MatchSetupRosterItemView item, Vector2 screenPosition)
     {
-        if (_replaceMode || _onlineRoom)
+        if (_replaceMode || _service == null || !_service.CanEdit)
         {
             return;
         }
@@ -500,7 +500,7 @@ public sealed class MatchSetupTabletView : MonoBehaviour
             HandleReplaceItemSelected(item);
             return;
         }
-        if (_onlineRoom)
+        if (_service == null || !_service.CanEdit)
         {
             return;
         }

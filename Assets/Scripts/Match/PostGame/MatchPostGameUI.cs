@@ -131,17 +131,17 @@ public sealed class MatchPostGameUI : MonoBehaviour
         }
     }
 
-    public void ShowMatchEndText(bool victory)
+    public void ShowMatchEndText(bool victory, bool leftEarly)
     {
         if (!_matchEndText)
         {
             return;
         }
 
-        _matchEndText.text = victory ? "胜利" : "战败";
-        _matchEndText.color = victory
-            ? new Color(1f, 0.81f, 0.2f, 1f)
-            : new Color(1f, 0.24f, 0.22f, 1f);
+        _matchEndText.text = leftEarly ? "提前退出" : (victory ? "胜利" : "战败");
+        _matchEndText.color = leftEarly || !victory
+            ? new Color(1f, 0.24f, 0.22f, 1f)
+            : new Color(1f, 0.81f, 0.2f, 1f);
         _matchEndText.gameObject.SetActive(true);
     }
 

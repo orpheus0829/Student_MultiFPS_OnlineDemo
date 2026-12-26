@@ -9,9 +9,6 @@ public sealed class LobbyPlayerAnimationCtrl : MonoBehaviour
     private static readonly int MoveY = Animator.StringToHash("MoveY");
     private static readonly int Speed = Animator.StringToHash("Speed");
     private static readonly int Sprinting = Animator.StringToHash("Sprinting");
-    private const float MaximumAimPitch = 85f;
-    private const float PitchFollowSpeed = 900f;
-    private const float PitchBlendSpeed = 8f;
     private bool _wasMoving;
     private bool _wasSprinting;
     private Vector2 _lastMoveDirection;
@@ -25,12 +22,6 @@ public sealed class LobbyPlayerAnimationCtrl : MonoBehaviour
     private PlayerAnimationCtrl _playerAnimation;
     private WeaponActionCtrl _weaponAction;
     private PlayerMoveCtrl _combatMove;
-    private Animator _pitchAnimator;
-    private Transform _spine;
-    private Transform _chest;
-    private Transform _upperChest;
-    private float _upperBodyPitch;
-    private float _upperBodyPitchWeight;
 
     public Animator CurrentAnimator => _animator;
 
@@ -203,7 +194,6 @@ public sealed class LobbyPlayerAnimationCtrl : MonoBehaviour
         if (_thirdPersonView)
         {
             _thirdPersonView.ApplyFrame(BuildFrame());
-            RefreshUpperBodyPitch(animator, Time.deltaTime);
             return;
         }
         bool isMoving = speed > 0.15f && input.sqrMagnitude > 0.01f;
@@ -243,47 +233,6 @@ public sealed class LobbyPlayerAnimationCtrl : MonoBehaviour
         _wasMoving = isMoving;
         _wasSprinting = isSprinting;
         if (input.sqrMagnitude > 0.01f) _lastMoveDirection = input;
-        RefreshUpperBodyPitch(animator, Time.deltaTime);
-    }
-
-    private void RefreshUpperBodyPitch(Animator animator, float deltaTime)
-    {
-        if (!animator)
-        {
-            return;
-        }
-        if (animator != _pitchAnimator)
-        {
-            _pitchAnimator = animator;
-            _spine = null;
-            _chest = null;
-            _upperChest = null;
-            _upperBodyPitch = 0f;
-            _upperBodyPitchWeight = 0f;
-            if (animator.isHuman)
-            {
-                _spine = animator.GetBoneTransform(HumanBodyBones.Spine);
-                _chest = animator.GetBoneTransform(HumanBodyBones.Chest);
-                _upperChest = animator.GetBoneTransform(HumanBodyBones.UpperChest);
-            }
-        }
-        if (!_pitchAnimator.isHuman || !animator.enabled)
-        {
-            return;
-        }
-        bool canApply = RemoteDriven && CanApplyRemotePitch();
-        float targetPitch = Mathf.Clamp(_remoteState.AimPitch, -MaximumAimPitch, MaximumAimPitch);
-        _upperBodyPitchWeight = Mathf.MoveTowards(_upperBodyPitchWeight,
-            canApply ? 1f : 0f, PitchBlendSpeed * deltaTime);
-        if (_upperBodyPitchWeight <= 0f)
-        {
-            _upperBodyPitch = 0f;
-            return;
-        }
-        _upperBodyPitch = Mathf.MoveTowardsAngle(_upperBodyPitch, targetPitch,
-            PitchFollowSpeed * deltaTime);
-        PlayerAnimationCtrl.ApplyPresentationUpperBodyPitch(_pitchAnimator.transform,
-            _spine, _chest, _upperChest, -_upperBodyPitch * _upperBodyPitchWeight);
     }
 
     private PlayerAnimationFrame BuildFrame()

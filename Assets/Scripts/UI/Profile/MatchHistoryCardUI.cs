@@ -41,8 +41,8 @@ public sealed class MatchHistoryCardUI : MonoBehaviour
         _selected = selected;
         if (_outcomeText)
         {
-            _outcomeText.text = GetOutcomeText(record.Outcome);
-            _outcomeText.color = GetOutcomeColor(record.Outcome);
+            _outcomeText.text = GetOutcomeText(record);
+            _outcomeText.color = GetOutcomeColor(record);
         }
         if (_friendlyScoreText)
         {
@@ -87,6 +87,19 @@ public sealed class MatchHistoryCardUI : MonoBehaviour
         return outcome == MatchHistoryOutcome.Win ? new Color32(109, 207, 255, 255) :
             outcome == MatchHistoryOutcome.Loss ? new Color32(255, 108, 99, 255) :
             new Color32(232, 210, 148, 255);
+    }
+
+    public static string GetOutcomeText(MatchHistoryRecord record)
+    {
+        return record != null && record.LeftEarly
+            ? "提前退出" : GetOutcomeText(record != null ? record.Outcome : MatchHistoryOutcome.Loss);
+    }
+
+    public static Color GetOutcomeColor(MatchHistoryRecord record)
+    {
+        return record != null && record.LeftEarly
+            ? new Color32(255, 108, 99, 255)
+            : GetOutcomeColor(record != null ? record.Outcome : MatchHistoryOutcome.Loss);
     }
 
     public static string FormatScore(MatchHistoryRecord record, bool friendly)

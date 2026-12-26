@@ -58,6 +58,12 @@ public sealed class BombInteractCtrl : MonoBehaviour
     private FirstPersonCameraCtrl _cameraCtrl;
     private CharacterHealth _health;
     private BombEntity _presentedBomb;
+    private BombEntity _mirrorBomb;
+    private GameObject _mirrorFirstPersonBombVisual;
+    private GameObject _mirrorThirdPersonBombVisual;
+    private bool _mirrorPresentationActive;
+    private bool _mirrorPlantingActive;
+    private bool _mirrorLocalCarrier;
     private GameObject _thirdPersonBombVisual;
     private Transform _thirdPersonCarryAnchor;
     private Animator _thirdPersonCarryAnimator;
@@ -164,6 +170,11 @@ public sealed class BombInteractCtrl : MonoBehaviour
         {
             return;
         }
+        if (_mirrorPresentationActive)
+        {
+            UpdateMirrorPresentationPose();
+            return;
+        }
         if (_weaponInventoryCtrl && _weaponInventoryCtrl.IsBombSelected &&
             _rules && _rules.BombCarrier == _player)
         {
@@ -190,7 +201,11 @@ public sealed class BombInteractCtrl : MonoBehaviour
         {
             _health.Died -= HandleDied;
         }
-        CancelInteraction();
+        if (IsInteracting)
+        {
+            CancelInteraction();
+        }
+        ClearMirrorPresentation();
         ApplyInteractionLock(false);
         UnsubscribeRules();
         ClearCarryPresentation();
@@ -381,6 +396,106 @@ public sealed class BombInteractCtrl : MonoBehaviour
     private void HandleDied()
     {
         CancelInteraction();
+        if (!_rules)
+        {
+            ClearMirrorPresentation();
+        }
+    }
+
+    public void ApplyMirrorPresentation(NetBombStateMessage state, BombEntity mirrorBomb, MatchManager match)
+    {
+        if (_rules)
+        {
+            ClearMirrorPresentation();
+            return;
+        }
+        MatchParticipant owner = match && _player ? match.GetParticipant(_player) : null;
+        bool carrierHere = mirrorBomb && state != null && owner != null &&
+            state.State == (byte)BombEntityState.Carried &&
+            state.CarrierSlot != 255 && state.CarrierSlot == owner.Slot;
+        if (!carrierHere)
+        {
+            ClearMirrorPresentation();
+            if (mirrorBomb)
+            {
+                mirrorBomb.SetLocalHidden(false);
+            }
+            return;
+        }
+        MatchParticipant local = match.LocalParticipant;
+        bool localCarrier = local != null && local.Slot == owner.Slot;
+        bool planting = state.Interaction == (byte)BombInteractionType.Plant &&
+            state.InteractionSlot != 255 && state.InteractionSlot == owner.Slot;
+        if (_mirrorBomb != mirrorBomb)
+        {
+            if (_mirrorBomb)
+            {
+                _mirrorBomb.SetLocalHidden(false);
+            }
+            DestroyMirrorBombVisuals();
+            _mirrorBomb = mirrorBomb;
+            _mirrorPresentationActive = false;
+            _mirrorPlantingActive = false;
+        }
+        mirrorBomb.SetLocalHidden(true);
+        _mirrorLocalCarrier = localCarrier;
+        if (!_mirrorPresentationActive)
+        {
+            _mirrorPresentationActive = true;
+            _mirrorPlantingActive = false;
+            _weaponViewCtrl?.SetWeaponModelsVisible(false);
+            _animationCtrl?.SetBombCarryState(true, false);
+            BuildMirrorCarryVisual();
+            _cameraCtrl?.RefreshCharacterVisibility();
+        }
+        if (planting != _mirrorPlantingActive)
+        {
+            _mirrorPlantingActive = planting;
+            _animationCtrl?.SetBombCarryState(true, planting);
+            if (planting)
+            {
+                BeginMirrorPlantPose();
+            }
+            else
+            {
+                EndMirrorPlantPose();
+            }
+        }
+    }
+
+    public void ClearMirrorPresentation()
+    {
+        if (!_mirrorPresentationActive && !_mirrorFirstPersonBombVisual &&
+            !_mirrorThirdPersonBombVisual && !_mirrorBomb)
+        {
+            return;
+        }
+        bool wasPlanting = _mirrorPlantingActive;
+        _mirrorPresentationActive = false;
+        _mirrorPlantingActive = false;
+        _mirrorLocalCarrier = false;
+        if (wasPlanting && _cameraCtrl)
+        {
+            _cameraCtrl.EndForcedPitchImmediate();
+            _cameraCtrl.EndForcedHeightDropImmediate();
+        }
+        DestroyMirrorBombVisuals();
+        DestroyThirdPersonCarryAnchor();
+        if (_mirrorBomb)
+        {
+            _mirrorBomb.SetLocalHidden(false);
+        }
+        _mirrorBomb = null;
+        _animationCtrl?.SetBombCarryState(false, false);
+        _weaponViewCtrl?.SetWeaponModelsVisible(true);
+        if (!_lockApplied && _weaponViewCtrl && HasFirstPersonPresentation())
+        {
+            _weaponViewCtrl.SetFirstPersonArmsVisible(true);
+        }
+        if (_cameraCtrl)
+        {
+            _cameraCtrl.RefreshCharacterVisibility();
+        }
     }
 
     private void SubscribeRules()
@@ -457,6 +572,11 @@ public sealed class BombInteractCtrl : MonoBehaviour
 
     private void HandleViewChanged(bool isThirdPerson)
     {
+        if (_mirrorPresentationActive)
+        {
+            RebuildMirrorCarryVisual();
+            return;
+        }
         if (_weaponInventoryCtrl && _weaponInventoryCtrl.IsBombSelected)
         {
             RefreshCarryPresentation();
@@ -593,33 +713,192 @@ public sealed class BombInteractCtrl : MonoBehaviour
             return;
         }
 
-        Transform source = bomb.transform.GetChild(0);
-        _thirdPersonBombVisual = Instantiate(source.gameObject, anchor, false);
-        _thirdPersonBombVisual.name = "C4第三人称携带表现";
-        _thirdPersonBombVisual.transform.SetLocalPositionAndRotation(
+        _thirdPersonBombVisual = CreateBombVisualClone(
+            bomb,
+            anchor,
+            "C4第三人称携带表现",
             _thirdPersonBombLocalPosition,
-            Quaternion.Euler(_thirdPersonBombEuler));
-        ApplyCloneWorldScale(
-            _thirdPersonBombVisual.transform,
-            source.lossyScale * _thirdPersonBombScale);
-        SetLayerRecursively(_thirdPersonBombVisual, 8);
+            _thirdPersonBombEuler,
+            _thirdPersonBombScale,
+            8);
+    }
 
-        Renderer[] renderers = _thirdPersonBombVisual.GetComponentsInChildren<Renderer>(true);
+    private void BuildMirrorCarryVisual()
+    {
+        DestroyMirrorBombVisuals();
+        if (!_mirrorBomb || _mirrorBomb.transform.childCount == 0)
+        {
+            return;
+        }
+        if (_mirrorLocalCarrier && HasFirstPersonPresentation())
+        {
+            _weaponViewCtrl?.SetFirstPersonArmsVisible(false);
+            Transform cameraTransform = _cameraCtrl.ViewCamera
+                ? _cameraCtrl.ViewCamera.transform
+                : _cameraCtrl.transform;
+            _mirrorFirstPersonBombVisual = CreateBombVisualClone(
+                _mirrorBomb,
+                cameraTransform,
+                "C4第一人称携代表现",
+                _firstPersonBombPosition,
+                _firstPersonBombEuler,
+                1f,
+                0);
+            if (_mirrorPlantingActive)
+            {
+                StartMirrorPlantVisualPose();
+            }
+            return;
+        }
+
+        Transform anchor = GetThirdPersonCarryAnchor();
+        _mirrorThirdPersonBombVisual = CreateBombVisualClone(
+            _mirrorBomb,
+            anchor,
+            "C4第三人称携带表现",
+            _thirdPersonBombLocalPosition,
+            _thirdPersonBombEuler,
+            _thirdPersonBombScale,
+            0);
+        if (_mirrorThirdPersonBombVisual)
+        {
+            UpdateThirdPersonCarryAnchor();
+        }
+    }
+
+    private void RebuildMirrorCarryVisual()
+    {
+        if (!_mirrorPresentationActive)
+        {
+            return;
+        }
+        BuildMirrorCarryVisual();
+        if (_mirrorPlantingActive && _mirrorLocalCarrier && HasFirstPersonPresentation() && _cameraCtrl)
+        {
+            _cameraCtrl.BeginForcedPitch(_plantLookDownAngle, _plantCameraLerpSpeed);
+            _cameraCtrl.BeginForcedHeightDrop(_plantCameraDrop, _plantCameraLerpSpeed);
+            StartMirrorPlantVisualPose();
+        }
+        if (_cameraCtrl)
+        {
+            _cameraCtrl.RefreshCharacterVisibility();
+        }
+    }
+
+    private void BeginMirrorPlantPose()
+    {
+        _animationCtrl?.SetBombCarryState(true, true);
+        if (!_mirrorLocalCarrier || !HasFirstPersonPresentation() || !_cameraCtrl)
+        {
+            return;
+        }
+        _cameraCtrl.BeginForcedPitch(_plantLookDownAngle, _plantCameraLerpSpeed);
+        _cameraCtrl.BeginForcedHeightDrop(_plantCameraDrop, _plantCameraLerpSpeed);
+        StartMirrorPlantVisualPose();
+    }
+
+    private void EndMirrorPlantPose()
+    {
+        if (_mirrorLocalCarrier && _cameraCtrl)
+        {
+            _cameraCtrl.EndForcedPitchImmediate();
+            _cameraCtrl.EndForcedHeightDropImmediate();
+        }
+        if (_mirrorFirstPersonBombVisual)
+        {
+            _mirrorFirstPersonBombVisual.transform.SetLocalPositionAndRotation(
+                _firstPersonBombPosition,
+                Quaternion.Euler(_firstPersonBombEuler));
+        }
+    }
+
+    private void StartMirrorPlantVisualPose()
+    {
+        if (!_mirrorFirstPersonBombVisual)
+        {
+            return;
+        }
+        Quaternion targetRotation = Quaternion.Euler(_firstPersonBombEuler);
+        _mirrorFirstPersonBombVisual.transform.localPosition = _firstPersonBombPosition;
+        _mirrorFirstPersonBombVisual.transform.localRotation =
+            targetRotation * Quaternion.Euler(12f, 0f, 0f);
+    }
+
+    private void UpdateMirrorPresentationPose()
+    {
+        if (_mirrorFirstPersonBombVisual && _mirrorPlantingActive)
+        {
+            float weight = 1f - Mathf.Exp(-_firstPersonBombLerpSpeed * Time.deltaTime);
+            Transform visual = _mirrorFirstPersonBombVisual.transform;
+            visual.localPosition = Vector3.Lerp(
+                visual.localPosition,
+                _firstPersonBombPosition,
+                weight);
+            visual.localRotation = Quaternion.Slerp(
+                visual.localRotation,
+                Quaternion.Euler(_firstPersonBombEuler),
+                weight);
+        }
+        if (_mirrorThirdPersonBombVisual)
+        {
+            UpdateThirdPersonCarryAnchor();
+        }
+    }
+
+    private void DestroyMirrorBombVisuals()
+    {
+        if (_mirrorFirstPersonBombVisual)
+        {
+            Destroy(_mirrorFirstPersonBombVisual);
+            _mirrorFirstPersonBombVisual = null;
+        }
+        if (_mirrorThirdPersonBombVisual)
+        {
+            Destroy(_mirrorThirdPersonBombVisual);
+            _mirrorThirdPersonBombVisual = null;
+        }
+    }
+
+    private GameObject CreateBombVisualClone(
+        BombEntity bomb,
+        Transform parent,
+        string objectName,
+        Vector3 localPosition,
+        Vector3 localEuler,
+        float scaleMultiplier,
+        int layer)
+    {
+        if (!bomb || !parent || bomb.transform.childCount == 0)
+        {
+            return null;
+        }
+        Transform source = bomb.transform.GetChild(0);
+        GameObject visual = Instantiate(source.gameObject, parent, false);
+        visual.name = objectName;
+        visual.transform.SetLocalPositionAndRotation(
+            localPosition,
+            Quaternion.Euler(localEuler));
+        ApplyCloneWorldScale(
+            visual.transform,
+            source.lossyScale * scaleMultiplier);
+        SetLayerRecursively(visual, layer);
+        Renderer[] renderers = visual.GetComponentsInChildren<Renderer>(true);
         for (int i = 0; i < renderers.Length; i++)
         {
             renderers[i].enabled = true;
             renderers[i].forceRenderingOff = false;
         }
-        Collider[] colliders = _thirdPersonBombVisual.GetComponentsInChildren<Collider>(true);
+        Collider[] colliders = visual.GetComponentsInChildren<Collider>(true);
         for (int i = 0; i < colliders.Length; i++)
         {
             colliders[i].enabled = false;
         }
-        Light[] lights = _thirdPersonBombVisual.GetComponentsInChildren<Light>(true);
+        Light[] lights = visual.GetComponentsInChildren<Light>(true);
         for (int i = 0; i < lights.Length; i++)
         {
             lights[i].enabled = false;
         }
+        return visual;
     }
 
     private void DestroyThirdPersonBombVisual()

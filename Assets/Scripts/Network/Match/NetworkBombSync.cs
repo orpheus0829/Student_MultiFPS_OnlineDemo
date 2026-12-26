@@ -13,6 +13,8 @@ public sealed class NetworkBombSync : MonoBehaviour
     private BombRules _rules;
     private BombEconomyService _economy;
     private BombEntity _mirrorBomb;
+    private BombInteractCtrl _mirrorCarrierInteraction;
+    private int _mirrorCarrierSlot = -1;
     private bool _mirrorLoading;
     private int _mirrorGeneration;
     private NetBombStateMessage _pendingMirrorState;
@@ -278,9 +280,16 @@ public sealed class NetworkBombSync : MonoBehaviour
 
     private void HandleHostPacket(NetworkParticipant participant, NetPacket packet)
     {
-        if (participant == null || packet == null ||
-            packet.Type != NetMessageId.ShopPurchase ||
-            _manager == null || !_manager.IsHost)
+        if (participant == null || packet == null || _manager == null || !_manager.IsHost)
+        {
+            return;
+        }
+        if (packet.Type == NetMessageId.InteractRequest)
+        {
+            HandleInteractRequest(participant, packet);
+            return;
+        }
+        if (packet.Type != NetMessageId.ShopPurchase)
         {
             return;
         }
@@ -316,6 +325,58 @@ public sealed class NetworkBombSync : MonoBehaviour
         if (buyer)
         {
             _ = buyer.TryPurchaseAsync(itemId);
+        }
+    }
+
+    private void HandleInteractRequest(NetworkParticipant participant, NetPacket packet)
+    {
+        if (!NetProtocol.TryDecodeInteractRequest(packet.Payload, 0,
+            packet.Payload.Length, out bool active))
+        {
+            return;
+        }
+        MatchManager match = MatchManager.Instance;
+        if (!match || match.IsNetworkMirror)
+        {
+            return;
+        }
+        MatchParticipant owner = null;
+        IReadOnlyList<MatchParticipant> roster = match.Roster;
+        for (int i = 0; i < roster.Count; i++)
+        {
+            MatchParticipant candidate = roster[i];
+            if (candidate != null && string.Equals(candidate.ParticipantId,
+                participant.ParticipantId, System.StringComparison.Ordinal))
+            {
+                owner = candidate;
+                break;
+            }
+        }
+        if (owner == null || !owner.Info)
+        {
+            return;
+        }
+        BombInteractCtrl ctrl = owner.Info.GetComponent<BombInteractCtrl>();
+        if (!ctrl)
+        {
+            BombRules rules = match.BombRuntime;
+            if (rules)
+            {
+                rules.RegisterPlayer(owner.Info);
+                ctrl = owner.Info.GetComponent<BombInteractCtrl>();
+            }
+        }
+        if (!ctrl)
+        {
+            return;
+        }
+        if (active)
+        {
+            ctrl.TryBeginDefuse();
+        }
+        else if (ctrl.Interaction == BombInteractionType.Defuse)
+        {
+            ctrl.CancelInteraction();
         }
     }
 
@@ -410,6 +471,7 @@ public sealed class NetworkBombSync : MonoBehaviour
         if (_mirrorBomb)
         {
             ApplyBombMirrorState(state, match);
+            RefreshLocalMirrorPresentation(state, match);
             return;
         }
         if (!_mirrorLoading)
@@ -417,6 +479,7 @@ public sealed class NetworkBombSync : MonoBehaviour
             _mirrorLoading = true;
             _ = CreateBombMirrorAsync(state.Position);
         }
+        RefreshLocalMirrorPresentation(state, match);
     }
 
     private async Task CreateBombMirrorAsync(Vector3 position)
@@ -461,6 +524,7 @@ public sealed class NetworkBombSync : MonoBehaviour
         {
             ApplyBombMirrorState(pending, match);
         }
+        RefreshLocalMirrorPresentation(pending, match);
     }
 
     private void ApplyBombMirrorState(NetBombStateMessage state, MatchManager match)
@@ -486,10 +550,56 @@ public sealed class NetworkBombSync : MonoBehaviour
             state.Position, state.Rotation, state.FuseRemaining, defuser);
     }
 
+    private void RefreshLocalMirrorPresentation(NetBombStateMessage state, MatchManager match)
+    {
+        if (_manager == null || !_manager.IsClient)
+        {
+            return;
+        }
+        MatchParticipant carrier = null;
+        if (state != null && state.State == (byte)BombEntityState.Carried &&
+            state.CarrierSlot != 255 && match)
+        {
+            carrier = match.GetParticipantBySlot(state.CarrierSlot);
+        }
+        int slot = carrier != null ? carrier.Slot : -1;
+        if (slot != _mirrorCarrierSlot || !_mirrorCarrierInteraction)
+        {
+            if (_mirrorCarrierInteraction)
+            {
+                _mirrorCarrierInteraction.ClearMirrorPresentation();
+            }
+            _mirrorCarrierInteraction = null;
+            _mirrorCarrierSlot = slot;
+            if (carrier != null && carrier.Info)
+            {
+                if (!carrier.Info.TryGetComponent(out _mirrorCarrierInteraction))
+                {
+                    _mirrorCarrierInteraction =
+                        carrier.Info.gameObject.AddComponent<BombInteractCtrl>();
+                }
+            }
+        }
+        if (_mirrorCarrierInteraction)
+        {
+            _mirrorCarrierInteraction.ApplyMirrorPresentation(state, _mirrorBomb, match);
+        }
+        else if (_mirrorBomb)
+        {
+            _mirrorBomb.SetLocalHidden(false);
+        }
+    }
+
     private void ClearBombMirror()
     {
         _mirrorGeneration++;
         _pendingMirrorState = null;
+        if (_mirrorCarrierInteraction)
+        {
+            _mirrorCarrierInteraction.ClearMirrorPresentation();
+        }
+        _mirrorCarrierInteraction = null;
+        _mirrorCarrierSlot = -1;
         if (!_mirrorBomb)
         {
             _mirrorBomb = null;

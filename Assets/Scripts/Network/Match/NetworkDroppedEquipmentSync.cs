@@ -14,6 +14,7 @@ public sealed class NetworkDroppedEquipmentSync : MonoBehaviour
         DroppedEquipmentEntity.NetworkSpawned += HandleSpawned;
         DroppedEquipmentEntity.NetworkRemoved += HandleRemoved;
         DroppedEquipmentEntity.NetworkImpacted += HandleImpacted;
+        DroppedEquipmentEntity.NetworkImpactRequested += HandleImpactRequested;
         DroppedEquipmentEntity.NetworkSpawnRequested += HandleSpawnRequested;
         DroppedEquipmentEntity.NetworkRemoveRequested += HandleRemoveRequested;
         DroppedEquipmentEntity.NetworkPoseUpdated += HandlePoseUpdated;
@@ -30,6 +31,7 @@ public sealed class NetworkDroppedEquipmentSync : MonoBehaviour
         DroppedEquipmentEntity.NetworkSpawned -= HandleSpawned;
         DroppedEquipmentEntity.NetworkRemoved -= HandleRemoved;
         DroppedEquipmentEntity.NetworkImpacted -= HandleImpacted;
+        DroppedEquipmentEntity.NetworkImpactRequested -= HandleImpactRequested;
         DroppedEquipmentEntity.NetworkSpawnRequested -= HandleSpawnRequested;
         DroppedEquipmentEntity.NetworkRemoveRequested -= HandleRemoveRequested;
         DroppedEquipmentEntity.NetworkPoseUpdated -= HandlePoseUpdated;
@@ -86,6 +88,20 @@ public sealed class NetworkDroppedEquipmentSync : MonoBehaviour
         NetDroppedEquipmentMessage message = new NetDroppedEquipmentMessage(
             entity.NetworkId, direction, impulse, hitPoint);
         _manager.BroadcastToParticipants(NetMessageId.DroppedEquipment,
+            NetProtocol.EncodeDroppedEquipment(message));
+    }
+
+    private void HandleImpactRequested(int networkId, Vector3 direction,
+        float impulse, Vector3 hitPoint)
+    {
+        if (networkId <= 0 || _manager == null || !_manager.IsClient ||
+            !DroppedEquipmentEntity.IsClientSessionActive())
+        {
+            return;
+        }
+        NetDroppedEquipmentMessage message = new NetDroppedEquipmentMessage(
+            networkId, direction, impulse, hitPoint, NetDroppedEquipmentKind.ImpactRequest);
+        _manager.SendToHost(NetMessageId.DroppedEquipment,
             NetProtocol.EncodeDroppedEquipment(message));
     }
 
@@ -146,6 +162,11 @@ public sealed class NetworkDroppedEquipmentSync : MonoBehaviour
         else if (message.Kind == (byte)NetDroppedEquipmentKind.RemoveRequest)
         {
             DroppedEquipmentEntity.ApplyNetworkRemoveRequest(message.NetworkId);
+        }
+        else if (message.Kind == (byte)NetDroppedEquipmentKind.ImpactRequest)
+        {
+            DroppedEquipmentEntity.ApplyNetworkImpactRequest(message.NetworkId,
+                message.Direction, message.Impulse, message.HitPoint);
         }
         else if (message.Kind == (byte)NetDroppedEquipmentKind.SyncRequest)
         {

@@ -50,6 +50,8 @@ public enum NetMessageId : byte
     AvatarImageChunk = 54,
     AvatarImageComplete = 55,
     ParticipantThrowables = 56,
+    RangeLayoutRequest = 57,
+    RangeLayoutUpdate = 58,
 
     UdpBind = 80,
     UdpBindAck = 81,

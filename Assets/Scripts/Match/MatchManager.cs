@@ -103,6 +103,9 @@ public sealed class MatchManager : BaseMgr<MatchManager>
     private float _networkRoundTimeRemaining;
     private float _networkPreparationProgress;
     private MatchHistoryRecord _networkResultRecord;
+    private readonly List<MatchHistoryPlayerRecord> _departedPlayers =
+        new List<MatchHistoryPlayerRecord>();
+    private Dictionary<int, int> _finalPlayerRanks;
     private byte _networkBombState = 255;
     private byte _networkBombCarrierSlot = 255;
 
@@ -187,6 +190,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
     }
     public Task MatchHistorySaveTask { get { return _matchHistorySaveTask; } }
     public MatchPostGameSummary LocalMatchSummary { get; private set; }
+    public bool LocalMatchLeftEarly { get; private set; }
     public MatchParticipant LocalParticipant
     {
         get
@@ -575,6 +579,11 @@ public sealed class MatchManager : BaseMgr<MatchManager>
 
     private void RemoveNetworkParticipant(MatchParticipant participant)
     {
+        bool matchActive = _state != MatchState.Idle && _state != MatchState.MatchOver;
+        if (matchActive)
+        {
+            CaptureDepartedParticipant(participant);
+        }
         int slot = participant.Slot;
         UnbindParticipant(participant);
         _roster.Remove(participant);
@@ -592,6 +601,15 @@ public sealed class MatchManager : BaseMgr<MatchManager>
             }
         }
         RosterChanged?.Invoke();
+        if (matchActive && _networkRosterSource != null && _networkRosterSource.IsHost &&
+            _state != MatchState.Idle && _state != MatchState.MatchOver &&
+            CountHumanParticipants() <= 1)
+        {
+            MatchParticipant remaining = FindRemainingHumanParticipant();
+            int winningTeam = remaining != null ? remaining.Team : GetForfeitWinningTeam();
+            _finalPlayerRanks = null;
+            FinishMatch(winningTeam);
+        }
     }
 
     public bool ApplyNetworkMatchResult(NetMatchResultMessage result)
@@ -633,6 +651,16 @@ public sealed class MatchManager : BaseMgr<MatchManager>
             for (int i = 0; i < result.Results.Count; i++)
             {
                 NetParticipantResult entry = result.Results[i];
+                MatchParticipant active = GetParticipantBySlot(entry.Slot);
+                if (active == null)
+                {
+                    record.AddPlayerRecord(new MatchHistoryPlayerRecord(entry));
+                }
+                else
+                {
+                    if (entry.Rank > 0) record.SetPlayerRank(entry.Slot, entry.Rank);
+                    if (entry.LeftEarly) record.SetPlayerLeftEarly(entry.Slot, true);
+                }
                 record.SetWeaponStatistics(entry.Slot,
                     NetworkMatchResult.ConvertWeapons(entry.Weapons));
             }
@@ -1202,9 +1230,17 @@ public sealed class MatchManager : BaseMgr<MatchManager>
     private void SettleLocalMatch(int winningTeam)
     {
         MatchParticipant local = LocalParticipant;
-        if (_localMatchSettled || local == null || _config == null)
+        if (local == null || _config == null)
         {
             return;
+        }
+        if (_localMatchSettled)
+        {
+            if (!_networkMirror || _networkResultApplied ||
+                _state == MatchState.Idle || _state == MatchState.MatchOver)
+            {
+                return;
+            }
         }
         _localMatchSettled = true;
         GameplayMatchLifecycleState result = CreateLifecycleState(_state, winningTeam);
@@ -1219,10 +1255,27 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         }
         MatchHistoryRecord record = new MatchHistoryRecord(
             _config, _roster, local, winningTeam, result.FriendlyScore, hostileScore);
+        ApplyHistoryParticipants(record);
         if (local.Info && local.Info.TryGetComponent(out CombatScore combatScore))
             record.SetWeaponStatistics(local.Slot, combatScore.CaptureWeaponStatistics());
-        record.SetHighlightSlot(_highlightTracker != null && _highlightTracker.BestPeak != null
-            ? _highlightTracker.BestPeak.ParticipantSlot : -1);
+        bool leftEarly = _state != MatchState.MatchOver;
+        LocalMatchLeftEarly = leftEarly;
+        if (leftEarly)
+        {
+            record.SetLeftEarly(true);
+            record.SetPlayerLeftEarly(local.Slot, true);
+            record.SetHighlightSlot(-1);
+        }
+        else
+        {
+            int highlightSlot = _highlightTracker != null && _highlightTracker.BestPeak != null
+                ? _highlightTracker.BestPeak.ParticipantSlot : -1;
+            if (IsDepartedSlot(highlightSlot))
+            {
+                highlightSlot = -1;
+            }
+            record.SetHighlightSlot(highlightSlot);
+        }
         Task historySave = SettleLocalMatchAsync(_historyAccountId, record);
         Task replaySave = _state == MatchState.MatchOver && !local.IsAI &&
             _personalReplayClips.TryGetValue(local.Slot, out MatchReplayClip clip)
@@ -1278,6 +1331,181 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         {
             Debug.LogWarning("记录本人最佳回放失败：" + exception.Message);
         }
+    }
+
+    internal IReadOnlyList<MatchHistoryPlayerRecord> DepartedPlayers
+    {
+        get { return _departedPlayers; }
+    }
+
+    internal int GetHistoryRank(int slot)
+    {
+        EnsureHistoryRanks();
+        return _finalPlayerRanks.TryGetValue(slot, out int rank) ? rank : 0;
+    }
+
+    internal bool IsDepartedSlot(int slot)
+    {
+        if (slot < 0) return false;
+        for (int i = 0; i < _departedPlayers.Count; i++)
+        {
+            if (_departedPlayers[i] != null && _departedPlayers[i].Slot == slot)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void CaptureDepartedParticipant(MatchParticipant participant)
+    {
+        if (participant == null)
+        {
+            return;
+        }
+        bool solo = _config != null && _config.Mode != null &&
+            _config.Mode.Kind == ModeKind.Solo;
+        List<MatchParticipant> active = new List<MatchParticipant>(_roster);
+        active.Sort(new HistoryParticipantComparer(solo));
+        HashSet<int> occupied = new HashSet<int>();
+        for (int i = 0; i < _departedPlayers.Count; i++)
+        {
+            if (_departedPlayers[i] != null) occupied.Add(_departedPlayers[i].Rank);
+        }
+        int total = active.Count + occupied.Count;
+        int activeIndex = 0;
+        int rank = 0;
+        for (int position = 1; position <= total; position++)
+        {
+            if (occupied.Contains(position)) continue;
+            if (activeIndex >= active.Count) break;
+            if (active[activeIndex] == participant)
+            {
+                rank = position;
+                break;
+            }
+            activeIndex++;
+        }
+        if (rank <= 0)
+        {
+            rank = Mathf.Max(1, Mathf.Min(Mathf.Max(1, total),
+                _roster.IndexOf(participant) + 1));
+        }
+        MatchHistoryPlayerRecord record = new MatchHistoryPlayerRecord(participant);
+        if (participant.Info && participant.Info.TryGetComponent(out CombatScore combatScore))
+        {
+            record.SetWeaponStatistics(combatScore.CaptureWeaponStatistics());
+        }
+        record.SetLeftEarly(true);
+        record.SetRank(rank);
+        _departedPlayers.Add(record);
+    }
+
+    private void ApplyHistoryParticipants(MatchHistoryRecord record)
+    {
+        if (record == null) return;
+        EnsureHistoryRanks();
+        for (int i = 0; i < record.Players.Count; i++)
+        {
+            MatchHistoryPlayerRecord player = record.Players[i];
+            if (player != null && _finalPlayerRanks.TryGetValue(player.Slot, out int rank))
+            {
+                record.SetPlayerRank(player.Slot, rank);
+            }
+        }
+        for (int i = 0; i < _departedPlayers.Count; i++)
+        {
+            record.AddPlayerRecord(_departedPlayers[i]);
+        }
+    }
+
+    private void EnsureHistoryRanks()
+    {
+        if (_finalPlayerRanks != null) return;
+        _finalPlayerRanks = new Dictionary<int, int>();
+        bool solo = _config != null && _config.Mode != null &&
+            _config.Mode.Kind == ModeKind.Solo;
+        HashSet<int> occupied = new HashSet<int>();
+        for (int i = 0; i < _departedPlayers.Count; i++)
+        {
+            if (_departedPlayers[i] != null) occupied.Add(_departedPlayers[i].Rank);
+        }
+        List<MatchParticipant> active = new List<MatchParticipant>(_roster);
+        active.Sort(new HistoryParticipantComparer(solo));
+        int total = active.Count + _departedPlayers.Count;
+        int index = 0;
+        for (int position = 1; position <= total; position++)
+        {
+            if (occupied.Contains(position)) continue;
+            if (index >= active.Count) break;
+            _finalPlayerRanks[active[index].Slot] = position;
+            index++;
+        }
+        int fallback = 1;
+        for (int i = 0; i < active.Count; i++)
+        {
+            if (_finalPlayerRanks.ContainsKey(active[i].Slot)) continue;
+            while (occupied.Contains(fallback) || _finalPlayerRanks.ContainsValue(fallback))
+            {
+                fallback++;
+            }
+            _finalPlayerRanks[active[i].Slot] = fallback;
+        }
+    }
+
+    private sealed class HistoryParticipantComparer : IComparer<MatchParticipant>
+    {
+        private readonly bool _solo;
+
+        public HistoryParticipantComparer(bool solo)
+        {
+            _solo = solo;
+        }
+
+        public int Compare(MatchParticipant first, MatchParticipant second)
+        {
+            return CompareHistoryParticipants(first, second, _solo);
+        }
+    }
+
+    private static int CompareHistoryParticipants(
+        MatchParticipant first, MatchParticipant second, bool solo)
+    {
+        if (first == null && second == null) return 0;
+        if (first == null) return 1;
+        if (second == null) return -1;
+        if (!solo)
+        {
+            int team = first.Team.CompareTo(second.Team);
+            if (team != 0) return team;
+        }
+        int kills = second.Kills.CompareTo(first.Kills);
+        if (kills != 0) return kills;
+        int deaths = first.Deaths.CompareTo(second.Deaths);
+        if (deaths != 0) return deaths;
+        int assists = second.Assists.CompareTo(first.Assists);
+        if (assists != 0) return assists;
+        int score = second.Score.CompareTo(first.Score);
+        return score != 0 ? score : first.Slot.CompareTo(second.Slot);
+    }
+
+    private int CountHumanParticipants()
+    {
+        int count = 0;
+        for (int i = 0; i < _roster.Count; i++)
+        {
+            if (_roster[i] != null && !_roster[i].IsAI) count++;
+        }
+        return count;
+    }
+
+    private MatchParticipant FindRemainingHumanParticipant()
+    {
+        for (int i = 0; i < _roster.Count; i++)
+        {
+            if (_roster[i] != null && !_roster[i].IsAI) return _roster[i];
+        }
+        return null;
     }
 
     private int GetForfeitWinningTeam()
@@ -2151,6 +2379,7 @@ public sealed class MatchManager : BaseMgr<MatchManager>
     private void ResetRuntimeData(bool restoreExistingActors = true)
     {
         AITacticalCoordinator.ClearMatchPlans();
+        LocalMatchLeftEarly = false;
         if (restoreExistingActors)
         {
             RestorePostMatchGameplay();
@@ -2170,6 +2399,8 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         _bestReplayClip = null;
         _bestReplayResolved = false;
         _personalReplayClips.Clear();
+        _departedPlayers.Clear();
+        _finalPlayerRanks = null;
         _matchTimelineTime = 0d;
         if (restoreExistingActors)
         {

@@ -356,7 +356,8 @@ public sealed class MatchPostGameStage : MonoBehaviour
             MatchParticipant local = _match ? _match.LocalParticipant : null;
             float titleStartX = _ui ? _ui.MatchEndTextStartX : 1350f;
             _ui?.SetMatchEndTextPosition(titleStartX);
-            _ui?.ShowMatchEndText(local != null && local.Team == winningTeam);
+            _ui?.ShowMatchEndText(local != null && local.Team == winningTeam,
+                _match != null && _match.LocalMatchLeftEarly);
             yield return MoveMatchEndText(titleStartX, 80f, _endTitleEnterDuration);
             yield return MoveMatchEndText(80f, -80f, _endTitleDriftDuration);
             yield return MoveMatchEndText(-80f, -310f, _endTitleExitDuration, true);

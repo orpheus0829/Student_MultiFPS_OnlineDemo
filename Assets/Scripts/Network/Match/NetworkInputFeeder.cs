@@ -13,6 +13,8 @@ public sealed class NetworkInputFeeder : MonoBehaviour
 
     private NetworkMgr _manager;
     private PlayerInputCtrl _input;
+    private PlayerInteractionCtrl _interaction;
+    private bool _defuseRequestActive;
     private readonly List<NetInputCommand> _commands = new List<NetInputCommand>();
     private readonly List<SentCommand> _history = new List<SentCommand>();
     private uint _sequence;
@@ -77,6 +79,7 @@ public sealed class NetworkInputFeeder : MonoBehaviour
         {
             return;
         }
+        player.TryGetComponent(out _interaction);
         _input = input;
         _input.CommandIssued += HandleCommand;
     }
@@ -88,6 +91,8 @@ public sealed class NetworkInputFeeder : MonoBehaviour
             _input.CommandIssued -= HandleCommand;
             _input = null;
         }
+        _interaction = null;
+        _defuseRequestActive = false;
         _commands.Clear();
         _history.Clear();
         _slot = 0;
@@ -152,6 +157,23 @@ public sealed class NetworkInputFeeder : MonoBehaviour
 
     private void HandleCommand(PlayerInputCommand command)
     {
+        if (_manager != null && _manager.IsClient &&
+            command.Action == GJInputAction.Interact)
+        {
+            if (command.Phase == PlayerInputPhase.Started && IsBombDefuseTarget())
+            {
+                _defuseRequestActive = true;
+                _manager.SendToHost(NetMessageId.InteractRequest,
+                    NetProtocol.EncodeInteractRequest(true));
+            }
+            else if (command.Phase == PlayerInputPhase.Canceled &&
+                _defuseRequestActive)
+            {
+                _defuseRequestActive = false;
+                _manager.SendToHost(NetMessageId.InteractRequest,
+                    NetProtocol.EncodeInteractRequest(false));
+            }
+        }
         if (_commands.Count >= 64 ||
             !NetworkMatchHost.IsAllowedAction((byte)command.Action))
         {
@@ -169,6 +191,17 @@ public sealed class NetworkInputFeeder : MonoBehaviour
         }
         _commands.Add(new NetInputCommand((byte)command.Action,
             (byte)command.Phase, value));
+    }
+
+    private bool IsBombDefuseTarget()
+    {
+        if (!_interaction)
+        {
+            return false;
+        }
+        WorldInteractable target = _interaction.ResolveOperationTarget(
+            GJInputAction.Interact);
+        return target && target.TryGetInteraction(out BombDefuseInteraction _);
     }
 
     private static byte FindLocalSlot()

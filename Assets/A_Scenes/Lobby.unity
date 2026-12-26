@@ -12257,6 +12257,7 @@ MonoBehaviour:
   _targetMovementBounds: {fileID: 904369389}
   _targetPrefab: {fileID: 5501493996256206464, guid: 7a7080a753ce7fa4eb4a11f57e382c63, type: 3}
   _panelPrefab: {fileID: 2734524342174093269, guid: 07b9a39cefce163439a402117800c036, type: 3}
+  _roomSession: {fileID: 485940802}
 --- !u!1001 &765511978
 PrefabInstance:
   m_ObjectHideFlags: 0

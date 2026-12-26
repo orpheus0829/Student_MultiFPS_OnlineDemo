@@ -54,11 +54,55 @@ public static class NetworkMatchResult
                 participant.Deaths,
                 participant.Assists,
                 participant.Score,
+                participant.Team,
+                participant.SelectedPrimaryWeaponResourceId,
+                false,
+                match.GetHistoryRank(participant.Slot),
                 weapons));
+        }
+        IReadOnlyList<MatchHistoryPlayerRecord> departed = match.DepartedPlayers;
+        if (departed != null)
+        {
+            for (int i = 0; i < departed.Count && results.Count < 32; i++)
+            {
+                MatchHistoryPlayerRecord record = departed[i];
+                if (record == null)
+                {
+                    continue;
+                }
+                List<NetWeaponStat> weapons = new List<NetWeaponStat>();
+                for (int j = 0; j < record.WeaponStatistics.Count && weapons.Count < 32; j++)
+                {
+                    weapons.Add(Convert(record.WeaponStatistics[j]));
+                }
+                results.Add(new NetParticipantResult(
+                    (byte)record.Slot,
+                    string.Empty,
+                    record.PlayerName,
+                    record.ModelId,
+                    record.AvatarId,
+                    record.Kills,
+                    record.HeadshotKills,
+                    record.BestKillStreak,
+                    record.Deaths,
+                    record.Assists,
+                    record.Score,
+                    record.Team,
+                    record.SelectedPrimaryWeaponResourceId,
+                    true,
+                    record.Rank,
+                    weapons));
+            }
+        }
+        int highlightSlot = match.BestHighlight != null
+            ? match.BestHighlight.ParticipantSlot : -1;
+        if (match.IsDepartedSlot(highlightSlot))
+        {
+            highlightSlot = -1;
         }
         return new NetMatchResultMessage(winningTeam,
             (byte)Mathf.Min(match.RoundIndex, byte.MaxValue),
-            match.BestHighlight != null ? match.BestHighlight.ParticipantSlot : -1,
+            highlightSlot,
             match.GetFriendlyTeamScore(),
             match.GetHostileTeamScore(),
             teams, results);

@@ -820,7 +820,8 @@ public sealed class LocalPlayerSpectatorCtrl : MonoBehaviour
             _deathDamageCard?.Hide();
             return;
         }
-        if (state == MatchState.Countdown || state == MatchState.Idle)
+        if (state == MatchState.Countdown || state == MatchState.InRound ||
+            state == MatchState.Idle)
         {
             ResetForRound();
         }

@@ -269,11 +269,13 @@ public sealed class CombatFeedbackCtrl : MonoBehaviour
     {
         if (_simulationViewer)
         {
+            bool hasKiller = result.Instigator && result.Instigator != result.Victim;
             _killFeedUI.ShowKill(new KillFeedMessage(
-                result.Instigator ? result.Instigator.PlayerName : string.Empty,
+                hasKiller ? result.Instigator.PlayerName : string.Empty,
                 result.Victim ? result.Victim.PlayerName : string.Empty,
                 result.SourceIconId, result.KillReasons,
-                ResolveSimulationRelation(result.Instigator),
+                hasKiller ? ResolveSimulationRelation(result.Instigator)
+                    : KillFeedNameRelation.Neutral,
                 ResolveSimulationRelation(result.Victim)));
             return;
         }
@@ -563,12 +565,14 @@ public sealed class CombatFeedbackCtrl : MonoBehaviour
             DamageKillReason.Headshot) != 0;
         if (message.WasKill && _killFeedUI)
         {
+            bool hasKiller = instigator != null && instigator != target;
             _killFeedUI.ShowKill(new KillFeedMessage(
-                instigator != null ? instigator.ConfiguredName : string.Empty,
+                hasKiller ? instigator.ConfiguredName : string.Empty,
                 target != null ? target.ConfiguredName : string.Empty,
                 message.SourceIconId,
                 (DamageKillReason)message.KillReasons,
-                ResolveNetworkRelation(instigator, local),
+                hasKiller ? ResolveNetworkRelation(instigator, local)
+                    : KillFeedNameRelation.Neutral,
                 ResolveNetworkRelation(target, local)));
         }
         if (instigator == null || instigator != local)

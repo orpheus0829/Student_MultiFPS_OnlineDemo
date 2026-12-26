@@ -425,7 +425,7 @@ public sealed class NetworkRoomHost : IDisposable
         }
 
         string displayName = string.IsNullOrWhiteSpace(hello.PlayerName)
-            ? NetConstants.DefaultPlayerNamePrefix + _nextParticipantNumber.ToString("0000")
+            ? NetConstants.DefaultPlayerNamePrefix
             : NetProtocol.Limit(hello.PlayerName, NetConstants.MaxNameLength);
         string participantId = "p" + _nextParticipantNumber.ToString("00");
         _nextParticipantNumber++;

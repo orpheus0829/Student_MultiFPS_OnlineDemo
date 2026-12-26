@@ -459,6 +459,60 @@ public sealed class NetLobbyTargetHealth
     }
 }
 
+public sealed class NetRangeTargetLayout
+{
+    public string Name { get; }
+    public float Health { get; }
+    public RangeTargetMoveAxis MoveAxis { get; }
+    public float MoveDistance { get; }
+    public float MoveSpeed { get; }
+    public bool AutoWander { get; }
+    public bool ReverseOnObstacle { get; }
+    public float PlacementDistance { get; }
+    public float FallAngle { get; }
+    public float FallDuration { get; }
+    public float DeathDuration { get; }
+    public float StandUpDuration { get; }
+
+    public NetRangeTargetLayout(
+        string name,
+        float health,
+        RangeTargetMoveAxis moveAxis,
+        float moveDistance,
+        float moveSpeed,
+        bool autoWander,
+        bool reverseOnObstacle,
+        float placementDistance,
+        float fallAngle,
+        float fallDuration,
+        float deathDuration,
+        float standUpDuration)
+    {
+        Name = name ?? string.Empty;
+        Health = health;
+        MoveAxis = moveAxis;
+        MoveDistance = moveDistance;
+        MoveSpeed = moveSpeed;
+        AutoWander = autoWander;
+        ReverseOnObstacle = reverseOnObstacle;
+        PlacementDistance = placementDistance;
+        FallAngle = fallAngle;
+        FallDuration = fallDuration;
+        DeathDuration = deathDuration;
+        StandUpDuration = standUpDuration;
+    }
+}
+
+public sealed class NetRangeLayoutMessage
+{
+    public NetRangeTargetLayout[] Targets { get; }
+
+    public NetRangeLayoutMessage(NetRangeTargetLayout[] targets)
+    {
+        Targets = targets ?? new NetRangeTargetLayout[0];
+    }
+}
+
 public sealed class NetTacticalSignalRequest
 {
     public string SignalId { get; }
@@ -802,11 +856,26 @@ public sealed class NetParticipantResult
     public int Deaths { get; }
     public int Assists { get; }
     public int Score { get; }
+    public int Team { get; }
+    public string PrimaryWeaponResourceId { get; }
+    public bool LeftEarly { get; }
+    public int Rank { get; }
     public IReadOnlyList<NetWeaponStat> Weapons { get; }
 
     public NetParticipantResult(byte slot, string participantId, string playerName,
         string modelId, string avatarId, int kills, int headshotKills,
         int bestKillStreak, int deaths, int assists, int score,
+        IEnumerable<NetWeaponStat> weapons)
+        : this(slot, participantId, playerName, modelId, avatarId, kills,
+            headshotKills, bestKillStreak, deaths, assists, score, 0,
+            string.Empty, false, 0, weapons)
+    {
+    }
+
+    public NetParticipantResult(byte slot, string participantId, string playerName,
+        string modelId, string avatarId, int kills, int headshotKills,
+        int bestKillStreak, int deaths, int assists, int score, int team,
+        string primaryWeaponResourceId, bool leftEarly, int rank,
         IEnumerable<NetWeaponStat> weapons)
     {
         Slot = slot;
@@ -820,6 +889,10 @@ public sealed class NetParticipantResult
         Deaths = deaths;
         Assists = assists;
         Score = score;
+        Team = team;
+        PrimaryWeaponResourceId = primaryWeaponResourceId ?? string.Empty;
+        LeftEarly = leftEarly;
+        Rank = rank;
         Weapons = weapons != null
             ? new List<NetWeaponStat>(weapons)
             : new List<NetWeaponStat>();
@@ -928,7 +1001,8 @@ public enum NetDroppedEquipmentKind : byte
     SpawnRequest = 3,
     RemoveRequest = 4,
     SyncRequest = 5,
-    Pose = 6
+    Pose = 6,
+    ImpactRequest = 7
 }
 
 public sealed class NetDroppedEquipmentMessage
@@ -1056,8 +1130,14 @@ public sealed class NetDroppedEquipmentMessage
     }
 
     public NetDroppedEquipmentMessage(int networkId, Vector3 direction, float impulse, Vector3 hitPoint)
+        : this(networkId, direction, impulse, hitPoint, NetDroppedEquipmentKind.Impact)
     {
-        Kind = (byte)NetDroppedEquipmentKind.Impact;
+    }
+
+    public NetDroppedEquipmentMessage(int networkId, Vector3 direction, float impulse,
+        Vector3 hitPoint, NetDroppedEquipmentKind kind)
+    {
+        Kind = (byte)kind;
         NetworkId = networkId;
         Direction = direction;
         Impulse = impulse;
@@ -1785,6 +1865,99 @@ public static class NetProtocol
         return true;
     }
 
+    public static byte[] EncodeRangeLayoutRequest()
+    {
+        NetWriter writer = new NetWriter(4);
+        writer.WriteByte(1);
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeRangeLayoutRequest(byte[] data, int offset, int length)
+    {
+        return data != null && offset >= 0 && length >= 1 &&
+            offset + length <= data.Length && data[offset] == 1;
+    }
+
+    public static byte[] EncodeRangeLayout(NetRangeLayoutMessage message)
+    {
+        NetRangeTargetLayout[] targets = message != null && message.Targets != null
+            ? message.Targets : new NetRangeTargetLayout[0];
+        int count = Mathf.Min(targets.Length, 128);
+        NetWriter writer = new NetWriter(256);
+        writer.WriteInt32(count);
+        for (int i = 0; i < count; i++)
+        {
+            NetRangeTargetLayout target = targets[i];
+            if (target == null)
+            {
+                target = new NetRangeTargetLayout(string.Empty, 100f,
+                    RangeTargetMoveAxis.Stationary, 0f, 0f, false, false, 0f, 0f, 0f, 0f, 0f);
+            }
+            writer.WriteString(Limit(target.Name ?? string.Empty, 64));
+            writer.WriteFloat(target.Health);
+            writer.WriteInt32((int)target.MoveAxis);
+            writer.WriteFloat(target.MoveDistance);
+            writer.WriteFloat(target.MoveSpeed);
+            writer.WriteBool(target.AutoWander);
+            writer.WriteBool(target.ReverseOnObstacle);
+            writer.WriteFloat(target.PlacementDistance);
+            writer.WriteFloat(target.FallAngle);
+            writer.WriteFloat(target.FallDuration);
+            writer.WriteFloat(target.DeathDuration);
+            writer.WriteFloat(target.StandUpDuration);
+        }
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeRangeLayout(
+        byte[] data,
+        int offset,
+        int length,
+        out NetRangeLayoutMessage message)
+    {
+        message = null;
+        if (data == null || length < 4)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        int count = reader.ReadInt32();
+        if (reader.Failed || count < 0 || count > 128 || count * 8 > reader.Remaining)
+        {
+            return false;
+        }
+        NetRangeTargetLayout[] targets = new NetRangeTargetLayout[count];
+        for (int i = 0; i < count; i++)
+        {
+            string name = reader.ReadString(64);
+            float health = reader.ReadFloat();
+            int moveAxis = reader.ReadInt32();
+            float moveDistance = reader.ReadFloat();
+            float moveSpeed = reader.ReadFloat();
+            bool autoWander = reader.ReadBool();
+            bool reverseOnObstacle = reader.ReadBool();
+            float placementDistance = reader.ReadFloat();
+            float fallAngle = reader.ReadFloat();
+            float fallDuration = reader.ReadFloat();
+            float deathDuration = reader.ReadFloat();
+            float standUpDuration = reader.ReadFloat();
+            if (reader.Failed || moveAxis < 0 || moveAxis > 2 || !IsFinite(health) ||
+                !IsFinite(moveDistance) || !IsFinite(moveSpeed) ||
+                !IsFinite(placementDistance) || !IsFinite(fallAngle) ||
+                !IsFinite(fallDuration) || !IsFinite(deathDuration) ||
+                !IsFinite(standUpDuration) || health < 0f || health > 100000f)
+            {
+                return false;
+            }
+            targets[i] = new NetRangeTargetLayout(name, health,
+                (RangeTargetMoveAxis)moveAxis, moveDistance, moveSpeed,
+                autoWander, reverseOnObstacle, placementDistance, fallAngle,
+                fallDuration, deathDuration, standUpDuration);
+        }
+        message = new NetRangeLayoutMessage(targets);
+        return true;
+    }
+
     public static byte[] EncodeLobbyDamageRequest(NetLobbyDamageRequest message)
     {
         NetWriter writer = new NetWriter(160);
@@ -2487,7 +2660,8 @@ public static class NetProtocol
             writer.WriteVector3(message.Velocity);
             writer.WriteFloat(message.LifetimeSeconds);
         }
-        else if (message.Kind == (byte)NetDroppedEquipmentKind.Impact)
+        else if (message.Kind == (byte)NetDroppedEquipmentKind.Impact ||
+            message.Kind == (byte)NetDroppedEquipmentKind.ImpactRequest)
         {
             writer.WriteVector3(message.Direction);
             writer.WriteFloat(message.Impulse);
@@ -2519,7 +2693,7 @@ public static class NetProtocol
         NetReader reader = new NetReader(data, offset, length);
         byte kind = reader.ReadByte();
         int networkId = reader.ReadInt32();
-        if (reader.Failed || kind > (byte)NetDroppedEquipmentKind.Pose)
+        if (reader.Failed || kind > (byte)NetDroppedEquipmentKind.ImpactRequest)
         {
             return false;
         }
@@ -2544,16 +2718,19 @@ public static class NetProtocol
                 (NetDroppedEquipmentKind)kind);
             return true;
         }
-        if (kind == (byte)NetDroppedEquipmentKind.Impact)
+        if (kind == (byte)NetDroppedEquipmentKind.Impact ||
+            kind == (byte)NetDroppedEquipmentKind.ImpactRequest)
         {
             Vector3 direction = reader.ReadVector3();
             float impulse = reader.ReadFloat();
             Vector3 hitPoint = reader.ReadVector3();
-            if (reader.Failed)
+            if (reader.Failed || !IsFiniteVector(direction) || !IsFinite(impulse) ||
+                impulse <= 0f || impulse > 1000f || !IsFiniteVector(hitPoint))
             {
                 return false;
             }
-            message = new NetDroppedEquipmentMessage(networkId, direction, impulse, hitPoint);
+            message = new NetDroppedEquipmentMessage(networkId, direction, impulse,
+                hitPoint, (NetDroppedEquipmentKind)kind);
             return true;
         }
         if (kind == (byte)NetDroppedEquipmentKind.Pose)
@@ -2664,6 +2841,29 @@ public static class NetProtocol
         out string itemId)
     {
         return TryDecodeChatSend(data, offset, length, out itemId);
+    }
+
+    public static byte[] EncodeInteractRequest(bool active)
+    {
+        NetWriter writer = new NetWriter(2);
+        writer.WriteBool(active);
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeInteractRequest(
+        byte[] data,
+        int offset,
+        int length,
+        out bool active)
+    {
+        active = false;
+        if (data == null || offset < 0 || length < 1 || offset + length > data.Length)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        active = reader.ReadBool();
+        return !reader.Failed;
     }
 
     public static byte[] EncodePing(uint timestampMs)
@@ -3039,6 +3239,10 @@ public static class NetProtocol
             writer.WriteInt32(result.Deaths);
             writer.WriteInt32(result.Assists);
             writer.WriteInt32(result.Score);
+            writer.WriteInt32(result.Team);
+            writer.WriteString(Limit(result.PrimaryWeaponResourceId, 160));
+            writer.WriteBool(result.LeftEarly);
+            writer.WriteByte((byte)Mathf.Clamp(result.Rank, 0, byte.MaxValue));
             int weaponCount = Math.Min(result.Weapons.Count, byte.MaxValue);
             writer.WriteByte((byte)weaponCount);
             for (int j = 0; j < weaponCount; j++)
@@ -3159,13 +3363,18 @@ public static class NetProtocol
                     category, weaponKills, weaponScore, streakKills,
                     throwableApplications, reasons));
             }
+            int team = reader.ReadInt32();
+            string primaryWeaponResourceId = reader.ReadString(160);
+            bool leftEarly = reader.ReadBool();
+            byte rank = reader.ReadByte();
             if (reader.Failed)
             {
                 return false;
             }
             results.Add(new NetParticipantResult(slot, participantId, playerName,
                 modelId, avatarId, kills, headshotKills, bestKillStreak,
-                deaths, assists, score, weapons));
+                deaths, assists, score, team, primaryWeaponResourceId,
+                leftEarly, rank, weapons));
         }
         message = new NetMatchResultMessage(winningTeam, roundIndex, highlightSlot,
             friendlyScore, hostileScore, teams, results);

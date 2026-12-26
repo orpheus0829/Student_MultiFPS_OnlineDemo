@@ -19,7 +19,6 @@ public sealed class BombEntity : MonoBehaviour
     private const float NetworkFollowSpeed = 20f;
     private const int WorldLayer = 0;
     private const int ThirdPersonLayer = 8;
-    private const int FirstPersonLayer = 9;
 
     [Header("炸弹")]
     [SerializeField, Min(0.1f), InspectorName("拾取半径")] private float _pickupRadius = 1.8f;
@@ -60,6 +59,7 @@ public sealed class BombEntity : MonoBehaviour
     private bool _networkMirror;
     private Vector3 _networkTargetPosition;
     private Quaternion _networkTargetRotation = Quaternion.identity;
+    private bool _localHidden;
 
     public BombEntityState State { get { return _state; } }
     public BombRules Rules { get { return _rules; } }
@@ -69,6 +69,16 @@ public sealed class BombEntity : MonoBehaviour
     public float PickupRadius { get { return _pickupRadius; } }
     public bool HasBeenDropped { get { return _hasBeenDropped; } }
     public bool IsNetworkMirror { get { return _networkMirror; } }
+
+    public void SetLocalHidden(bool hidden)
+    {
+        if (_localHidden == hidden)
+        {
+            return;
+        }
+        _localHidden = hidden;
+        ApplyRendererState(_state != BombEntityState.Exploded);
+    }
 
     public event Action<BombEntity, PlayerInfo> PickedUp;
     public event Action<BombEntity, PlayerInfo> Dropped;
@@ -131,6 +141,7 @@ public sealed class BombEntity : MonoBehaviour
     {
         _networkMirror = true;
         _state = BombEntityState.OnGround;
+        SetLayerRecursively(gameObject, WorldLayer);
         _fuseRunning = false;
         _fuseRemaining = 0f;
         _hasBeenDropped = false;
@@ -449,7 +460,7 @@ public sealed class BombEntity : MonoBehaviour
         transform.SetParent(cameraTransform, false);
         transform.SetLocalPositionAndRotation(startPosition, startRotation);
         ApplyWorldScale(1f);
-        SetLayerRecursively(gameObject, FirstPersonLayer);
+        SetLayerRecursively(gameObject, WorldLayer);
         ApplyWorldState(true, false);
         _firstPersonPlantPresentationActive = true;
         return true;
@@ -474,7 +485,7 @@ public sealed class BombEntity : MonoBehaviour
             _plantPresentationTargetPosition,
             _plantPresentationTargetRotation);
         ApplyWorldScale(1f);
-        SetLayerRecursively(gameObject, FirstPersonLayer);
+        SetLayerRecursively(gameObject, WorldLayer);
         ApplyWorldState(true, false);
         _firstPersonPlantPresentationActive = true;
         return true;
@@ -621,19 +632,7 @@ public sealed class BombEntity : MonoBehaviour
 
     private void ApplyWorldState(bool rendererVisible, bool colliderVisible)
     {
-        _renderers = GetComponentsInChildren<Renderer>(true);
-        if (_renderers != null)
-        {
-            for (int i = 0; i < _renderers.Length; i++)
-            {
-                if (_renderers[i] is LineRenderer)
-                {
-                    continue;
-                }
-                _renderers[i].enabled = rendererVisible;
-                _renderers[i].forceRenderingOff = !rendererVisible;
-            }
-        }
+        ApplyRendererState(rendererVisible);
 
         _colliders = GetComponentsInChildren<Collider>(true);
         if (_colliders != null)
@@ -642,6 +641,25 @@ public sealed class BombEntity : MonoBehaviour
             {
                 _colliders[i].enabled = colliderVisible;
             }
+        }
+    }
+
+    private void ApplyRendererState(bool rendererVisible)
+    {
+        bool visible = rendererVisible && !_localHidden;
+        _renderers = GetComponentsInChildren<Renderer>(true);
+        if (_renderers == null)
+        {
+            return;
+        }
+        for (int i = 0; i < _renderers.Length; i++)
+        {
+            if (_renderers[i] is LineRenderer)
+            {
+                continue;
+            }
+            _renderers[i].enabled = visible;
+            _renderers[i].forceRenderingOff = !visible;
         }
     }
 

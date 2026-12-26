@@ -69,6 +69,7 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
     public static event Action<DroppedEquipmentEntity> NetworkSpawned;
     public static event Action<int> NetworkRemoved;
     public static event Action<DroppedEquipmentEntity, Vector3, float, Vector3> NetworkImpacted;
+    public static event Action<int, Vector3, float, Vector3> NetworkImpactRequested;
     public static event Action<NetDroppedEquipmentMessage> NetworkSpawnRequested;
     public static event Action<int> NetworkRemoveRequested;
     public static event Action<DroppedEquipmentEntity> NetworkPoseUpdated;
@@ -99,16 +100,32 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
     public bool ReceiveImpact(Vector3 direction, float impulse, Vector3 hitPoint)
     {
         if (!isActiveAndEnabled) return false;
+        if (!IsFiniteVector(direction) || !IsFiniteVector(hitPoint) || !IsFinite(impulse) ||
+            impulse <= 0f)
+        {
+            return false;
+        }
+        if (_networkMirror)
+        {
+            if (_isThrowable && _networkId <= 0)
+            {
+                return false;
+            }
+            if (_networkId > 0 && IsClientSessionActive())
+            {
+                NetworkImpactRequested?.Invoke(_networkId, direction, impulse, hitPoint);
+                return true;
+            }
+            return false;
+        }
         if (_isThrowable)
         {
-            if (_networkMirror) return false;
             BeginPickupDetonation();
             return true;
         }
-        if (impulse <= 0f || !TryGetComponent(out Rigidbody body)) return false;
-        if (!IsFiniteVector(direction) || !IsFiniteVector(hitPoint) || !IsFinite(impulse)) return false;
+        if (!TryGetComponent(out Rigidbody body)) return false;
         ApplyImpactForce(body, direction, impulse, hitPoint);
-        if (!_networkMirror && _networkId > 0)
+        if (_networkId > 0)
         {
             NetworkImpacted?.Invoke(this, direction, impulse, hitPoint);
         }
@@ -532,6 +549,7 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
         NetworkSpawned = null;
         NetworkRemoved = null;
         NetworkImpacted = null;
+        NetworkImpactRequested = null;
         NetworkSpawnRequested = null;
         NetworkRemoveRequested = null;
         NetworkPoseUpdated = null;
@@ -1191,16 +1209,37 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
             return;
         }
         if (!NetworkEntities.TryGetValue(networkId, out DroppedEquipmentEntity entity) ||
-            !entity || !entity.isActiveAndEnabled || entity._isThrowable ||
-            impulse <= 0f || !entity.TryGetComponent(out Rigidbody body))
+            !entity || !entity.isActiveAndEnabled || entity._isThrowable)
         {
             return;
         }
-        if (!IsFiniteVector(direction) || !IsFiniteVector(hitPoint) || !IsFinite(impulse))
+        if (!IsFiniteVector(direction) || !IsFiniteVector(hitPoint) || !IsFinite(impulse) ||
+            impulse <= 0f)
         {
             return;
         }
-        ApplyImpactForce(body, direction, impulse, hitPoint);
+    }
+
+    public static void ApplyNetworkImpactRequest(int networkId, Vector3 direction,
+        float impulse, Vector3 hitPoint)
+    {
+        if (networkId <= 0 || !IsHostSessionActive() ||
+            !IsFiniteVector(direction) || !IsFiniteVector(hitPoint) || !IsFinite(impulse) ||
+            impulse <= 0f)
+        {
+            return;
+        }
+        DroppedEquipmentEntity[] snapshot = All.ToArray();
+        for (int i = 0; i < snapshot.Length; i++)
+        {
+            DroppedEquipmentEntity entity = snapshot[i];
+            if (!entity || entity._networkMirror || entity._networkId != networkId)
+            {
+                continue;
+            }
+            entity.ReceiveImpact(direction, impulse, hitPoint);
+            return;
+        }
     }
 
     public static void ClearRemote()
