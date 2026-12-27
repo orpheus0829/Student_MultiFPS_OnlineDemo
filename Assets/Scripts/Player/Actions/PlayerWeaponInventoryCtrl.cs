@@ -362,7 +362,7 @@ public sealed class PlayerWeaponInventoryCtrl : MonoBehaviour
         string weaponResourceId,
         bool isSidearm)
     {
-        return await GameplaySimulation.AwaitAsync(this, AddOrReplaceWeaponByCategoryAsync(weaponResourceId), "PlayerWeaponInventoryCtrl.await.7");
+        return await AddOrReplaceWeaponByCategoryAsync(weaponResourceId);
     }
 
     public async Task<bool> AddOrReplaceWeaponAtAsync(
@@ -394,7 +394,7 @@ public sealed class PlayerWeaponInventoryCtrl : MonoBehaviour
                 return false;
             }
 
-            return await GameplaySimulation.AwaitAsync(this, ReplaceWeaponAtAsync(weaponResourceId, categorySlot), "PlayerWeaponInventoryCtrl.await.9");
+            return await ReplaceWeaponAtAsync(weaponResourceId, categorySlot);
         }
         finally
         {
@@ -418,7 +418,7 @@ public sealed class PlayerWeaponInventoryCtrl : MonoBehaviour
             }
 
             int slot = GetSlotForCategory(weaponData.Basic.Category);
-            return await GameplaySimulation.AwaitAsync(this, ReplaceWeaponAtAsync(weaponResourceId, slot), "PlayerWeaponInventoryCtrl.await.11");
+            return await ReplaceWeaponAtAsync(weaponResourceId, slot);
         }
         finally
         {
@@ -598,8 +598,8 @@ public sealed class PlayerWeaponInventoryCtrl : MonoBehaviour
             return true;
         }
 
-        return await GameplaySimulation.AwaitAsync(this, ConfigureLoadoutAsync(
-            _configuredPrimaryResourceId, _configuredSidearmResourceId), "PlayerWeaponInventoryCtrl.await.15");
+        return await ConfigureLoadoutAsync(
+            _configuredPrimaryResourceId, _configuredSidearmResourceId);
     }
 
     private void Awake()
@@ -731,7 +731,7 @@ public sealed class PlayerWeaponInventoryCtrl : MonoBehaviour
         }
 
         string resourceId = _weaponResourceIds[targetIndex];
-        bool prepared = _prepareTask != null && await GameplaySimulation.AwaitAsync(this, _prepareTask, "PlayerWeaponInventoryCtrl.await.17");
+        bool prepared = _prepareTask != null && await _prepareTask;
         if (!this || !isActiveAndEnabled || switchVersion != _switchVersion)
         {
             return;
@@ -839,7 +839,7 @@ public sealed class PlayerWeaponInventoryCtrl : MonoBehaviour
 
             _preparedActionSetResourceId = actionSetResourceId;
             return !_weaponViewCtrl ||
-                await GameplaySimulation.AwaitAsync(this, _weaponViewCtrl.PrepareWeaponViewsAsync(weaponData), "PlayerWeaponInventoryCtrl.await.21");
+                await _weaponViewCtrl.PrepareWeaponViewsAsync(weaponData);
         }
         catch (Exception exception)
         {

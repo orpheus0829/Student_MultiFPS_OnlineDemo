@@ -603,9 +603,9 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         RosterChanged?.Invoke();
         if (matchActive && _networkRosterSource != null && _networkRosterSource.IsHost &&
             _state != MatchState.Idle && _state != MatchState.MatchOver &&
-            CountHumanParticipants() <= 1)
+            HasEmptyTeam())
         {
-            MatchParticipant remaining = FindRemainingHumanParticipant();
+            MatchParticipant remaining = FindRemainingParticipant();
             int winningTeam = remaining != null ? remaining.Team : GetForfeitWinningTeam();
             _finalPlayerRanks = null;
             FinishMatch(winningTeam);
@@ -1489,23 +1489,38 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         return score != 0 ? score : first.Slot.CompareTo(second.Slot);
     }
 
-    private int CountHumanParticipants()
+    private bool HasEmptyTeam()
     {
-        int count = 0;
-        for (int i = 0; i < _roster.Count; i++)
+        foreach (KeyValuePair<int, List<MatchParticipant>> entry in _participantsByTeam)
         {
-            if (_roster[i] != null && !_roster[i].IsAI) count++;
+            if (entry.Value != null && entry.Value.Count == 0)
+            {
+                return true;
+            }
         }
-        return count;
+        return false;
     }
 
-    private MatchParticipant FindRemainingHumanParticipant()
+    private MatchParticipant FindRemainingParticipant()
     {
+        MatchParticipant fallback = null;
         for (int i = 0; i < _roster.Count; i++)
         {
-            if (_roster[i] != null && !_roster[i].IsAI) return _roster[i];
+            MatchParticipant participant = _roster[i];
+            if (participant == null)
+            {
+                continue;
+            }
+            if (!participant.IsAI)
+            {
+                return participant;
+            }
+            if (fallback == null)
+            {
+                fallback = participant;
+            }
         }
-        return null;
+        return fallback;
     }
 
     private int GetForfeitWinningTeam()
@@ -1647,15 +1662,20 @@ public sealed class MatchManager : BaseMgr<MatchManager>
             return new MatchRespawnPolicy(true, true, false, 10f);
         }
 
-        bool elimination = _config.Registry.GetBool(
-            "features.eliminationRounds",
-            _config.Mode.Kind == ModeKind.Bomb);
-        bool allowsRespawn = !elimination && GetModeRespawnEnabled();
         float delay = _config.Registry.GetFloat(
             "match.respawnDelay",
             _config.Registry.GetFloat(
                 "tdm.respawnDelay",
                 _config.Mode.RespawnDelay));
+        if (_state == MatchState.Preparing)
+        {
+            float warmupDelay = ResolveWarmupRespawnDelay(delay);
+            return new MatchRespawnPolicy(true, true, false, warmupDelay);
+        }
+        bool elimination = _config.Registry.GetBool(
+            "features.eliminationRounds",
+            _config.Mode.Kind == ModeKind.Bomb);
+        bool allowsRespawn = !elimination && GetModeRespawnEnabled();
         return new MatchRespawnPolicy(
             allowsRespawn,
             allowsRespawn,
@@ -1956,8 +1976,9 @@ public sealed class MatchManager : BaseMgr<MatchManager>
 
     private void HandleDamageResolved(DamageResult result)
     {
-        if (_networkMirror || _state != MatchState.InRound || result == null || !result.WasApplied ||
-            !result.Victim)
+        if (_networkMirror ||
+            (_state != MatchState.InRound && _state != MatchState.Preparing) ||
+            result == null || !result.WasApplied || !result.Victim)
         {
             return;
         }
@@ -1967,7 +1988,14 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         {
             return;
         }
-
+        if (_state == MatchState.Preparing)
+        {
+            if (result.WasKill)
+            {
+                victimActor.MarkDead();
+            }
+            return;
+        }
 
         MatchParticipant attackerActor = GetParticipant(result.Instigator);
         MatchParticipant attackerOwner = GetStatOwner(attackerActor);
@@ -2201,10 +2229,13 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         ConfigureParticipantForMode(participant);
         BindParticipantState(participant);
         _ = ApplyConfiguredModelAsync(participant);
-        if (_roundStartRequested || _state == MatchState.Countdown)
+        if (_state == MatchState.Countdown || _state == MatchState.RoundOver)
         {
             SetParticipantMovementLocked(participant, true);
-            if (_roundStartRequested) TryStartCountdown();
+        }
+        if (_roundStartRequested)
+        {
+            TryStartCountdown();
         }
 
         RosterChanged?.Invoke();
@@ -2365,6 +2396,16 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         }
 
         _state = state;
+        if (_networkMirror &&
+            (state == MatchState.Countdown || state == MatchState.InRound))
+        {
+            SetRoundRespawnPolicy(false);
+        }
+        if (_networkMirror &&
+            (state == MatchState.Preparing || state == MatchState.InRound))
+        {
+            SetMovementLocked(false);
+        }
         if (state != MatchState.Idle || _simulationLifecycle)
         {
             GameplayMatchLifecycle lifecycle = SimulationLifecycle;
@@ -3241,7 +3282,8 @@ public sealed class MatchManager : BaseMgr<MatchManager>
         bool ready;
         if (participant.IsAI)
         {
-            ready = await AIWeaponLoadoutSelector.ConfigureRandomAsync(inventory);
+            ready = await AIWeaponLoadoutSelector.ConfigureDeterministicAsync(
+                inventory, participant.ParticipantId);
         }
         else
         {
@@ -3259,7 +3301,8 @@ public sealed class MatchManager : BaseMgr<MatchManager>
 
         PlayerThrowableCtrl throwable = participant.Info.GetComponent<PlayerThrowableCtrl>();
         bool throwableReady = participant.IsAI
-            ? await AIWeaponLoadoutSelector.ConfigureRandomThrowableLoadoutAsync(throwable)
+            ? await AIWeaponLoadoutSelector.ConfigureDeterministicThrowableLoadoutAsync(
+                throwable, participant.ParticipantId)
             : participant.Loadout != null && throwable
                 ? await throwable.ConfigureLoadoutAsync(
                     new[] { participant.Loadout.RegularTacticalThrowableResourceId },
@@ -3324,14 +3367,29 @@ public sealed class MatchManager : BaseMgr<MatchManager>
 
     private void SetWarmupRespawnPolicy()
     {
+        float delay = ResolveWarmupRespawnDelay(0f);
         for (int i = 0; i < _roster.Count; i++)
         {
-            if (_roster[i].Info &&
-                _roster[i].Info.TryGetComponent(out PlayerLifeCtrl life))
+            MatchParticipant participant = _roster[i];
+            if (participant != null && participant.Info &&
+                participant.Info.TryGetComponent(out PlayerLifeCtrl life))
             {
                 life.SetAutoRespawn(true);
+                life.SetRespawnDelayOverride(delay);
             }
+            SetParticipantMovementLocked(participant, false);
         }
+    }
+
+    private float ResolveWarmupRespawnDelay(float delay)
+    {
+        if (delay > 0f)
+        {
+            return delay;
+        }
+        return _config == null
+            ? 3f
+            : _config.Registry.GetFloat("match.warmupRespawnDelay", 3f);
     }
 
     private bool GetModeRespawnEnabled()

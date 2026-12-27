@@ -23,6 +23,27 @@ public sealed class MatchSetupService
     {
         _session = session;
         Draft = new MatchSetupDraft();
+        if (_session != null)
+        {
+            _session.RosterChanged += HandleRosterChanged;
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_session != null)
+        {
+            _session.RosterChanged -= HandleRosterChanged;
+        }
+    }
+
+    private void HandleRosterChanged()
+    {
+        if (Draft == null || Draft.Mode == null)
+        {
+            return;
+        }
+        SyncHumanRoster();
     }
 
     public bool Begin(ModeDefinitionSO mode)
@@ -246,15 +267,15 @@ public sealed class MatchSetupService
             return false;
         }
         MatchSetupDraft.Slot slot = Draft.Find(participantId);
-        if (slot == null)
+        if (slot == null || slot.Team == team)
         {
             return false;
         }
-        if (slot.Team != team && TeamCount(team) >= Draft.Mode.TeamSize)
+        if (TeamCount(team) >= Draft.Mode.TeamSize)
         {
             return false;
         }
-        if (slot.Team != team && LeavesTeamEmpty(slot.Team))
+        if (LeavesTeamEmpty(slot.Team))
         {
             return false;
         }
@@ -342,6 +363,167 @@ public sealed class MatchSetupService
                 return false;
             }
         }
+        return true;
+    }
+
+    public bool SyncHumanRoster()
+    {
+        if (!CanMutate() || Draft == null || Draft.Mode == null || _session == null)
+        {
+            return false;
+        }
+        bool changed = false;
+        List<MatchSetupDraft.Slot> slots = Draft.MutableSlots;
+        for (int i = slots.Count - 1; i >= 0; i--)
+        {
+            MatchSetupDraft.Slot slot = slots[i];
+            if (slot == null)
+            {
+                slots.RemoveAt(i);
+                changed = true;
+                continue;
+            }
+            if (slot.IsAI)
+            {
+                continue;
+            }
+            RoomParticipantState participant = _session.FindParticipant(slot.ParticipantId);
+            if (participant == null)
+            {
+                slots.RemoveAt(i);
+                changed = true;
+                continue;
+            }
+            if (ApplyParticipantState(slot, participant))
+            {
+                changed = true;
+            }
+        }
+        IReadOnlyList<RoomParticipantState> participants = _session.Participants;
+        for (int i = 0; i < participants.Count; i++)
+        {
+            RoomParticipantState participant = participants[i];
+            if (participant == null ||
+                string.IsNullOrWhiteSpace(participant.ParticipantId) ||
+                Draft.Find(participant.ParticipantId) != null)
+            {
+                continue;
+            }
+            if (AddParticipantSlot(participant))
+            {
+                changed = true;
+            }
+        }
+        if (changed)
+        {
+            NormalizeSoloTeams();
+            Changed?.Invoke();
+        }
+        return changed;
+    }
+
+    private bool ApplyParticipantState(MatchSetupDraft.Slot slot,
+        RoomParticipantState participant)
+    {
+        bool changed = false;
+        if (slot.DisplayName != participant.DisplayName)
+        {
+            slot.DisplayName = participant.DisplayName;
+            changed = true;
+        }
+        if (slot.IsLocalPlayer != participant.IsLocalPlayer)
+        {
+            slot.IsLocalPlayer = participant.IsLocalPlayer;
+            changed = true;
+        }
+        if (slot.ModelId != participant.ModelId)
+        {
+            slot.ModelId = participant.ModelId;
+            changed = true;
+        }
+        if (slot.AvatarId != participant.AvatarId)
+        {
+            slot.AvatarId = participant.AvatarId;
+            changed = true;
+        }
+        slot.Loadout = participant.Loadout;
+        return changed;
+    }
+
+    private bool AddParticipantSlot(RoomParticipantState participant)
+    {
+        if (Draft.Mode.Kind == ModeKind.Solo)
+        {
+            if (HasCapacity(0))
+            {
+                MatchSetupDraft.Slot soloSlot = CreateParticipantSlot(participant, NextSoloTeam());
+                Draft.MutableSlots.Add(soloSlot);
+                return true;
+            }
+            return ReplaceRandomAI(CreateParticipantSlot(participant, 0));
+        }
+        int team = FindRandomTeamWithSpace();
+        if (team >= 0)
+        {
+            Draft.MutableSlots.Add(CreateParticipantSlot(participant, team));
+            return true;
+        }
+        return ReplaceRandomAI(CreateParticipantSlot(participant, 0));
+    }
+
+    private static MatchSetupDraft.Slot CreateParticipantSlot(
+        RoomParticipantState participant, int team)
+    {
+        return new MatchSetupDraft.Slot
+        {
+            ParticipantId = participant.ParticipantId,
+            DisplayName = participant.DisplayName,
+            Team = team,
+            IsAI = false,
+            IsLocalPlayer = participant.IsLocalPlayer,
+            ModelId = participant.ModelId,
+            AvatarId = participant.AvatarId,
+            Difficulty = AIDifficulty.Normal,
+            Loadout = participant.Loadout
+        };
+    }
+
+    private int FindRandomTeamWithSpace()
+    {
+        int teamCount = Mathf.Max(1, Draft.Mode.TeamCount);
+        List<int> available = new List<int>(teamCount);
+        for (int team = 0; team < teamCount; team++)
+        {
+            if (TeamCount(team) < Draft.Mode.TeamSize)
+            {
+                available.Add(team);
+            }
+        }
+        if (available.Count == 0)
+        {
+            return -1;
+        }
+        return available[_random.Next(available.Count)];
+    }
+
+    private bool ReplaceRandomAI(MatchSetupDraft.Slot incoming)
+    {
+        List<int> aiIndices = new List<int>();
+        List<MatchSetupDraft.Slot> slots = Draft.MutableSlots;
+        for (int i = 0; i < slots.Count; i++)
+        {
+            if (slots[i] != null && slots[i].IsAI)
+            {
+                aiIndices.Add(i);
+            }
+        }
+        if (aiIndices.Count == 0)
+        {
+            return false;
+        }
+        int index = aiIndices[_random.Next(aiIndices.Count)];
+        incoming.Team = slots[index].Team;
+        slots[index] = incoming;
         return true;
     }
 

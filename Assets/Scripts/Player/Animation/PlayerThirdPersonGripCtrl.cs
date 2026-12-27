@@ -172,7 +172,9 @@ public sealed class PlayerThirdPersonGripCtrl : MonoBehaviour
         {
             return;
         }
-        if (_throwable && _throwable.IsThrowing || _weaponInventory && _weaponInventory.IsBombSelected)
+        if (_throwable && _throwable.IsThrowing ||
+            _weaponInventory && _weaponInventory.IsBombSelected ||
+            _animationCtrl && _animationCtrl.IsBombCarryActive)
         {
             _resumeFromAnimationTakeover = true;
             return;
@@ -341,6 +343,7 @@ public sealed class PlayerThirdPersonGripCtrl : MonoBehaviour
         if (!_hasGripTarget || _needsNeutralGripCalibration || _resumeFromAnimationTakeover ||
             !_upperArm || !_forearm || !_hand || _health && _health.IsDead ||
             _weaponInventory && _weaponInventory.IsBombSelected ||
+            _animationCtrl && _animationCtrl.IsBombCarryActive ||
             _action.CurrentAction != null && _action.CurrentAction.ActionType != WeaponActionType.Fire)
         {
             return;

@@ -38,7 +38,7 @@ public readonly struct GameplaySimulationAwaitable : INotifyCompletion
 
     public void OnCompleted(Action continuation)
     {
-        if (_context != null && _context.IsReplay)
+        if (_context != null && _context.UsesAsyncContinuations)
         {
             _context.RegisterAsyncContinuation(_continuationId, _task, continuation);
         }
@@ -50,7 +50,7 @@ public readonly struct GameplaySimulationAwaitable : INotifyCompletion
 
     public void GetResult()
     {
-        if (_context != null && _context.IsReplay && _context.AsyncContinuationsCancelled)
+        if (_context != null && _context.UsesAsyncContinuations && _context.AsyncContinuationsCancelled)
         {
             throw new OperationCanceledException();
         }
@@ -80,7 +80,7 @@ public readonly struct GameplaySimulationAwaitable<T> : INotifyCompletion
 
     public void OnCompleted(Action continuation)
     {
-        if (_context != null && _context.IsReplay)
+        if (_context != null && _context.UsesAsyncContinuations)
         {
             _context.RegisterAsyncContinuation(_continuationId, _task, continuation, _abandon);
         }
@@ -92,7 +92,7 @@ public readonly struct GameplaySimulationAwaitable<T> : INotifyCompletion
 
     public T GetResult()
     {
-        if (_context != null && _context.IsReplay && _context.AsyncContinuationsCancelled)
+        if (_context != null && _context.UsesAsyncContinuations && _context.AsyncContinuationsCancelled)
         {
             throw new OperationCanceledException();
         }
@@ -123,6 +123,7 @@ public sealed class GameplaySimulationContext
     private readonly Dictionary<GameObject, int> _teams = new Dictionary<GameObject, int>();
     private readonly Dictionary<string, MethodInfo> _methods = new Dictionary<string, MethodInfo>();
     private readonly Dictionary<Component, string> _stepTargetIds = new Dictionary<Component, string>();
+    private readonly GameplaySimulationStep _recordedStep = new GameplaySimulationStep();
     private readonly Dictionary<string, Dictionary<string, StepExecution>> _stepExecutions =
         new Dictionary<string, Dictionary<string, StepExecution>>();
     private readonly Dictionary<string, long> _spawnSequences = new Dictionary<string, long>();
@@ -149,7 +150,12 @@ public sealed class GameplaySimulationContext
     public bool UsesSceneMap { get; set; }
     public bool UsesLegacyTiming => IsReplay && !UsesSceneMap;
     public bool IsBootstrapping { get; set; }
+    public bool IsRestoringRecordedState { get; set; }
     public bool AuthoritativeActorStates { get; set; }
+    public bool UsesAsyncContinuations
+    {
+        get { return IsReplay && !IsBootstrapping && !IsRestoringRecordedState; }
+    }
     public bool AsyncContinuationsCancelled { get { return _continuationsCancelled; } }
     public bool HasPendingAsyncContinuations
     {
@@ -195,7 +201,8 @@ public sealed class GameplaySimulationContext
 
     internal string CreateAsyncContinuationId(Component owner, string channel)
     {
-        if (_continuationsCancelled || IsBootstrapping || !IsReplay && AsyncContinuationRecorded == null)
+        if (_continuationsCancelled || IsBootstrapping || IsRestoringRecordedState ||
+            !IsReplay && AsyncContinuationRecorded == null)
         {
             return null;
         }
@@ -239,8 +246,13 @@ public sealed class GameplaySimulationContext
 
     private void RegisterAsyncContinuation(string id, PendingAsyncContinuation pending)
     {
-        if (_continuationsCancelled)
+        bool duplicate = !string.IsNullOrEmpty(id) && _asyncContinuations.ContainsKey(id);
+        if (string.IsNullOrEmpty(id) || _continuationsCancelled || duplicate)
         {
+            if (duplicate)
+            {
+                Debug.LogWarning("回放异步续体标识重复：" + id);
+            }
             _ = CancelAsyncContinuationAsync(pending);
             return;
         }
@@ -593,17 +605,15 @@ public sealed class GameplaySimulationContext
             targetId = GetObjectId(owner.gameObject) + "|" + owner.GetType().FullName;
             _stepTargetIds.Add(owner, targetId);
         }
-        StepRecorded?.Invoke(new GameplaySimulationStep
-        {
-            TargetId = targetId,
-            MethodName = methodName,
-            DeltaTime = UnityEngine.Time.deltaTime,
-            UnscaledDeltaTime = UnityEngine.Time.unscaledDeltaTime,
-            TimeScale = UnityEngine.Time.timeScale,
-            Time = UnityEngine.Time.time,
-            UnscaledTime = UnityEngine.Time.unscaledTime,
-            FrameCount = UnityEngine.Time.frameCount
-        });
+        _recordedStep.TargetId = targetId;
+        _recordedStep.MethodName = methodName;
+        _recordedStep.DeltaTime = UnityEngine.Time.deltaTime;
+        _recordedStep.UnscaledDeltaTime = UnityEngine.Time.unscaledDeltaTime;
+        _recordedStep.TimeScale = UnityEngine.Time.timeScale;
+        _recordedStep.Time = UnityEngine.Time.time;
+        _recordedStep.UnscaledTime = UnityEngine.Time.unscaledTime;
+        _recordedStep.FrameCount = UnityEngine.Time.frameCount;
+        StepRecorded?.Invoke(_recordedStep);
     }
 
     public void SetClock(GameplaySimulationStep step)
@@ -1039,7 +1049,7 @@ public static class GameplaySimulation
         GameplaySimulationContext context = GetContext(owner);
         string id = context?.CreateAsyncContinuationId(owner, channel);
         bool bypass = string.IsNullOrEmpty(id) &&
-            (context == null || !context.IsReplay || !context.AsyncContinuationsCancelled);
+            (context == null || !context.UsesAsyncContinuations || !context.AsyncContinuationsCancelled);
         return new GameplaySimulationAwaitable(task, bypass ? null : context, id);
     }
 
@@ -1068,7 +1078,7 @@ public static class GameplaySimulation
         GameplaySimulationContext context = GetContext(owner);
         string id = context?.CreateAsyncContinuationId(owner, channel);
         bool bypass = string.IsNullOrEmpty(id) &&
-            (context == null || !context.IsReplay || !context.AsyncContinuationsCancelled);
+            (context == null || !context.UsesAsyncContinuations || !context.AsyncContinuationsCancelled);
         return new GameplaySimulationAwaitable<T>(task, bypass ? null : context, id, abandon);
     }
 

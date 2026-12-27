@@ -61,6 +61,7 @@ public sealed class RangeTargetManagerPanel : MonoBehaviour, IPointerClickHandle
     private Vector2 _shownPosition;
     private Coroutine _motionRoutine;
     private Canvas _contextCanvas;
+    private int _contextMenuShownFrame = -1;
 
     private void Awake()
     {
@@ -85,7 +86,8 @@ public sealed class RangeTargetManagerPanel : MonoBehaviour, IPointerClickHandle
 
     private void Update()
     {
-        if (!_contextMenu || !_contextMenu.gameObject.activeSelf || Mouse.current == null) return;
+        if (!_contextMenu || !_contextMenu.gameObject.activeSelf || Mouse.current == null ||
+            Time.frameCount <= _contextMenuShownFrame) return;
         if (!Mouse.current.leftButton.wasPressedThisFrame &&
             !Mouse.current.rightButton.wasPressedThisFrame) return;
 
@@ -93,20 +95,35 @@ public sealed class RangeTargetManagerPanel : MonoBehaviour, IPointerClickHandle
         Camera eventCamera = canvas && canvas.renderMode != RenderMode.ScreenSpaceOverlay
             ? canvas.worldCamera : null;
         Vector2 pointerPosition = Mouse.current.position.ReadValue();
-        if (!RectTransformUtility.RectangleContainsScreenPoint(
-            _contextMenu, pointerPosition, eventCamera))
+        if (!IsPointerInsideContextMenu(pointerPosition, eventCamera))
             HideContextMenu();
     }
 
     public void OnPointerClick(PointerEventData eventData)
     {
-        if (!_contextMenu || !_contextMenu.gameObject.activeSelf) return;
+        if (!_contextMenu || !_contextMenu.gameObject.activeSelf ||
+            Time.frameCount <= _contextMenuShownFrame) return;
         Canvas canvas = _contextCanvas;
         Camera eventCamera = canvas && canvas.renderMode != RenderMode.ScreenSpaceOverlay
             ? canvas.worldCamera : null;
-        if (!RectTransformUtility.RectangleContainsScreenPoint(
-            _contextMenu, eventData.position, eventCamera))
+        if (!IsPointerInsideContextMenu(eventData.position, eventCamera))
             HideContextMenu();
+    }
+
+    private bool IsPointerInsideContextMenu(Vector2 position, Camera eventCamera)
+    {
+        if (!_contextMenu) return false;
+        if (RectTransformUtility.RectangleContainsScreenPoint(
+            _contextMenu, position, eventCamera)) return true;
+        if (_contextEditButton && _contextEditButton.gameObject.activeInHierarchy &&
+            _contextEditButton.transform is RectTransform editRect &&
+            RectTransformUtility.RectangleContainsScreenPoint(editRect, position, eventCamera))
+            return true;
+        if (_contextDeleteButton && _contextDeleteButton.gameObject.activeInHierarchy &&
+            _contextDeleteButton.transform is RectTransform deleteRect &&
+            RectTransformUtility.RectangleContainsScreenPoint(deleteRect, position, eventCamera))
+            return true;
+        return false;
     }
 
     public void DismissContextMenu()
@@ -228,6 +245,7 @@ public sealed class RangeTargetManagerPanel : MonoBehaviour, IPointerClickHandle
         _contextTarget = item.Target;
         if (!_contextMenu) return;
         _contextMenu.gameObject.SetActive(true);
+        _contextMenuShownFrame = Time.frameCount;
         RectTransform parentRect = _contextMenu.parent as RectTransform;
         Camera eventCamera = null;
         Canvas canvas = _contextMenu.GetComponentInParent<Canvas>();

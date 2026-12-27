@@ -188,7 +188,9 @@ public sealed class NetworkMatchHost : MonoBehaviour
                 ? (ushort)Mathf.Clamp(Mathf.RoundToInt(participant.Health.CurrentHealth),
                     0f, MaxHealthValue)
                 : (ushort)0;
-            byte flags = (byte)(participant.IsAlive ? 1 : 0);
+            bool alive = participant.IsAlive &&
+                (!participant.Health || !participant.Health.IsDead);
+            byte flags = (byte)(alive ? 1 : 0);
             NetLobbyPoseState pose = BuildPose(actor);
             entities.Add(new NetEntitySnapshot((byte)participant.Slot,
                 position, NetProtocol.QuantizeYaw(yaw), health, flags,

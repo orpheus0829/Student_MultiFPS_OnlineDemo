@@ -260,7 +260,8 @@ public enum NetRoomFxKind : byte
     ThrowableState = 17,
     MuzzleFlash = 18,
     ThrowableExposure = 19,
-    ThrowRelease = 20
+    ThrowRelease = 20,
+    PlayerElectrocute = 21
 }
 
 public sealed class NetRoomFxMessage
@@ -322,6 +323,7 @@ public sealed class NetRoomFxMessage
 public sealed class NetLobbyDamageRequest
 {
     public int TargetIndex { get; }
+    public string TargetParticipantId { get; }
     public float Damage { get; }
     public float BaseDamage { get; }
     public float BodyDamageFactor { get; }
@@ -352,7 +354,7 @@ public sealed class NetLobbyDamageRequest
         Vector3 hitDirection)
         : this(targetIndex, damage, bodyPart, hitPoint, hitDirection,
             damage, 1f, string.Empty, string.Empty, string.Empty, -1, 0,
-            0f, 0f, 0f, 1f, 1f, 1f, 1f, 0f, false, false)
+            0f, 0f, 0f, 1f, 1f, 1f, 1f, 0f, false, false, string.Empty)
     {
     }
 
@@ -378,9 +380,11 @@ public sealed class NetLobbyDamageRequest
         float bodyScoreFactor,
         float killBonus,
         bool bypassArmor,
-        bool allowFriendlyFire)
+        bool allowFriendlyFire,
+        string targetParticipantId)
     {
         TargetIndex = targetIndex;
+        TargetParticipantId = targetParticipantId ?? string.Empty;
         Damage = damage;
         BaseDamage = baseDamage;
         BodyDamageFactor = bodyDamageFactor;
@@ -408,6 +412,7 @@ public sealed class NetLobbyDamageRequest
 public sealed class NetLobbyTargetHealth
 {
     public int TargetIndex { get; }
+    public string TargetParticipantId { get; }
     public ushort Health { get; }
     public string InstigatorParticipantId { get; }
     public BodyPart BodyPart { get; }
@@ -424,7 +429,7 @@ public sealed class NetLobbyTargetHealth
     public NetLobbyTargetHealth(int targetIndex, ushort health)
         : this(targetIndex, health, string.Empty, BodyPart.None,
             DamageKillReason.None, 0f, 0, false, string.Empty, string.Empty,
-            string.Empty, Vector3.zero, Vector3.zero)
+            string.Empty, Vector3.zero, Vector3.zero, string.Empty)
     {
     }
 
@@ -441,9 +446,11 @@ public sealed class NetLobbyTargetHealth
         string sourceName,
         string sourceIconId,
         Vector3 hitPoint,
-        Vector3 hitDirection)
+        Vector3 hitDirection,
+        string targetParticipantId)
     {
         TargetIndex = targetIndex;
+        TargetParticipantId = targetParticipantId ?? string.Empty;
         Health = health;
         InstigatorParticipantId = instigatorParticipantId ?? string.Empty;
         BodyPart = bodyPart;
@@ -456,6 +463,28 @@ public sealed class NetLobbyTargetHealth
         SourceIconId = sourceIconId ?? string.Empty;
         HitPoint = hitPoint;
         HitDirection = hitDirection;
+    }
+}
+
+public sealed class NetLobbyActorHealthEntry
+{
+    public string ParticipantId { get; }
+    public ushort Health { get; }
+
+    public NetLobbyActorHealthEntry(string participantId, ushort health)
+    {
+        ParticipantId = participantId ?? string.Empty;
+        Health = health;
+    }
+}
+
+public sealed class NetLobbyActorHealthMessage
+{
+    public NetLobbyActorHealthEntry[] Entries { get; }
+
+    public NetLobbyActorHealthMessage(NetLobbyActorHealthEntry[] entries)
+    {
+        Entries = entries ?? new NetLobbyActorHealthEntry[0];
     }
 }
 
@@ -510,6 +539,59 @@ public sealed class NetRangeLayoutMessage
     public NetRangeLayoutMessage(NetRangeTargetLayout[] targets)
     {
         Targets = targets ?? new NetRangeTargetLayout[0];
+    }
+}
+
+public sealed class NetRangeTargetState
+{
+    public int TargetIndex { get; }
+    public Vector3 Position { get; }
+    public Quaternion Rotation { get; }
+    public ushort Health { get; }
+
+    public NetRangeTargetState(int targetIndex, Vector3 position, Quaternion rotation, ushort health)
+    {
+        TargetIndex = targetIndex;
+        Position = position;
+        Rotation = rotation;
+        Health = health;
+    }
+}
+
+public sealed class NetRangeTargetStateMessage
+{
+    public NetRangeTargetState[] States { get; }
+
+    public NetRangeTargetStateMessage(NetRangeTargetState[] states)
+    {
+        States = states ?? new NetRangeTargetState[0];
+    }
+}
+
+public sealed class NetDoorState
+{
+    public string Path { get; }
+    public bool IsOpen { get; }
+    public Quaternion StartRotation { get; }
+    public float RotationProgress { get; }
+
+    public NetDoorState(string path, bool isOpen, Quaternion startRotation,
+        float rotationProgress)
+    {
+        Path = path ?? string.Empty;
+        IsOpen = isOpen;
+        StartRotation = startRotation;
+        RotationProgress = rotationProgress;
+    }
+}
+
+public sealed class NetDoorStateMessage
+{
+    public NetDoorState[] States { get; }
+
+    public NetDoorStateMessage(NetDoorState[] states)
+    {
+        States = states ?? new NetDoorState[0];
     }
 }
 
@@ -767,9 +849,11 @@ public readonly struct NetMatchSlot
     public bool IsAI { get; }
     public bool IsLocalPlayer { get; }
     public byte Difficulty { get; }
+    public string LoadoutJson { get; }
 
     public NetMatchSlot(int slot, int team, string displayName, string modelId,
-        string participantId, string avatarId, bool isAI, bool isLocalPlayer, byte difficulty)
+        string participantId, string avatarId, bool isAI, bool isLocalPlayer,
+        byte difficulty, string loadoutJson = "")
     {
         Slot = slot;
         Team = team;
@@ -780,6 +864,7 @@ public readonly struct NetMatchSlot
         IsAI = isAI;
         IsLocalPlayer = isLocalPlayer;
         Difficulty = difficulty;
+        LoadoutJson = loadoutJson ?? string.Empty;
     }
 }
 
@@ -953,6 +1038,7 @@ public sealed class NetBombStateMessage
     public float BuyWindowRemaining { get; }
     public bool BuyWindowOpen { get; }
     public byte RoundIndex { get; }
+    public bool CarrierSelected { get; }
     public IReadOnlyList<NetBombMoney> Money { get; }
 
     public NetBombStateMessage(byte state, byte carrierSlot, byte siteIndex,
@@ -971,7 +1057,8 @@ public sealed class NetBombStateMessage
         Vector3 position, Quaternion rotation, float fuseRemaining,
         float interactionProgress, byte interaction, byte interactionSlot,
         int attackerTeam, int defenderTeam, float buyWindowRemaining,
-        bool buyWindowOpen, byte roundIndex, IEnumerable<NetBombMoney> money)
+        bool buyWindowOpen, byte roundIndex, IEnumerable<NetBombMoney> money,
+        bool carrierSelected = false)
     {
         State = state;
         CarrierSlot = carrierSlot;
@@ -987,6 +1074,7 @@ public sealed class NetBombStateMessage
         BuyWindowRemaining = buyWindowRemaining;
         BuyWindowOpen = buyWindowOpen;
         RoundIndex = roundIndex;
+        CarrierSelected = carrierSelected;
         Money = money != null
             ? new List<NetBombMoney>(money)
             : new List<NetBombMoney>();
@@ -1958,6 +2046,159 @@ public static class NetProtocol
         return true;
     }
 
+    public static byte[] EncodeRangeTargetState(NetRangeTargetStateMessage message)
+    {
+        NetRangeTargetState[] states = message != null && message.States != null
+            ? message.States : new NetRangeTargetState[0];
+        int count = Mathf.Min(states.Length, 128);
+        NetWriter writer = new NetWriter(256);
+        writer.WriteInt32(count);
+        for (int i = 0; i < count; i++)
+        {
+            NetRangeTargetState state = states[i];
+            if (state == null)
+            {
+                state = new NetRangeTargetState(0, Vector3.zero, Quaternion.identity, 0);
+            }
+            writer.WriteInt32(state.TargetIndex);
+            writer.WriteVector3(state.Position);
+            writer.WriteFloat(state.Rotation.x);
+            writer.WriteFloat(state.Rotation.y);
+            writer.WriteFloat(state.Rotation.z);
+            writer.WriteFloat(state.Rotation.w);
+            writer.WriteUInt16(state.Health);
+        }
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeRangeTargetState(
+        byte[] data,
+        int offset,
+        int length,
+        out NetRangeTargetStateMessage message)
+    {
+        message = null;
+        if (data == null || length < 4)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        int count = reader.ReadInt32();
+        if (reader.Failed || count < 0 || count > 128 || count * 26 > reader.Remaining)
+        {
+            return false;
+        }
+        NetRangeTargetState[] states = new NetRangeTargetState[count];
+        for (int i = 0; i < count; i++)
+        {
+            int index = reader.ReadInt32();
+            Vector3 position = reader.ReadVector3();
+            float rx = reader.ReadFloat();
+            float ry = reader.ReadFloat();
+            float rz = reader.ReadFloat();
+            float rw = reader.ReadFloat();
+            ushort health = reader.ReadUInt16();
+            if (reader.Failed || index < 0 || !IsFinite(position.x) ||
+                !IsFinite(position.y) || !IsFinite(position.z) ||
+                !IsFinite(rx) || !IsFinite(ry) || !IsFinite(rz) || !IsFinite(rw))
+            {
+                return false;
+            }
+            states[i] = new NetRangeTargetState(index, position,
+                new Quaternion(rx, ry, rz, rw), health);
+        }
+        message = new NetRangeTargetStateMessage(states);
+        return true;
+    }
+
+    public static byte[] EncodeDoorState(NetDoorStateMessage message)
+    {
+        NetDoorState[] states = message != null && message.States != null
+            ? message.States : new NetDoorState[0];
+        int count = Mathf.Min(states.Length, 128);
+        NetWriter writer = new NetWriter(256);
+        writer.WriteInt32(count);
+        for (int i = 0; i < count; i++)
+        {
+            NetDoorState state = states[i];
+            if (state == null)
+            {
+                state = new NetDoorState(string.Empty, false, Quaternion.identity, 0f);
+            }
+            writer.WriteString(state.Path);
+            writer.WriteBool(state.IsOpen);
+            writer.WriteFloat(state.StartRotation.x);
+            writer.WriteFloat(state.StartRotation.y);
+            writer.WriteFloat(state.StartRotation.z);
+            writer.WriteFloat(state.StartRotation.w);
+            writer.WriteFloat(state.RotationProgress);
+        }
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeDoorState(
+        byte[] data,
+        int offset,
+        int length,
+        out NetDoorStateMessage message)
+    {
+        message = null;
+        if (data == null || length < 4)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        int count = reader.ReadInt32();
+        if (reader.Failed || count < 0 || count > 128)
+        {
+            return false;
+        }
+        NetDoorState[] states = new NetDoorState[count];
+        for (int i = 0; i < count; i++)
+        {
+            string path = reader.ReadString(1024);
+            bool isOpen = reader.ReadBool();
+            float rx = reader.ReadFloat();
+            float ry = reader.ReadFloat();
+            float rz = reader.ReadFloat();
+            float rw = reader.ReadFloat();
+            float progress = reader.ReadFloat();
+            if (reader.Failed || string.IsNullOrEmpty(path) ||
+                !IsFinite(rx) || !IsFinite(ry) || !IsFinite(rz) || !IsFinite(rw) ||
+                !IsFinite(progress))
+            {
+                return false;
+            }
+            states[i] = new NetDoorState(path, isOpen,
+                new Quaternion(rx, ry, rz, rw), Mathf.Clamp01(progress));
+        }
+        message = new NetDoorStateMessage(states);
+        return true;
+    }
+
+    public static byte[] EncodeDoorRequest(string path)
+    {
+        NetWriter writer = new NetWriter(128);
+        writer.WriteString(path ?? string.Empty);
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeDoorRequest(
+        byte[] data,
+        int offset,
+        int length,
+        out string path)
+    {
+        path = string.Empty;
+        if (data == null || length < 2)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        path = reader.ReadString(1024);
+        return !reader.Failed && !string.IsNullOrEmpty(path);
+    }
+
     public static byte[] EncodeLobbyDamageRequest(NetLobbyDamageRequest message)
     {
         NetWriter writer = new NetWriter(160);
@@ -1983,6 +2224,7 @@ public static class NetProtocol
         writer.WriteFloat(message.KillBonus);
         writer.WriteBool(message.BypassArmor);
         writer.WriteBool(message.AllowFriendlyFire);
+        writer.WriteString(Limit(message.TargetParticipantId, 64));
         return writer.ToArray();
     }
 
@@ -2003,7 +2245,7 @@ public static class NetProtocol
         byte bodyPart = reader.ReadByte();
         Vector3 hitPoint = reader.ReadVector3();
         Vector3 hitDirection = reader.ReadVector3();
-        if (reader.Failed || targetIndex < 0 || damage < 0f || damage > 100000f || bodyPart > 3)
+        if (reader.Failed || damage < 0f || damage > 100000f || bodyPart > 3)
         {
             return false;
         }
@@ -2026,7 +2268,9 @@ public static class NetProtocol
             float killBonus = reader.ReadFloat();
             bool bypassArmor = reader.ReadBool();
             bool allowFriendlyFire = reader.ReadBool();
-            if (reader.Failed)
+            string targetParticipantId = reader.Remaining >= 2
+                ? reader.ReadString(64) : string.Empty;
+            if (reader.Failed || (targetIndex < 0 && string.IsNullOrEmpty(targetParticipantId)))
             {
                 return false;
             }
@@ -2035,8 +2279,12 @@ public static class NetProtocol
                 sourceIconId, sourceWeaponCategory, killReasons, ragdollImpulse,
                 hitDistance, baseHitScore, damageScorePerHealth, weaponScoreFactor,
                 distanceScoreFactor, bodyScoreFactor, killBonus, bypassArmor,
-                allowFriendlyFire);
+                allowFriendlyFire, targetParticipantId);
             return true;
+        }
+        if (targetIndex < 0)
+        {
+            return false;
         }
         message = new NetLobbyDamageRequest(targetIndex, damage, bodyPart, hitPoint, hitDirection);
         return true;
@@ -2058,6 +2306,7 @@ public static class NetProtocol
         writer.WriteString(Limit(message.SourceIconId, 160));
         writer.WriteVector3(message.HitPoint);
         writer.WriteVector3(message.HitDirection);
+        writer.WriteString(Limit(message.TargetParticipantId, 64));
         return writer.ToArray();
     }
 
@@ -2086,7 +2335,10 @@ public static class NetProtocol
         string sourceIconId = reader.ReadString(160);
         Vector3 hitPoint = reader.ReadVector3();
         Vector3 hitDirection = reader.ReadVector3();
-        if (reader.Failed || targetIndex < 0 || bodyPart > (byte)BodyPart.LowerBody)
+        string targetParticipantId = reader.Remaining >= 2
+            ? reader.ReadString(64) : string.Empty;
+        if (reader.Failed || bodyPart > (byte)BodyPart.LowerBody ||
+            (targetIndex < 0 && string.IsNullOrEmpty(targetParticipantId)))
         {
             return false;
         }
@@ -2103,7 +2355,56 @@ public static class NetProtocol
             sourceName,
             sourceIconId,
             hitPoint,
-            hitDirection);
+            hitDirection,
+            targetParticipantId);
+        return true;
+    }
+
+    public static byte[] EncodeLobbyActorHealth(NetLobbyActorHealthMessage message)
+    {
+        NetLobbyActorHealthEntry[] entries = message != null && message.Entries != null
+            ? message.Entries : new NetLobbyActorHealthEntry[0];
+        int count = Mathf.Min(entries.Length, 32);
+        NetWriter writer = new NetWriter(128);
+        writer.WriteInt32(count);
+        for (int i = 0; i < count; i++)
+        {
+            NetLobbyActorHealthEntry entry = entries[i];
+            writer.WriteString(Limit(entry != null ? entry.ParticipantId : string.Empty, 64));
+            writer.WriteUInt16(entry != null ? entry.Health : (ushort)0);
+        }
+        return writer.ToArray();
+    }
+
+    public static bool TryDecodeLobbyActorHealth(
+        byte[] data,
+        int offset,
+        int length,
+        out NetLobbyActorHealthMessage message)
+    {
+        message = null;
+        if (data == null || length < 4)
+        {
+            return false;
+        }
+        NetReader reader = new NetReader(data, offset, length);
+        int count = reader.ReadInt32();
+        if (reader.Failed || count < 0 || count > 32)
+        {
+            return false;
+        }
+        NetLobbyActorHealthEntry[] entries = new NetLobbyActorHealthEntry[count];
+        for (int i = 0; i < count; i++)
+        {
+            string participantId = reader.ReadString(64);
+            ushort health = reader.ReadUInt16();
+            if (reader.Failed || string.IsNullOrEmpty(participantId))
+            {
+                return false;
+            }
+            entries[i] = new NetLobbyActorHealthEntry(participantId, health);
+        }
+        message = new NetLobbyActorHealthMessage(entries);
         return true;
     }
 
@@ -2525,6 +2826,7 @@ public static class NetProtocol
         writer.WriteFloat(message.BuyWindowRemaining);
         writer.WriteBool(message.BuyWindowOpen);
         writer.WriteByte(message.RoundIndex);
+        writer.WriteBool(message.CarrierSelected);
         int count = Math.Min(message.Money.Count, byte.MaxValue);
         writer.WriteByte((byte)count);
         for (int i = 0; i < count; i++)
@@ -2564,6 +2866,7 @@ public static class NetProtocol
         float buyWindowRemaining = reader.ReadFloat();
         bool buyWindowOpen = reader.ReadBool();
         byte roundIndex = reader.ReadByte();
+        bool carrierSelected = reader.ReadBool();
         int count = reader.ReadByte();
         if (reader.Failed || count > 16 || interaction > 2)
         {
@@ -2588,7 +2891,7 @@ public static class NetProtocol
             position, rotation, fuseRemaining, interactionProgress, interaction,
             interactionSlot, attackerTeam, defenderTeam,
             buyWindowRemaining, buyWindowOpen,
-            roundIndex, money);
+            roundIndex, money, carrierSelected);
         return true;
     }
 
@@ -3544,6 +3847,8 @@ public static class NetProtocol
             writer.WriteBool(slot.IsAI);
             writer.WriteBool(slot.IsLocalPlayer);
             writer.WriteByte(slot.Difficulty);
+            writer.WriteString(Limit(slot.LoadoutJson,
+                NetConstants.MaxAppearanceJsonLength));
         }
         return writer.ToArray();
     }
@@ -3580,12 +3885,14 @@ public static class NetProtocol
             bool isAI = reader.ReadBool();
             bool isLocal = reader.ReadBool();
             byte difficulty = reader.ReadByte();
+            string loadoutJson = reader.ReadString(
+                NetConstants.MaxAppearanceJsonLength);
             if (reader.Failed)
             {
                 return false;
             }
             slots.Add(new NetMatchSlot(slot, team, displayName, modelId,
-                participantId, avatarId, isAI, isLocal, difficulty));
+                participantId, avatarId, isAI, isLocal, difficulty, loadoutJson));
         }
         if (reader.Failed)
         {

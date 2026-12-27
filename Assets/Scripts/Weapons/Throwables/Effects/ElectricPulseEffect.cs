@@ -16,13 +16,11 @@ public sealed class ElectricPulseEffect : ThrowableEffectBase
 
     private bool TryElectrocuteTarget(CharacterHealth target)
     {
-        PlayerWeaponWorldInteractionCtrl weapons = target.GetComponent<PlayerWeaponWorldInteractionCtrl>();
-        if (!weapons)
+        if (!target || !target.GetComponent<PlayerWeaponWorldInteractionCtrl>())
         {
             return false;
         }
-
-        _ = weapons.TryDropPrimaryForElectrocutionAsync(3f);
+        ApplyElectrocution(target, 3f);
         return true;
     }
 

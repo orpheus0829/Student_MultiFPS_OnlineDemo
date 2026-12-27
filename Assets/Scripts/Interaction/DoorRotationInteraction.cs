@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 
@@ -26,6 +27,14 @@ public sealed class DoorRotationInteraction : MonoBehaviour, IWorldInteraction
     private bool _isOpen;
     private Collider[] _doorColliders;
     private readonly List<IgnoredPlayer> _ignoredPlayers = new List<IgnoredPlayer>();
+
+    public static event Action<DoorRotationInteraction> StateChanged;
+
+    [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+    private static void ResetStaticState()
+    {
+        StateChanged = null;
+    }
 
     public bool IsOpen
     {
@@ -166,6 +175,26 @@ public sealed class DoorRotationInteraction : MonoBehaviour, IWorldInteraction
         _isOpen = !_isOpen;
         _startRotation = _doorBody.localRotation;
         _rotationProgress = 0f;
+        StateChanged?.Invoke(this);
+    }
+
+    public void ApplyNetworkState(bool isOpen, Quaternion startRotation,
+        float rotationProgress)
+    {
+        if (!_doorBody)
+        {
+            return;
+        }
+        _isOpen = isOpen;
+        _startRotation = startRotation;
+        _rotationProgress = Mathf.Clamp01(rotationProgress);
+        _doorBody.localRotation = Quaternion.Slerp(_startRotation,
+            _isOpen ? _openedRotation : _closedRotation,
+            Mathf.SmoothStep(0f, 1f, _rotationProgress));
+        if (_rotationProgress < 1f)
+        {
+            IgnorePlayerCollisionsDuringRotation();
+        }
     }
 
     private void OnDisable()

@@ -46,6 +46,8 @@ public sealed class PlayerThrowableAnimationCtrl : MonoBehaviour
     private AnimationClip _clipSource;
     private string _firstHeldKey;
     private string _thirdHeldKey;
+    private bool _restoreWeaponModelsVisible = true;
+    private bool _restoreArmsVisible = true;
 
     private Camera ViewCamera
     {
@@ -131,6 +133,11 @@ public sealed class PlayerThrowableAnimationCtrl : MonoBehaviour
         _projectile = projectile;
         _released = false;
         _elapsed = 0f;
+        if (_weaponView)
+        {
+            _restoreWeaponModelsVisible = _weaponView.WeaponModelsVisible;
+            _restoreArmsVisible = _weaponView.FirstPersonArmsVisible;
+        }
         _normalRoot = firstPerson && _animation.FirstPersonView
             ? _animation.FirstPersonView.transform : null;
         _normalPosition = _normalRoot ? _normalRoot.localPosition : Vector3.zero;
@@ -283,8 +290,8 @@ public sealed class PlayerThrowableAnimationCtrl : MonoBehaviour
         }
         if (_weaponView)
         {
-            _weaponView.SetFirstPersonArmsVisible(true);
-            _weaponView.SetWeaponModelsVisible(true);
+            _weaponView.SetFirstPersonArmsVisible(_restoreArmsVisible);
+            _weaponView.SetWeaponModelsVisible(_restoreWeaponModelsVisible);
         }
         if (_rig) _rig.SetActive(false);
         if (_firstHeld) _firstHeld.SetActive(false);
@@ -337,8 +344,8 @@ public sealed class PlayerThrowableAnimationCtrl : MonoBehaviour
         }
         if (_weaponView)
         {
-            _weaponView.SetFirstPersonArmsVisible(!throwing);
-            _weaponView.SetWeaponModelsVisible(!throwing);
+            _weaponView.SetFirstPersonArmsVisible(throwing ? false : _restoreArmsVisible);
+            _weaponView.SetWeaponModelsVisible(throwing ? false : _restoreWeaponModelsVisible);
         }
         if (_graph.IsValid() && _clip.IsValid())
         {

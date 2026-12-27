@@ -10,6 +10,7 @@ public sealed class RoomTeammateStatusUI : MonoBehaviour
     private readonly Dictionary<PlayerInfo, RoomTeammateNameplateView> _plates =
         new Dictionary<PlayerInfo, RoomTeammateNameplateView>();
     private readonly List<PlayerInfo> _remove = new List<PlayerInfo>();
+    private readonly Dictionary<PlayerInfo, bool> _friendlyPlates = new Dictionary<PlayerInfo, bool>();
     private MatchManager _match;
     private PlayerInfo _localPlayer;
     private PlayerInfo _viewOwner;
@@ -132,7 +133,8 @@ public sealed class RoomTeammateStatusUI : MonoBehaviour
         plate.name = "队友状态_" + player.PlayerName;
         plate.Bind(player, health, _camera);
         plate.SetSideColor(friendly);
-        plate.SetBombCarrier(_match && player == _match.BombCarrier);
+        _friendlyPlates[player] = friendly;
+        plate.SetBombCarrier(friendly && _match && player == _match.BombCarrier);
         _plates.Add(player, plate);
     }
 
@@ -140,7 +142,9 @@ public sealed class RoomTeammateStatusUI : MonoBehaviour
     {
         foreach (KeyValuePair<PlayerInfo, RoomTeammateNameplateView> pair in _plates)
         {
-            if (pair.Value) pair.Value.SetBombCarrier(pair.Key == carrier);
+            bool friendly = true;
+            _friendlyPlates.TryGetValue(pair.Key, out friendly);
+            if (pair.Value) pair.Value.SetBombCarrier(friendly && pair.Key == carrier);
         }
     }
 
@@ -199,6 +203,7 @@ public sealed class RoomTeammateStatusUI : MonoBehaviour
         if (!_plates.TryGetValue(player, out RoomTeammateNameplateView plate)) return;
         if (plate) Destroy(plate.gameObject);
         _plates.Remove(player);
+        _friendlyPlates.Remove(player);
     }
 
     private void Clear()
@@ -206,6 +211,7 @@ public sealed class RoomTeammateStatusUI : MonoBehaviour
         foreach (RoomTeammateNameplateView plate in _plates.Values)
             if (plate) Destroy(plate.gameObject);
         _plates.Clear();
+        _friendlyPlates.Clear();
         _remove.Clear();
     }
 }

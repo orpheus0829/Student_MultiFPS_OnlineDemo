@@ -85,7 +85,8 @@ public sealed class NetworkMatchLauncher : MonoBehaviour
                 source.AvatarId,
                 source.IsAI,
                 source.IsLocalPlayer,
-                (byte)source.Difficulty));
+                (byte)source.Difficulty,
+                SerializeLoadout(source.Loadout)));
         }
         return new NetMatchStartMessage(
             config.Mode ? config.Mode.ModeId : string.Empty,
@@ -122,7 +123,8 @@ public sealed class NetworkMatchLauncher : MonoBehaviour
             string avatarId = isLocal ? AccountDataService.Current.AvatarId : source.AvatarId;
             PlayerLoadoutSnapshot loadout = isLocal
                 ? PlayerLoadoutProfileService.Instance.CreateSnapshot()
-                : PlayerLoadoutProfile.CreateDefault().CreateSnapshot();
+                : DeserializeLoadout(source.LoadoutJson) ??
+                  PlayerLoadoutProfile.CreateDefault().CreateSnapshot();
             MatchSlotConfig slot = new MatchSlotConfig(
                 source.Slot,
                 source.Team,
@@ -137,6 +139,40 @@ public sealed class NetworkMatchLauncher : MonoBehaviour
             slots.Add(slot);
         }
         return new MatchConfig(mode, slots, map);
+    }
+
+    private static string SerializeLoadout(PlayerLoadoutSnapshot loadout)
+    {
+        if (loadout == null)
+        {
+            return string.Empty;
+        }
+        try
+        {
+            return JsonUtility.ToJson(loadout);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("开局战备快照序列化失败：" + exception.Message);
+            return string.Empty;
+        }
+    }
+
+    private static PlayerLoadoutSnapshot DeserializeLoadout(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return null;
+        }
+        try
+        {
+            return JsonUtility.FromJson<PlayerLoadoutSnapshot>(json);
+        }
+        catch (Exception exception)
+        {
+            Debug.LogWarning("开局战备快照反序列化失败：" + exception.Message);
+            return null;
+        }
     }
 
     private void BeginLoad(NetMatchStartMessage message, MatchConfig config = null)

@@ -26,6 +26,10 @@ public sealed class RangeTargetManagerInteraction : MonoBehaviour, IWorldInterac
     private bool _restoringLayout;
     private NetworkMgr _network;
     private bool _networkSubscribed;
+    private float _targetStateBroadcastTimer;
+    private float _nextLayoutRequestTime;
+    private const float TargetStateBroadcastInterval = 0.05f;
+    private const float LayoutRequestInterval = 0.5f;
 
     public bool CanInteract(GameObject interactor)
     {
@@ -68,6 +72,10 @@ public sealed class RangeTargetManagerInteraction : MonoBehaviour, IWorldInterac
 
     private void Update()
     {
+        if (IsHostInLobby())
+        {
+            TickTargetStateBroadcast();
+        }
         if (_sessions.Count == 0 || !InputMgr.instance ||
             !InputMgr.instance.WasPressedThisFrame(GJInputAction.Settings)) return;
 
@@ -90,9 +98,29 @@ public sealed class RangeTargetManagerInteraction : MonoBehaviour, IWorldInterac
         RangeTargetCtrl[] targets = _shootingRange
             ? _shootingRange.GetComponentsInChildren<RangeTargetCtrl>(true)
             : Array.Empty<RangeTargetCtrl>();
+        bool hasRetiring = false;
         for (int i = 0; i < targets.Length; i++)
+        {
+            if (targets[i] && targets[i].IsRetiring)
+            {
+                hasRetiring = true;
+                break;
+            }
+        }
+        if (!hasRetiring)
+        {
+            for (int i = 0; i < targets.Length; i++)
+                if (targets[i]) targets[i].SetMovementBounds(_targetMovementBounds);
+            return targets;
+        }
+        List<RangeTargetCtrl> active = new List<RangeTargetCtrl>(targets.Length);
+        for (int i = 0; i < targets.Length; i++)
+        {
+            if (!targets[i] || targets[i].IsRetiring) continue;
             targets[i].SetMovementBounds(_targetMovementBounds);
-        return targets;
+            active.Add(targets[i]);
+        }
+        return active;
     }
 
     public int GetTargetIndex(RangeTargetCtrl target)
@@ -214,6 +242,7 @@ public sealed class RangeTargetManagerInteraction : MonoBehaviour, IWorldInterac
     public void DeleteTarget(RangeTargetCtrl target)
     {
         if (!target) return;
+        target.MarkRetiring();
         SaveLayout(target);
         Destroy(target.gameObject);
         BroadcastLayout(target);
@@ -222,8 +251,7 @@ public sealed class RangeTargetManagerInteraction : MonoBehaviour, IWorldInterac
     private void RestoreLayout()
     {
         AccountRangeData saved = AccountDataService.Current.ShootingRange;
-        if (!saved.HasSavedLayout) return;
-        ApplyLayout(saved.Targets);
+        ApplyLayout(saved.HasSavedLayout ? saved.Targets : Array.Empty<RangeTargetEditData>());
     }
 
     private void ApplyLayout(IReadOnlyList<RangeTargetEditData> layout)
@@ -236,10 +264,15 @@ public sealed class RangeTargetManagerInteraction : MonoBehaviour, IWorldInterac
         for (int i = 0; i < existing.Count; i++)
         {
             if (!existing[i]) continue;
+            existing[i].MarkRetiring();
             existing[i].gameObject.SetActive(false);
             Destroy(existing[i].gameObject);
         }
         for (int i = 0; i < layout.Count; i++) CreateTarget(layout[i]);
+        bool mirror = _network != null && _network.IsClient;
+        IReadOnlyList<RangeTargetCtrl> created = GetTargets();
+        for (int i = 0; i < created.Count; i++)
+            if (created[i]) created[i].SetNetworkMirror(mirror);
         _restoringLayout = false;
     }
 
@@ -351,6 +384,8 @@ public sealed class RangeTargetManagerInteraction : MonoBehaviour, IWorldInterac
     {
         if (_network == null || !_network.IsClient || !_network.IsInRoomLobby) return;
         if (SceneManager.GetActiveScene().name != LobbySceneName) return;
+        if (Time.unscaledTime < _nextLayoutRequestTime) return;
+        _nextLayoutRequestTime = Time.unscaledTime + LayoutRequestInterval;
         _network.SendToHost(NetMessageId.RangeLayoutRequest,
             NetProtocol.EncodeRangeLayoutRequest());
     }
@@ -373,9 +408,17 @@ public sealed class RangeTargetManagerInteraction : MonoBehaviour, IWorldInterac
 
     private void HandleClientPacket(NetPacket packet)
     {
-        if (packet == null || packet.Type != NetMessageId.RangeLayoutUpdate ||
-            _network == null || !_network.IsClient || !_network.IsInRoomLobby ||
-            SceneManager.GetActiveScene().name != LobbySceneName)
+        if (packet == null || _network == null || !_network.IsClient ||
+            !_network.IsInRoomLobby || SceneManager.GetActiveScene().name != LobbySceneName)
+        {
+            return;
+        }
+        if (packet.Type == NetMessageId.RangeTargetState)
+        {
+            HandleClientTargetState(packet);
+            return;
+        }
+        if (packet.Type != NetMessageId.RangeLayoutUpdate)
         {
             return;
         }
@@ -406,6 +449,72 @@ public sealed class RangeTargetManagerInteraction : MonoBehaviour, IWorldInterac
             });
         }
         ApplyLayout(layout);
+    }
+
+    private void TickTargetStateBroadcast()
+    {
+        if (_network == null || !_network.IsHost || !_network.IsInRoomLobby)
+        {
+            return;
+        }
+        _targetStateBroadcastTimer += Time.unscaledDeltaTime;
+        if (_targetStateBroadcastTimer < TargetStateBroadcastInterval)
+        {
+            return;
+        }
+        _targetStateBroadcastTimer = 0f;
+        IReadOnlyList<RangeTargetCtrl> targets = GetTargets();
+        NetRangeTargetState[] states = new NetRangeTargetState[targets.Count];
+        for (int i = 0; i < targets.Count; i++)
+        {
+            RangeTargetCtrl target = targets[i];
+            if (!target)
+            {
+                continue;
+            }
+            CharacterHealth health = target.GetComponent<CharacterHealth>();
+            ushort value = health
+                ? (ushort)Mathf.Clamp(Mathf.RoundToInt(health.CurrentHealth), 0, ushort.MaxValue)
+                : (ushort)0;
+            states[i] = new NetRangeTargetState(i, target.transform.position,
+                target.transform.rotation, value);
+        }
+        _network.BroadcastToParticipants(NetMessageId.RangeTargetState,
+            NetProtocol.EncodeRangeTargetState(new NetRangeTargetStateMessage(states)));
+    }
+
+    private void HandleClientTargetState(NetPacket packet)
+    {
+        if (_restoringLayout)
+        {
+            return;
+        }
+        if (!NetProtocol.TryDecodeRangeTargetState(packet.Payload, 0, packet.Payload.Length,
+                out NetRangeTargetStateMessage message))
+        {
+            return;
+        }
+        IReadOnlyList<RangeTargetCtrl> targets = GetTargets();
+        if (targets.Count != message.States.Length)
+        {
+            RequestHostLayout();
+            return;
+        }
+        for (int i = 0; i < message.States.Length; i++)
+        {
+            NetRangeTargetState state = message.States[i];
+            if (state == null || state.TargetIndex < 0 || state.TargetIndex >= targets.Count)
+            {
+                continue;
+            }
+            RangeTargetCtrl target = targets[state.TargetIndex];
+            if (!target)
+            {
+                continue;
+            }
+            target.SetNetworkMirror(true);
+            target.ApplyNetworkState(state.Position, state.Rotation, state.Health);
+        }
     }
 
     private void BroadcastLayout(RangeTargetCtrl excluded = null)

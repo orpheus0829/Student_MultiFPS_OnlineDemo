@@ -53,8 +53,9 @@ public sealed class NetworkAvatarFactory : MonoBehaviour
         for (int i = 0; i < roster.Count; i++)
         {
             MatchParticipant participant = roster[i];
-            if (participant == null || participant.IsAI || participant.IsLocalPlayer ||
-                participant.IsBound || _pending.Contains(participant.Slot))
+            if (participant == null || participant.IsLocalPlayer ||
+                participant.IsBound || _pending.Contains(participant.Slot) ||
+                (participant.IsAI && _manager.IsHost))
             {
                 continue;
             }

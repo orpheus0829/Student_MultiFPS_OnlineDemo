@@ -3,15 +3,14 @@ using UnityEngine;
 [DisallowMultipleComponent]
 public sealed class NetworkClientPrediction : MonoBehaviour
 {
-    private const float CorrectionThreshold = 0.35f;
     private const float SnapThreshold = 4f;
-    private const float CorrectionRate = 12f;
 
     private NetworkMgr _manager;
     private NetworkInterpolator _interpolator;
     private GameObject _player;
     private PlayerInputCtrl _input;
     private PlayerMoveCtrl _move;
+    private PlayerLifeCtrl _life;
     private Vector3 _authoritativePosition;
     private bool _hasAuthority;
     private bool _attached;
@@ -56,20 +55,17 @@ public sealed class NetworkClientPrediction : MonoBehaviour
         {
             return;
         }
+        if (_life && _life.IsDead)
+        {
+            _move.SetMoveInput(Vector2.zero);
+            _move.SetSprintInput(false);
+        }
         Vector3 position = _player.transform.position;
         float distance = Vector3.Distance(position, _authoritativePosition);
         if (distance > SnapThreshold)
         {
             _player.transform.position = _authoritativePosition;
-            return;
         }
-        if (distance <= CorrectionThreshold)
-        {
-            return;
-        }
-        float rate = 1f - Mathf.Exp(-CorrectionRate * Time.unscaledDeltaTime);
-        _player.transform.position = Vector3.Lerp(
-            position, _authoritativePosition, rate);
     }
 
     private bool IsActive()
@@ -97,6 +93,7 @@ public sealed class NetworkClientPrediction : MonoBehaviour
         {
             return;
         }
+        player.TryGetComponent(out _life);
         _player = player;
         _input = input;
         _move = move;
@@ -126,6 +123,7 @@ public sealed class NetworkClientPrediction : MonoBehaviour
         }
         _input = null;
         _move = null;
+        _life = null;
         _player = null;
         _attached = false;
         _hasAuthority = false;
@@ -134,7 +132,7 @@ public sealed class NetworkClientPrediction : MonoBehaviour
 
     private void HandleCommand(PlayerInputCommand command)
     {
-        if (!_attached || !_move)
+        if (!_attached || !_move || (_life && _life.IsDead))
         {
             return;
         }

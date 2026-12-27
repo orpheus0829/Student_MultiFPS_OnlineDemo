@@ -278,6 +278,14 @@ public sealed class PlayerAnimationView : MonoBehaviour
         _usesProceduralAutomaticFirePose = enabled;
     }
 
+    public bool IsBombCarryActive
+    {
+        get
+        {
+            return _isBombCarryActive;
+        }
+    }
+
     public void SetBombCarryPresentation(bool carrying, bool planting)
     {
         bool wasPlanting = _isBombPlanting;

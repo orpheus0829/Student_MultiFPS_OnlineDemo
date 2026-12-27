@@ -13,7 +13,6 @@ public sealed class NetworkDroppedEquipmentSync : MonoBehaviour
         _manager = NetworkMgr.Existing != null ? NetworkMgr.Existing : NetworkMgr.instance;
         DroppedEquipmentEntity.NetworkSpawned += HandleSpawned;
         DroppedEquipmentEntity.NetworkRemoved += HandleRemoved;
-        DroppedEquipmentEntity.NetworkImpacted += HandleImpacted;
         DroppedEquipmentEntity.NetworkImpactRequested += HandleImpactRequested;
         DroppedEquipmentEntity.NetworkSpawnRequested += HandleSpawnRequested;
         DroppedEquipmentEntity.NetworkRemoveRequested += HandleRemoveRequested;
@@ -30,7 +29,6 @@ public sealed class NetworkDroppedEquipmentSync : MonoBehaviour
     {
         DroppedEquipmentEntity.NetworkSpawned -= HandleSpawned;
         DroppedEquipmentEntity.NetworkRemoved -= HandleRemoved;
-        DroppedEquipmentEntity.NetworkImpacted -= HandleImpacted;
         DroppedEquipmentEntity.NetworkImpactRequested -= HandleImpactRequested;
         DroppedEquipmentEntity.NetworkSpawnRequested -= HandleSpawnRequested;
         DroppedEquipmentEntity.NetworkRemoveRequested -= HandleRemoveRequested;
@@ -74,19 +72,6 @@ public sealed class NetworkDroppedEquipmentSync : MonoBehaviour
             return;
         }
         NetDroppedEquipmentMessage message = new NetDroppedEquipmentMessage(networkId);
-        _manager.BroadcastToParticipants(NetMessageId.DroppedEquipment,
-            NetProtocol.EncodeDroppedEquipment(message));
-    }
-
-    private void HandleImpacted(DroppedEquipmentEntity entity, Vector3 direction,
-        float impulse, Vector3 hitPoint)
-    {
-        if (!entity || !CanBroadcast())
-        {
-            return;
-        }
-        NetDroppedEquipmentMessage message = new NetDroppedEquipmentMessage(
-            entity.NetworkId, direction, impulse, hitPoint);
         _manager.BroadcastToParticipants(NetMessageId.DroppedEquipment,
             NetProtocol.EncodeDroppedEquipment(message));
     }
@@ -194,11 +179,6 @@ public sealed class NetworkDroppedEquipmentSync : MonoBehaviour
         else if (message.Kind == (byte)NetDroppedEquipmentKind.Remove)
         {
             DroppedEquipmentEntity.ApplyNetworkRemove(message.NetworkId);
-        }
-        else if (message.Kind == (byte)NetDroppedEquipmentKind.Impact)
-        {
-            DroppedEquipmentEntity.ApplyNetworkImpact(message.NetworkId,
-                message.Direction, message.Impulse, message.HitPoint);
         }
         else if (message.Kind == (byte)NetDroppedEquipmentKind.Pose)
         {

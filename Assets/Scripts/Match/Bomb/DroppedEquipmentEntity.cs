@@ -68,7 +68,6 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
 
     public static event Action<DroppedEquipmentEntity> NetworkSpawned;
     public static event Action<int> NetworkRemoved;
-    public static event Action<DroppedEquipmentEntity, Vector3, float, Vector3> NetworkImpacted;
     public static event Action<int, Vector3, float, Vector3> NetworkImpactRequested;
     public static event Action<NetDroppedEquipmentMessage> NetworkSpawnRequested;
     public static event Action<int> NetworkRemoveRequested;
@@ -97,7 +96,8 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
         return false;
     }
 
-    public bool ReceiveImpact(Vector3 direction, float impulse, Vector3 hitPoint)
+    public bool ReceiveImpact(Vector3 direction, float impulse, Vector3 hitPoint,
+        PlayerInfo instigator = null)
     {
         if (!isActiveAndEnabled) return false;
         if (!IsFiniteVector(direction) || !IsFiniteVector(hitPoint) || !IsFinite(impulse) ||
@@ -120,21 +120,18 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
         }
         if (_isThrowable)
         {
-            BeginPickupDetonation();
+            BeginPickupDetonation(instigator);
             return true;
         }
         if (!TryGetComponent(out Rigidbody body)) return false;
         ApplyImpactForce(body, direction, impulse, hitPoint);
-        if (_networkId > 0)
-        {
-            NetworkImpacted?.Invoke(this, direction, impulse, hitPoint);
-        }
         return true;
     }
 
     private static void ApplyImpactForce(Rigidbody body, Vector3 direction, float impulse, Vector3 hitPoint)
     {
         impulse = Mathf.Clamp(impulse, 0f, MaxDroppedImpulse);
+        direction = new Vector3(direction.x, Mathf.Max(0f, direction.y), direction.z);
         if (direction.sqrMagnitude < 0.0001f) direction = Vector3.up;
         body.isKinematic = false;
         body.AddForceAtPosition(direction.normalized * impulse, hitPoint, ForceMode.Impulse);
@@ -161,22 +158,24 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
                 origin, hitPoint, entity.transform, source)) continue;
             float falloff = 1f - Mathf.Clamp01(distance / radius);
             entity.ReceiveImpact(offset.sqrMagnitude > 0.0001f ? offset : Vector3.up,
-                Mathf.Max(0.01f, impulse * falloff), hitPoint);
+                Mathf.Max(0.01f, impulse * falloff), hitPoint,
+                source ? source.GetComponentInParent<PlayerInfo>() : null);
         }
         ThrowableEffectBase.ApplyAreaImpact(origin, radius, source);
     }
 
-    private void BeginPickupDetonation()
+    private void BeginPickupDetonation(PlayerInfo instigator)
     {
         if (_isBeingDetonated || _isBeingPickedUp || !isActiveAndEnabled) return;
         GameplaySimulationContext simulation = GameplaySimulation.GetContext(this);
         if (simulation != null && !simulation.UsesLegacyTiming &&
             !GameplaySimulation.BeginStep(this, nameof(BeginPickupDetonation))) return;
         _isBeingDetonated = true;
-        _ = DetonatePickupAsync(simulation);
+        _ = DetonatePickupAsync(simulation, instigator);
     }
 
-    private async Task DetonatePickupAsync(GameplaySimulationContext simulation)
+    private async Task DetonatePickupAsync(GameplaySimulationContext simulation,
+        PlayerInfo instigator)
     {
         ResourceMgr resources = ResourceMgr.instance;
         ThrowableWeaponDefinitionSO definition = null;
@@ -207,7 +206,7 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
             projectile.transform.SetPositionAndRotation(transform.position, transform.rotation);
             GameplaySimulation.RegisterSpawn(this, projectile, "pickup.throwable");
             projectile.SetActive(true);
-            effect.Launch(definition, null, Vector3.zero);
+            effect.Launch(definition, instigator, Vector3.zero);
             Remove();
             effect.DetonateFromImpact();
             projectile = null;
@@ -548,7 +547,6 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
         PendingRemovals.Clear();
         NetworkSpawned = null;
         NetworkRemoved = null;
-        NetworkImpacted = null;
         NetworkImpactRequested = null;
         NetworkSpawnRequested = null;
         NetworkRemoveRequested = null;
@@ -1200,24 +1198,6 @@ public sealed class DroppedEquipmentEntity : MonoBehaviour, IWorldInteraction
             PendingRemovals.Clear();
         }
         PendingRemovals.Add(networkId);
-    }
-
-    public static void ApplyNetworkImpact(int networkId, Vector3 direction, float impulse, Vector3 hitPoint)
-    {
-        if (networkId <= 0)
-        {
-            return;
-        }
-        if (!NetworkEntities.TryGetValue(networkId, out DroppedEquipmentEntity entity) ||
-            !entity || !entity.isActiveAndEnabled || entity._isThrowable)
-        {
-            return;
-        }
-        if (!IsFiniteVector(direction) || !IsFiniteVector(hitPoint) || !IsFinite(impulse) ||
-            impulse <= 0f)
-        {
-            return;
-        }
     }
 
     public static void ApplyNetworkImpactRequest(int networkId, Vector3 direction,

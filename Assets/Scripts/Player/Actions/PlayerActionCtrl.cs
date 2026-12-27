@@ -266,7 +266,8 @@ public class PlayerActionCtrl : MonoBehaviour
 
     public void Receive(PlayerInputCommand command)
     {
-        if (IsClientMirrorLocal() && command.Action != GJInputAction.Aim)
+        if (IsClientMirrorLocal() && command.Action != GJInputAction.Aim &&
+            command.Action != GJInputAction.Interact)
         {
             if (command.Action == GJInputAction.Punch)
             {

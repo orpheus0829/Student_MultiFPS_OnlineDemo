@@ -52,6 +52,10 @@ public enum NetMessageId : byte
     ParticipantThrowables = 56,
     RangeLayoutRequest = 57,
     RangeLayoutUpdate = 58,
+    LobbyActorHealth = 59,
+    RangeTargetState = 90,
+    DoorState = 91,
+    DoorRequest = 92,
 
     UdpBind = 80,
     UdpBindAck = 81,

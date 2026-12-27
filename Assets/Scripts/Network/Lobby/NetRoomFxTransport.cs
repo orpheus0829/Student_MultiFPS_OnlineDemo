@@ -61,7 +61,7 @@ public sealed class NetRoomFxTransport : MonoBehaviour
     }
 
     public static void PublishThrowableState(
-        Component actor,
+        string participantId,
         Vector3 position,
         Vector3 velocity,
         Quaternion rotation,
@@ -77,7 +77,6 @@ public sealed class NetRoomFxTransport : MonoBehaviour
         {
             return;
         }
-        string participantId = ResolveParticipantId(manager, actor);
         if (string.IsNullOrWhiteSpace(participantId))
         {
             return;
@@ -120,7 +119,7 @@ public sealed class NetRoomFxTransport : MonoBehaviour
             for (int i = 0; i < roster.Count; i++)
             {
                 MatchParticipant participant = roster[i];
-                if (participant == null || participant.IsAI || !participant.Info) continue;
+                if (participant == null || !participant.Info) continue;
                 Transform infoRoot = participant.Info.transform;
                 if (root == infoRoot || root.IsChildOf(infoRoot))
                 {
@@ -329,10 +328,28 @@ public sealed class NetRoomFxTransport : MonoBehaviour
                 }
                 break;
             }
+            case NetRoomFxKind.PlayerElectrocute:
+            {
+                GameObject target = ResolveLocalTarget(message.TargetIndex);
+                PlayerWeaponWorldInteractionCtrl weapons = target
+                    ? target.GetComponent<PlayerWeaponWorldInteractionCtrl>() : null;
+                if (weapons)
+                {
+                    _ = weapons.TryDropPrimaryForElectrocutionAsync(
+                        message.Fuse > 0f ? message.Fuse : 3f);
+                }
+                break;
+            }
         }
     }
 
     private static PlayerThrowableStatusCtrl ResolveExposureStatus(int targetIndex)
+    {
+        GameObject target = ResolveLocalTarget(targetIndex);
+        return target ? target.GetComponent<PlayerThrowableStatusCtrl>() : null;
+    }
+
+    private static GameObject ResolveLocalTarget(int targetIndex)
     {
         if (targetIndex < 0)
         {
@@ -343,7 +360,7 @@ public sealed class NetRoomFxTransport : MonoBehaviour
         {
             MatchParticipant participant = match.GetParticipantBySlot(targetIndex);
             return participant != null && participant.IsLocalPlayer && participant.Info
-                ? participant.Info.GetComponent<PlayerThrowableStatusCtrl>() : null;
+                ? participant.Info.gameObject : null;
         }
         if (!RoomPlayerIdentity.TryGetLocal(out RoomPlayerIdentity local) ||
             !local || !local.PlayerInfo)
@@ -362,7 +379,7 @@ public sealed class NetRoomFxTransport : MonoBehaviour
         {
             return null;
         }
-        return local.PlayerInfo.GetComponent<PlayerThrowableStatusCtrl>();
+        return local.PlayerInfo.gameObject;
     }
 
     private static PlayerAnimationCtrl ResolveRemoteAnimation(string participantId)

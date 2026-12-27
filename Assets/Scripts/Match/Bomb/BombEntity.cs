@@ -69,6 +69,7 @@ public sealed class BombEntity : MonoBehaviour
     public float PickupRadius { get { return _pickupRadius; } }
     public bool HasBeenDropped { get { return _hasBeenDropped; } }
     public bool IsNetworkMirror { get { return _networkMirror; } }
+    public Vector3 DefaultWorldScale { get { return _defaultWorldScale; } }
 
     public void SetLocalHidden(bool hidden)
     {

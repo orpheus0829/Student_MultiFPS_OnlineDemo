@@ -2929,6 +2929,7 @@ MonoBehaviour:
   _action: {fileID: 5949354933009440359}
   _move: {fileID: 111100001}
   _aim: {fileID: 111100002}
+  _throwable: {fileID: 0}
   _combat: {fileID: 111100004}
   _weaponAction: {fileID: 111100003}
   _cameraController: {fileID: 5914566498291943043}

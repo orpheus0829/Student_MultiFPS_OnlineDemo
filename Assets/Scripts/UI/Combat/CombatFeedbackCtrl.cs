@@ -478,8 +478,11 @@ public sealed class CombatFeedbackCtrl : MonoBehaviour
             return;
         }
         PlayerInfo instigator = ResolveLobbyPlayer(message.InstigatorParticipantId);
-        RangeTargetCtrl target = NetworkLobbyDamageSync.ResolveTarget(message.TargetIndex);
-        PlayerInfo victim = target ? target.GetComponent<PlayerInfo>() : null;
+        RangeTargetCtrl target = message.TargetIndex >= 0
+            ? NetworkLobbyDamageSync.ResolveTarget(message.TargetIndex) : null;
+        PlayerInfo victim = target
+            ? target.GetComponent<PlayerInfo>()
+            : ResolveLobbyPlayer(message.TargetParticipantId);
         string victimName = target
             ? target.DisplayName : victim ? victim.PlayerName : string.Empty;
         bool isLocalInstigator = IsLocalLobbyPlayer(instigator);

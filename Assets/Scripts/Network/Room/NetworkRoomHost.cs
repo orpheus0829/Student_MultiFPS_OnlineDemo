@@ -70,6 +70,11 @@ public sealed class NetworkRoomHost : IDisposable
         return false;
     }
 
+    public static string ResolveAllowedModelId(string preferred)
+    {
+        return IsAllowedModelId(preferred) ? preferred : AllowedModelIds[0];
+    }
+
     public NetworkRoomHost(string hostDisplayName, string hostModelId, string hostAvatarId = "")
     {
         _hostDisplayName = string.IsNullOrWhiteSpace(hostDisplayName) ? "房主" : hostDisplayName.Trim();

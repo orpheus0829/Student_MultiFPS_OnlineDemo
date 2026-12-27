@@ -7,13 +7,15 @@ public static class AIWeaponLoadoutSelector
 {
     private const string CatalogResourceId = "weapon.catalog";
 
-    public static async Task<bool> ConfigureRandomAsync(
-        PlayerWeaponInventoryCtrl inventory)
+    public static async Task<bool> ConfigureDeterministicAsync(
+        PlayerWeaponInventoryCtrl inventory,
+        string seed)
     {
         if (!inventory)
         {
             return false;
         }
+        uint seedHash = ComputeSeed(seed);
 
         ResourceMgr resources = ResourceMgr.instance;
         WeaponCatalogSO catalog = null;
@@ -39,9 +41,9 @@ public static class AIWeaponLoadoutSelector
             }
 
             string primaryResourceId = primaryResourceIds[
-                UnityEngine.Random.Range(0, primaryResourceIds.Count)];
+                (int)(seedHash % (uint)primaryResourceIds.Count)];
             string sidearmResourceId = sidearmResourceIds[
-                UnityEngine.Random.Range(0, sidearmResourceIds.Count)];
+                (int)((seedHash / 31u) % (uint)sidearmResourceIds.Count)];
             return await inventory.ConfigureLoadoutAsync(
                 primaryResourceId,
                 sidearmResourceId);
@@ -65,7 +67,9 @@ public static class AIWeaponLoadoutSelector
         }
     }
 
-    public static async Task<bool> ConfigureRandomThrowableLoadoutAsync(PlayerThrowableCtrl throwable)
+    public static async Task<bool> ConfigureDeterministicThrowableLoadoutAsync(
+        PlayerThrowableCtrl throwable,
+        string seed)
     {
         if (!throwable) return false;
         string[] tactical = {
@@ -78,11 +82,28 @@ public static class AIWeaponLoadoutSelector
             "weapon.throwable.impact.data",
             "weapon.throwable.incendiary.data"
         };
-        int seed = throwable.GetInstanceID() ^ Mathf.FloorToInt(Time.time * 10f);
-        string tacticalId = tactical[Mathf.Abs(seed) % tactical.Length];
-        string damageId = damage[Mathf.Abs(seed / 7) % damage.Length];
+        uint seedHash = ComputeSeed(seed);
+        string tacticalId = tactical[(int)(seedHash % (uint)tactical.Length)];
+        string damageId = damage[(int)((seedHash / 7u) % (uint)damage.Length)];
         return await throwable.ConfigureLoadoutAsync(
             new[] { tacticalId }, new[] { damageId });
+    }
+
+    private static uint ComputeSeed(string seed)
+    {
+        const uint offsetBasis = 2166136261u;
+        const uint prime = 16777619u;
+        uint hash = offsetBasis;
+        string value = seed ?? string.Empty;
+        unchecked
+        {
+            for (int i = 0; i < value.Length; i++)
+            {
+                hash ^= value[i];
+                hash *= prime;
+            }
+        }
+        return hash;
     }
 
     private static async Task SortCatalogAsync(

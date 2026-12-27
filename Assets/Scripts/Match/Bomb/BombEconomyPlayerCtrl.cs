@@ -119,7 +119,8 @@ public sealed class BombEconomyPlayerCtrl : MonoBehaviour
         bool throwableReady = false;
         if (_participant != null && _participant.IsAI)
         {
-            throwableReady = await AIWeaponLoadoutSelector.ConfigureRandomThrowableLoadoutAsync(throwable);
+            throwableReady = await AIWeaponLoadoutSelector.ConfigureDeterministicThrowableLoadoutAsync(
+                throwable, _participant.ParticipantId);
         }
         else if ((_loadoutSnapshot != null || _participant.Loadout != null) && throwable)
         {

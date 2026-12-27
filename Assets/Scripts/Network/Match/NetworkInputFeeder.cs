@@ -14,6 +14,7 @@ public sealed class NetworkInputFeeder : MonoBehaviour
     private NetworkMgr _manager;
     private PlayerInputCtrl _input;
     private PlayerInteractionCtrl _interaction;
+    private PlayerLifeCtrl _life;
     private bool _defuseRequestActive;
     private readonly List<NetInputCommand> _commands = new List<NetInputCommand>();
     private readonly List<SentCommand> _history = new List<SentCommand>();
@@ -22,6 +23,8 @@ public sealed class NetworkInputFeeder : MonoBehaviour
     private byte _slot;
     private int _possessedSlot = -1;
     private float _nextSend;
+    private float _historyResendUntil;
+    private const float HistoryResendWindow = 0.5f;
 
     public void SetPossessedSlot(int slot)
     {
@@ -61,7 +64,19 @@ public sealed class NetworkInputFeeder : MonoBehaviour
         {
             TryAttachInput();
         }
-        if (Time.unscaledTime < _nextSend || _commands.Count == 0)
+        if (_life && _life.IsDead)
+        {
+            _commands.Clear();
+            _history.Clear();
+            _historyResendUntil = 0f;
+            return;
+        }
+        if (Time.unscaledTime < _nextSend)
+        {
+            return;
+        }
+        if (_commands.Count == 0 &&
+            (_history.Count == 0 || Time.unscaledTime >= _historyResendUntil))
         {
             return;
         }
@@ -80,6 +95,7 @@ public sealed class NetworkInputFeeder : MonoBehaviour
             return;
         }
         player.TryGetComponent(out _interaction);
+        player.TryGetComponent(out _life);
         _input = input;
         _input.CommandIssued += HandleCommand;
     }
@@ -92,9 +108,11 @@ public sealed class NetworkInputFeeder : MonoBehaviour
             _input = null;
         }
         _interaction = null;
+        _life = null;
         _defuseRequestActive = false;
         _commands.Clear();
         _history.Clear();
+        _historyResendUntil = 0f;
         _slot = 0;
         _possessedSlot = -1;
     }
@@ -157,6 +175,10 @@ public sealed class NetworkInputFeeder : MonoBehaviour
 
     private void HandleCommand(PlayerInputCommand command)
     {
+        if (_life && _life.IsDead)
+        {
+            return;
+        }
         if (_manager != null && _manager.IsClient &&
             command.Action == GJInputAction.Interact)
         {
@@ -191,6 +213,7 @@ public sealed class NetworkInputFeeder : MonoBehaviour
         }
         _commands.Add(new NetInputCommand((byte)command.Action,
             (byte)command.Phase, value));
+        _historyResendUntil = Time.unscaledTime + HistoryResendWindow;
     }
 
     private bool IsBombDefuseTarget()

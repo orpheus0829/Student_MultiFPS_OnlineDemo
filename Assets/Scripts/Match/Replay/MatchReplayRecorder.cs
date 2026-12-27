@@ -18,6 +18,9 @@ public sealed class MatchReplayRecorder
     private readonly Dictionary<int, MatchReplayBootstrap> _clipOrigins = new Dictionary<int, MatchReplayBootstrap>();
     private readonly Dictionary<int, MatchHighlightPeak> _personalPeaks =
         new Dictionary<int, MatchHighlightPeak>();
+    private readonly Dictionary<GameObject, MatchParticipant> _operationParticipants =
+        new Dictionary<GameObject, MatchParticipant>();
+    private readonly GameplaySimulationStep _clockStep = new GameplaySimulationStep();
     private GameplaySimulationContext _simulation;
     private MatchManager _manager;
     private MatchHighlightPeak _candidatePeak;
@@ -127,7 +130,7 @@ public sealed class MatchReplayRecorder
             {
                 DroppedWeaponLifetimeSeconds = _simulation.DroppedWeaponLifetimeSeconds,
                 Stamp = CreateTimestamp(),
-                Clock = CaptureClock(),
+                Clock = CaptureClockCopy(),
                 SceneName = _simulation.Scene.name,
                 UsesSceneMap = true,
                 ParticipantEventCount = _instructions.ParticipantEvents.Count,
@@ -476,6 +479,7 @@ public sealed class MatchReplayRecorder
 
     private void StopSubscriptions()
     {
+        _operationParticipants.Clear();
         if (_manager) _manager.ParticipantStateChanged -= HandleParticipantChange;
         if (_simulation == null)
         {
@@ -508,13 +512,32 @@ public sealed class MatchReplayRecorder
             _instructions.AddOperation(CreateTimestamp(), -1, operation, CaptureClock());
             return;
         }
-        PlayerInfo info = source.GetComponentInParent<PlayerInfo>();
-        MatchParticipant participant = info ? _manager.GetParticipant(info) : null;
+        MatchParticipant participant = ResolveOperationParticipant(source);
         if (participant == null)
         {
             return;
         }
         _instructions.AddOperation(CreateTimestamp(), participant.Slot, operation, CaptureClock());
+    }
+
+    private MatchParticipant ResolveOperationParticipant(GameObject source)
+    {
+        if (!source || !_manager)
+        {
+            return null;
+        }
+        if (_operationParticipants.TryGetValue(source, out MatchParticipant cached) &&
+            cached != null && cached.Info && cached.Info.gameObject == source)
+        {
+            return cached;
+        }
+        PlayerInfo info = source.GetComponentInParent<PlayerInfo>();
+        MatchParticipant participant = info ? _manager.GetParticipant(info) : null;
+        if (participant != null)
+        {
+            _operationParticipants[source] = participant;
+        }
+        return participant;
     }
 
     private void HandleAsyncContinuation(string id)
@@ -539,17 +562,25 @@ public sealed class MatchReplayRecorder
         };
     }
 
-    private static GameplaySimulationStep CaptureClock()
+    private GameplaySimulationStep CaptureClock()
     {
-        return new GameplaySimulationStep
-        {
-            FrameCount = Time.frameCount,
-            DeltaTime = Time.deltaTime,
-            UnscaledDeltaTime = Time.unscaledDeltaTime,
-            TimeScale = Time.timeScale,
-            Time = Time.timeAsDouble,
-            UnscaledTime = Time.unscaledTimeAsDouble
-        };
+        return FillClock(_clockStep);
+    }
+
+    private static GameplaySimulationStep CaptureClockCopy()
+    {
+        return FillClock(new GameplaySimulationStep());
+    }
+
+    private static GameplaySimulationStep FillClock(GameplaySimulationStep step)
+    {
+        step.FrameCount = Time.frameCount;
+        step.DeltaTime = Time.deltaTime;
+        step.UnscaledDeltaTime = Time.unscaledDeltaTime;
+        step.TimeScale = Time.timeScale;
+        step.Time = Time.timeAsDouble;
+        step.UnscaledTime = Time.unscaledTimeAsDouble;
+        return step;
     }
 
     private static MatchReplayActorBootstrap CaptureActor(MatchParticipant participant)

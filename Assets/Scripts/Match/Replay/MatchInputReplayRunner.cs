@@ -846,56 +846,72 @@ public sealed class MatchInputReplayRunner : IDisposable
 
     private async Task ApplyParticipantChangeAsync(MatchParticipantChange change)
     {
-        if (!_actors.TryGetValue(change.Slot, out Actor actor) || !actor.Root) return;
-        switch (change.Kind)
+        GameplaySimulationContext simulation = _simulation;
+        if (simulation == null)
         {
-            case MatchParticipantChangeKind.Health:
-                if (actor.Health && change.Health != null) actor.Health.RestoreSimulationState(change.Health);
-                break;
-            case MatchParticipantChangeKind.Armor:
-                actor.Armor?.RestoreSimulationState(change.Armor, change.HasHelmet,
-                    change.HelmetDurability > 0f ? change.HelmetDurability : -1f);
-                break;
-            case MatchParticipantChangeKind.Weapons:
-                if (actor.Inventory)
-                {
-                    if (!string.IsNullOrWhiteSpace(change.PrimaryWeaponResourceId) &&
-                        !string.IsNullOrWhiteSpace(change.SidearmWeaponResourceId) &&
-                        (actor.Inventory.PrimaryWeaponResourceId != change.PrimaryWeaponResourceId ||
-                        actor.Inventory.GetWeaponResourceId(PlayerWeaponInventoryCtrl.SidearmSlot) != change.SidearmWeaponResourceId))
-                        await actor.Inventory.ConfigureLoadoutAsync(change.PrimaryWeaponResourceId, change.SidearmWeaponResourceId);
-                    else if (string.IsNullOrWhiteSpace(change.PrimaryWeaponResourceId) &&
-                        !string.IsNullOrWhiteSpace(change.SidearmWeaponResourceId))
-                        await actor.Inventory.ConfigureBombLoadoutAsync(change.SidearmWeaponResourceId);
-                    if (change.HasBombSlot) actor.Inventory.AddBombSlot();
-                    else if (actor.Inventory.HasBombSlot) await actor.Inventory.RemoveBombSlotAsync();
-                    await actor.Inventory.InitializeSimulationSelectionAsync(change.CurrentWeaponIndex);
-                    if (change.RespawnLoadout != null)
+            return;
+        }
+        simulation.IsRestoringRecordedState = true;
+        try
+        {
+            if (!_actors.TryGetValue(change.Slot, out Actor actor) || !actor.Root)
+            {
+                return;
+            }
+            switch (change.Kind)
+            {
+                case MatchParticipantChangeKind.Health:
+                    if (actor.Health && change.Health != null) actor.Health.RestoreSimulationState(change.Health);
+                    break;
+                case MatchParticipantChangeKind.Armor:
+                    actor.Armor?.RestoreSimulationState(change.Armor, change.HasHelmet,
+                        change.HelmetDurability > 0f ? change.HelmetDurability : -1f);
+                    break;
+                case MatchParticipantChangeKind.Weapons:
+                    if (actor.Inventory)
                     {
-                        actor.Inventory.RestoreRespawnLoadout(change.RespawnLoadout);
+                        if (!string.IsNullOrWhiteSpace(change.PrimaryWeaponResourceId) &&
+                            !string.IsNullOrWhiteSpace(change.SidearmWeaponResourceId) &&
+                            (actor.Inventory.PrimaryWeaponResourceId != change.PrimaryWeaponResourceId ||
+                            actor.Inventory.GetWeaponResourceId(PlayerWeaponInventoryCtrl.SidearmSlot) != change.SidearmWeaponResourceId))
+                            await actor.Inventory.ConfigureLoadoutAsync(change.PrimaryWeaponResourceId, change.SidearmWeaponResourceId);
+                        else if (string.IsNullOrWhiteSpace(change.PrimaryWeaponResourceId) &&
+                            !string.IsNullOrWhiteSpace(change.SidearmWeaponResourceId))
+                            await actor.Inventory.ConfigureBombLoadoutAsync(change.SidearmWeaponResourceId);
+                        if (change.HasBombSlot) actor.Inventory.AddBombSlot();
+                        else if (actor.Inventory.HasBombSlot) await actor.Inventory.RemoveBombSlotAsync();
+                        await actor.Inventory.InitializeSimulationSelectionAsync(change.CurrentWeaponIndex);
+                        if (change.RespawnLoadout != null)
+                        {
+                            actor.Inventory.RestoreRespawnLoadout(change.RespawnLoadout);
+                        }
                     }
-                }
-                break;
-            case MatchParticipantChangeKind.Ammo:
-                actor.Combat?.RestoreAmmo(change.Ammo);
-                break;
-            case MatchParticipantChangeKind.Throwables:
-                if (actor.Throwables) await actor.Throwables.RestoreInventoryAsync(change.Throwables);
-                break;
-            case MatchParticipantChangeKind.Respawn:
-                if (actor.Life && actor.Life.IsDead && change.RespawnRemaining >= 0f)
-                {
-                    PlayerSpawnZone zone = ResolveSpawnZone(change.SpawnZoneObjectId, actor.Bootstrap.Team);
-                    actor.Life.SetAutoRespawn(change.AutoRespawnEnabled);
-                    actor.Life.SetRespawnDelayOverride(change.RespawnDelay);
-                    actor.Life.BindSpawnZone(zone);
-                    zone?.RestoreRespawnRequest(actor.Life, change.RespawnRemaining);
-                }
-                else if (actor.Life && change.RespawnRemaining < 0f)
-                {
-                    actor.Life.CancelScheduledRespawn();
-                }
-                break;
+                    break;
+                case MatchParticipantChangeKind.Ammo:
+                    actor.Combat?.RestoreAmmo(change.Ammo);
+                    break;
+                case MatchParticipantChangeKind.Throwables:
+                    if (actor.Throwables) await actor.Throwables.RestoreInventoryAsync(change.Throwables);
+                    break;
+                case MatchParticipantChangeKind.Respawn:
+                    if (actor.Life && actor.Life.IsDead && change.RespawnRemaining >= 0f)
+                    {
+                        PlayerSpawnZone zone = ResolveSpawnZone(change.SpawnZoneObjectId, actor.Bootstrap.Team);
+                        actor.Life.SetAutoRespawn(change.AutoRespawnEnabled);
+                        actor.Life.SetRespawnDelayOverride(change.RespawnDelay);
+                        actor.Life.BindSpawnZone(zone);
+                        zone?.RestoreRespawnRequest(actor.Life, change.RespawnRemaining);
+                    }
+                    else if (actor.Life && change.RespawnRemaining < 0f)
+                    {
+                        actor.Life.CancelScheduledRespawn();
+                    }
+                    break;
+            }
+        }
+        finally
+        {
+            simulation.IsRestoringRecordedState = false;
         }
     }
 

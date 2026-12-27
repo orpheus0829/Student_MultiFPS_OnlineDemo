@@ -131,6 +131,11 @@ public sealed class PlayerInteractionCtrl : MonoBehaviour
         {
             return;
         }
+        if (_controlAuthority && !_controlAuthority.IsLocallyControlled &&
+            !GameplaySimulation.IsReplay(this) && !_commandTarget)
+        {
+            return;
+        }
 
         WorldInteractable target = _commandTarget;
         if (!target && !GameplaySimulation.IsReplay(this) && _camera && _camera.gameObject.activeInHierarchy)
@@ -280,8 +285,15 @@ public sealed class PlayerInteractionCtrl : MonoBehaviour
             {
                 continue;
             }
-
-            return interactable.OwnsCollider(collider);
+            if (interactable.OwnsCollider(collider))
+            {
+                return true;
+            }
+            if (_hits[i].distance >= distance - 0.001f)
+            {
+                continue;
+            }
+            return false;
         }
 
         return true;

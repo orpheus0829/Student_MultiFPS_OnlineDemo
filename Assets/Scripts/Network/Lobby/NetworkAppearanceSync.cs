@@ -61,11 +61,7 @@ public static class NetworkAppearanceSync
         {
             return false;
         }
-        string modelId = AccountDataService.Current.LastModelId;
-        if (!NetworkRoomHost.IsAllowedModelId(modelId))
-        {
-            return false;
-        }
+        string modelId = ResolveReportModelId();
         NetAppearanceDetailMessage detail = BuildLocalDetail(mgr, modelId);
         byte[] payload = NetProtocol.EncodeAppearanceDetail(detail);
         string signature = Convert.ToBase64String(payload);
@@ -82,6 +78,23 @@ public static class NetworkAppearanceSync
             return true;
         }
         return mgr.SendToHost(NetMessageId.AppearanceDetail, payload);
+    }
+
+    private static string ResolveReportModelId()
+    {
+        AccountDataService account = AccountDataService.Current;
+        string savedModelId = account != null ? account.LastModelId : string.Empty;
+        if (NetworkRoomHost.IsAllowedModelId(savedModelId))
+        {
+            return savedModelId;
+        }
+        LobbyCharacterModelCtrl models =
+            UnityEngine.Object.FindFirstObjectByType<LobbyCharacterModelCtrl>();
+        if (models && NetworkRoomHost.IsAllowedModelId(models.CurrentModelId))
+        {
+            return models.CurrentModelId;
+        }
+        return NetworkRoomHost.ResolveAllowedModelId(null);
     }
 
     private static NetAppearanceDetailMessage BuildLocalDetail(

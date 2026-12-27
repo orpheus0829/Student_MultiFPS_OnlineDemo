@@ -25,6 +25,7 @@ public sealed class NetworkInterpolator : MonoBehaviour
     private const float MaxExtrapolationSpeed = 30f;
 
     private readonly Dictionary<int, Track> _tracks = new Dictionary<int, Track>();
+    private readonly List<int> _keys = new List<int>();
     private NetEntityRegistry _registry;
     private NetworkMgr _manager;
     private int _localSlot = -1;
@@ -70,10 +71,14 @@ public sealed class NetworkInterpolator : MonoBehaviour
         }
         float rate = 1f - Mathf.Exp(-SmoothRate * Time.unscaledDeltaTime);
         float renderTime = Time.unscaledTime - NetConstants.InterpolationDelay;
-        List<int> keys = new List<int>(_tracks.Keys);
-        for (int i = 0; i < keys.Count; i++)
+        _keys.Clear();
+        foreach (KeyValuePair<int, Track> pair in _tracks)
         {
-            int slot = keys[i];
+            _keys.Add(pair.Key);
+        }
+        for (int i = 0; i < _keys.Count; i++)
+        {
+            int slot = _keys[i];
             Track track = _tracks[slot];
             if (!track.HasValue || !_registry.TryGet(slot, out GameObject actor) || !actor)
             {

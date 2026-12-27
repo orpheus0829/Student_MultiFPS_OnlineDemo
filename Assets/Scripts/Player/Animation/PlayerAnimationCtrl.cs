@@ -88,6 +88,14 @@ public sealed class PlayerAnimationCtrl : MonoBehaviour
         get { return _presentationUpperBodyPitch; }
     }
 
+    public bool IsBombCarryActive
+    {
+        get
+        {
+            return _thirdPersonView && _thirdPersonView.IsBombCarryActive;
+        }
+    }
+
     public void SetBombCarryState(bool carrying, bool planting)
     {
         if (_thirdPersonView)

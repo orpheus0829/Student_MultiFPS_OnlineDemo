@@ -107,6 +107,22 @@ public sealed class PlayerWeaponViewCtrl : MonoBehaviour
         }
     }
 
+    public bool WeaponModelsVisible
+    {
+        get
+        {
+            return _weaponModelsVisible;
+        }
+    }
+
+    public bool FirstPersonArmsVisible
+    {
+        get
+        {
+            return _gameplayFirstPersonVisible;
+        }
+    }
+
     public void SetWeaponModelsVisible(bool visible)
     {
         _weaponModelsVisible = visible;

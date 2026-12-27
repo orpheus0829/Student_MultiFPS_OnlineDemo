@@ -59,7 +59,7 @@ public sealed class PlayerControlAuthorityApplier : MonoBehaviour
         bool clientMirror = !replay && IsClientMirror();
 
         if (_ai) _ai.enabled = ai;
-        if (_input) _input.enabled = local;
+        if (_input) _input.enabled = local && !dead;
         if (local)
         {
             if (_weaponAction) _weaponAction.SetRemoteDriven(clientMirror);

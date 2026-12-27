@@ -576,6 +576,45 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
         }
     }
 
+    protected void ApplyElectrocution(CharacterHealth target, float pickupLockDuration)
+    {
+        if (!target)
+        {
+            return;
+        }
+        PlayerWeaponWorldInteractionCtrl weapons = target.GetComponent<PlayerWeaponWorldInteractionCtrl>();
+        if (!weapons)
+        {
+            return;
+        }
+        if (!IsRemoteLobbyTarget(target))
+        {
+            _ = weapons.TryDropPrimaryForElectrocutionAsync(pickupLockDuration);
+            return;
+        }
+        int targetIndex = ResolveLobbyRosterIndex(target.PlayerInfo);
+        if (targetIndex < 0)
+        {
+            return;
+        }
+        NetRoomFxTransport.Publish(NetRoomFxKind.PlayerElectrocute, this,
+            transform.position, Vector3.zero,
+            _definition ? _definition.Basic.WeaponId : string.Empty,
+            pickupLockDuration, targetIndex);
+    }
+
+    private static bool IsRemoteLobbyTarget(CharacterHealth target)
+    {
+        NetworkMgr manager = NetworkMgr.Existing;
+        if (manager == null || !manager.IsInRoomLobby ||
+            SceneManager.GetActiveScene().name != LobbySceneName)
+        {
+            return false;
+        }
+        PlayerControlAuthorityCtrl authority = target.GetComponent<PlayerControlAuthorityCtrl>();
+        return authority && authority.Authority == PlayerControlAuthority.RemotePlayer;
+    }
+
     private void PublishThrowableExposure(CharacterHealth target, float holdDuration,
         float moveMultiplier, float lookMultiplier, float initialOpacity)
     {
@@ -1104,9 +1143,24 @@ public abstract class ThrowableEffectBase : MonoBehaviour, IThrowableEffect
         {
             scale = _definition.ModelScale;
         }
-        NetRoomFxTransport.PublishThrowableState(this, transform.position, velocity,
-            transform.rotation, angularVelocity, _definition.Basic.WeaponId,
-            remaining, _networkId, state, scale);
+        NetRoomFxTransport.PublishThrowableState(ResolveNetworkOwnerId(),
+            transform.position, velocity, transform.rotation, angularVelocity,
+            _definition.Basic.WeaponId, remaining, _networkId, state, scale);
+    }
+
+    private string ResolveNetworkOwnerId()
+    {
+        MatchManager match = MatchManager.Current;
+        if (match != null && _instigator)
+        {
+            MatchParticipant participant = match.GetParticipant(_instigator);
+            if (participant != null)
+            {
+                return participant.ParticipantId;
+            }
+        }
+        NetworkMgr manager = NetworkMgr.Existing;
+        return manager != null ? manager.LocalParticipantId : string.Empty;
     }
 
     private bool IsNetworkPublisher()

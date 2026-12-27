@@ -15,6 +15,9 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
     private readonly Dictionary<string, string> _avatarNames = new Dictionary<string, string>();
     private readonly Dictionary<string, string> _avatarModels = new Dictionary<string, string>();
     private readonly Dictionary<string, byte> _avatarModes = new Dictionary<string, byte>();
+    private readonly Dictionary<Collider, CharacterController> _ignoredAvatarColliders =
+        new Dictionary<Collider, CharacterController>();
+    private CharacterController _localLobbyController;
     private readonly Dictionary<string, string> _pending = new Dictionary<string, string>();
     private readonly List<string> _scratch = new List<string>();
     private NetworkMgr _manager;
@@ -57,7 +60,61 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
             }
             return;
         }
+        RefreshLocalCollisionIgnore();
         SyncRoster();
+    }
+
+    private CharacterController ResolveLocalLobbyController()
+    {
+        if (!RoomPlayerIdentity.TryGetLocal(out RoomPlayerIdentity local) || !local)
+        {
+            return null;
+        }
+        local.TryGetComponent(out CharacterController controller);
+        return controller;
+    }
+
+    private void RefreshLocalCollisionIgnore()
+    {
+        CharacterController localController = ResolveLocalLobbyController();
+        if (localController == _localLobbyController)
+        {
+            return;
+        }
+        _localLobbyController = localController;
+        if (!localController)
+        {
+            return;
+        }
+        foreach (KeyValuePair<string, GameObject> pair in _avatars)
+        {
+            IgnoreAvatarCollisions(pair.Value);
+        }
+    }
+
+    private void IgnoreAvatarCollisions(GameObject avatar)
+    {
+        CharacterController localController = ResolveLocalLobbyController();
+        if (!localController || !avatar)
+        {
+            return;
+        }
+        Collider[] colliders = avatar.GetComponentsInChildren<Collider>(true);
+        for (int i = 0; i < colliders.Length; i++)
+        {
+            Collider collider = colliders[i];
+            if (!collider || collider == localController)
+            {
+                continue;
+            }
+            if (_ignoredAvatarColliders.TryGetValue(collider, out CharacterController ignoredFor) &&
+                ignoredFor == localController)
+            {
+                continue;
+            }
+            Physics.IgnoreCollision(localController, collider, true);
+            _ignoredAvatarColliders[collider] = localController;
+        }
     }
 
     public bool TryGetAvatar(string participantId, out GameObject avatar)
@@ -91,6 +148,8 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
         _avatarNames.Clear();
         _avatarModels.Clear();
         _avatarModes.Clear();
+        _ignoredAvatarColliders.Clear();
+        _localLobbyController = null;
     }
 
     private byte ResolveMode(string participantId)
@@ -284,9 +343,15 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
         {
             info.SetPlayerName(entry.DisplayName);
         }
+        if (mode == (byte)LobbyCombatMode.ShootingRange &&
+            instance.TryGetComponent(out CharacterHealth rangeHealth))
+        {
+            rangeHealth.PreventLethalThrowableDamage = true;
+        }
         LobbyPlayerAnimationCtrl.Attach(instance);
         PlaceAtSpawnPoint(entry.ParticipantId, instance);
         ApplyModel(instance, entry.ModelId, mode);
+        IgnoreAvatarCollisions(instance);
     }
 
     private static void EnsureAvatarCollider(GameObject instance)
@@ -320,6 +385,7 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
                 {
                     await combatModel.SwitchModelAsync(modelId);
                     LobbyPlayerAnimationCtrl.Attach(avatar);
+                    IgnoreAvatarCollisions(avatar);
                     return;
                 }
             }
@@ -328,6 +394,7 @@ public sealed class LobbyAvatarSpawner : MonoBehaviour
             {
                 await lobbyModel.SwitchModelAsync(modelId);
                 LobbyPlayerAnimationCtrl.Attach(avatar);
+                IgnoreAvatarCollisions(avatar);
             }
         }
         catch (Exception exception)

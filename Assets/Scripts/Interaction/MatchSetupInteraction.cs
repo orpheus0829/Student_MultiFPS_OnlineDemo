@@ -183,6 +183,7 @@ public sealed class MatchSetupInteraction : MonoBehaviour, IWorldInteraction
             if (_disposed) return;
             _disposed = true;
             _modal.Release();
+            _service?.Dispose();
             MatchSetupTabletView panel = Panel;
             Panel = null;
             if (destroyPanel && panel) UnityEngine.Object.Destroy(panel.gameObject);

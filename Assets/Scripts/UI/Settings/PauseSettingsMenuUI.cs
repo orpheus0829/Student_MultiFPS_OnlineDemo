@@ -56,6 +56,10 @@ public sealed class PauseSettingsMenuUI : MonoBehaviour
     private bool _bindingsBuilt;
     private bool _externalSettings;
     private Action _onClosed;
+    private Canvas _sortingCanvas;
+    private bool _hasSortingCanvasSnapshot;
+    private bool _originalOverrideSorting;
+    private int _originalSortingOrder;
 
     public bool IsOpen { get { return _open; } }
 
@@ -176,6 +180,7 @@ public sealed class PauseSettingsMenuUI : MonoBehaviour
         _externalSettings = externalSettings;
         _onClosed = onClosed;
         _openedFrame = Time.frameCount;
+        SetSortingPriority();
         SetRootVisible(true);
         _pausePage.SetActive(true);
         _settingsPage.SetActive(false);
@@ -188,6 +193,7 @@ public sealed class PauseSettingsMenuUI : MonoBehaviour
         _bindings?.CancelRebind();
         _open = false;
         _showSettings = false;
+        RestoreSortingPriority();
         SetRootVisible(false);
         _modal?.Release();
         _modal = null;
@@ -701,6 +707,32 @@ public sealed class PauseSettingsMenuUI : MonoBehaviour
 #else
         Application.Quit();
 #endif
+    }
+
+    private void SetSortingPriority()
+    {
+        if (!_sortingCanvas)
+        {
+            _sortingCanvas = GetComponentInParent<Canvas>();
+            if (!_sortingCanvas) _sortingCanvas = GetComponentInChildren<Canvas>(true);
+        }
+        if (!_sortingCanvas) return;
+        if (!_hasSortingCanvasSnapshot)
+        {
+            _originalOverrideSorting = _sortingCanvas.overrideSorting;
+            _originalSortingOrder = _sortingCanvas.sortingOrder;
+            _hasSortingCanvasSnapshot = true;
+        }
+        _sortingCanvas.overrideSorting = true;
+        _sortingCanvas.sortingOrder = short.MaxValue + 1;
+    }
+
+    private void RestoreSortingPriority()
+    {
+        if (!_sortingCanvas || !_hasSortingCanvasSnapshot) return;
+        _sortingCanvas.overrideSorting = _originalOverrideSorting;
+        _sortingCanvas.sortingOrder = _originalSortingOrder;
+        _hasSortingCanvasSnapshot = false;
     }
 
     private void SetRootVisible(bool visible)

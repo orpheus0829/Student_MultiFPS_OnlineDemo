@@ -539,7 +539,7 @@ public sealed class WeaponProjectileCtrl : MonoBehaviour
         DroppedEquipmentEntity droppedEquipment = hitCollider.GetComponentInParent<DroppedEquipmentEntity>();
         if (droppedEquipment)
         {
-            droppedEquipment.ReceiveImpact(_direction, _ragdollImpulse, hitPoint);
+            droppedEquipment.ReceiveImpact(_direction, _ragdollImpulse, hitPoint, _instigator);
             return;
         }
 

@@ -111,6 +111,7 @@ public sealed class BulletImpactCtrl : MonoBehaviour
     {
         if (!isActiveAndEnabled || !hitCollider ||
             hitCollider.GetComponentInParent<DroppedEquipmentEntity>() ||
+            hitCollider.GetComponentInParent<BombEntity>() ||
             hitCollider.GetComponentInParent<ThrowableEffectBase>())
         {
             return;

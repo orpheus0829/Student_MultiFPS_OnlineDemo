@@ -15,6 +15,7 @@ public sealed class NetworkBombSync : MonoBehaviour
     private BombEntity _mirrorBomb;
     private BombInteractCtrl _mirrorCarrierInteraction;
     private int _mirrorCarrierSlot = -1;
+    private PlayerWeaponInventoryCtrl _localBombSlotInventory;
     private bool _mirrorLoading;
     private int _mirrorGeneration;
     private NetBombStateMessage _pendingMirrorState;
@@ -79,12 +80,16 @@ public sealed class NetworkBombSync : MonoBehaviour
         BombEntity bomb = rules ? rules.Bomb : null;
         byte state = bomb ? (byte)bomb.State : (byte)255;
         byte carrierSlot = 255;
+        bool carrierSelected = false;
         if (bomb && bomb.Carrier)
         {
             MatchParticipant carrier = match.GetParticipant(bomb.Carrier);
             if (carrier != null)
             {
                 carrierSlot = (byte)carrier.Slot;
+                PlayerWeaponInventoryCtrl carrierInventory =
+                    bomb.Carrier.GetComponent<PlayerWeaponInventoryCtrl>();
+                carrierSelected = carrierInventory && carrierInventory.IsBombSelected;
             }
         }
         byte siteIndex = 255;
@@ -127,7 +132,8 @@ public sealed class NetworkBombSync : MonoBehaviour
             rules ? rules.AttackerTeam : match.BombAttackerTeam,
             rules ? rules.DefenderTeam : match.BombDefenderTeam,
             buyWindowRemaining, buyWindowOpen,
-            (byte)Mathf.Min(match.RoundIndex, byte.MaxValue), money);
+            (byte)Mathf.Min(match.RoundIndex, byte.MaxValue), money,
+            carrierSelected);
     }
 
     private static void CollectInteraction(MatchManager match,
@@ -562,6 +568,7 @@ public sealed class NetworkBombSync : MonoBehaviour
         {
             carrier = match.GetParticipantBySlot(state.CarrierSlot);
         }
+        SyncLocalCarrierBombSlot(state, carrier, match);
         int slot = carrier != null ? carrier.Slot : -1;
         if (slot != _mirrorCarrierSlot || !_mirrorCarrierInteraction)
         {
@@ -590,10 +597,53 @@ public sealed class NetworkBombSync : MonoBehaviour
         }
     }
 
+    private void SyncLocalCarrierBombSlot(NetBombStateMessage state,
+        MatchParticipant carrier, MatchManager match)
+    {
+        MatchParticipant local = match ? match.LocalParticipant : null;
+        PlayerWeaponInventoryCtrl inventory = local != null && local.Info
+            ? local.Info.GetComponent<PlayerWeaponInventoryCtrl>() : null;
+        _localBombSlotInventory = inventory;
+        if (!inventory)
+        {
+            return;
+        }
+        if (carrier != null && local != null && carrier.Slot == local.Slot)
+        {
+            if (!inventory.HasBombSlot)
+            {
+                inventory.AddBombSlot();
+            }
+            if (state != null)
+            {
+                if (state.CarrierSelected && !inventory.IsBombSelected)
+                {
+                    inventory.TrySelectBomb();
+                }
+                else if (!state.CarrierSelected && inventory.IsBombSelected)
+                {
+                    inventory.TryEquipIndex(PlayerWeaponInventoryCtrl.PrimarySlot);
+                }
+            }
+            return;
+        }
+        RemoveLocalBombSlot();
+    }
+
+    private void RemoveLocalBombSlot()
+    {
+        if (_localBombSlotInventory && _localBombSlotInventory.HasBombSlot)
+        {
+            _ = _localBombSlotInventory.RemoveBombSlotAsync();
+        }
+    }
+
     private void ClearBombMirror()
     {
         _mirrorGeneration++;
         _pendingMirrorState = null;
+        RemoveLocalBombSlot();
+        _localBombSlotInventory = null;
         if (_mirrorCarrierInteraction)
         {
             _mirrorCarrierInteraction.ClearMirrorPresentation();

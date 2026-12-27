@@ -86,6 +86,8 @@ public sealed class MatchSetupTabletView : MonoBehaviour
     private bool _onlineRoom;
     private bool _replaceMode;
     private MatchSetupRosterItemView _replaceFirstItem;
+    private bool _replaceFirstIsPlus;
+    private int _replaceFirstTeam = -1;
 
     public string CurrentPageName { get { return _page.ToString(); } }
 
@@ -99,7 +101,10 @@ public sealed class MatchSetupTabletView : MonoBehaviour
         _joinButton?.onClick.AddListener(JoinContextTeam);
         _addAiButton?.onClick.AddListener(OpenContextAiModal);
         _deleteButton?.onClick.AddListener(DeleteContextAI);
-        _swapButton?.onClick.AddListener(ExchangeContextTeam);
+        if (_swapButton)
+        {
+            _swapButton.gameObject.SetActive(false);
+        }
         _aiConfirmButton?.onClick.AddListener(ConfirmAI);
         _aiCancelButton?.onClick.AddListener(CloseAiModal);
         if (_presentation)
@@ -523,23 +528,22 @@ public sealed class MatchSetupTabletView : MonoBehaviour
         }
         if (_swapButton)
         {
-            _swapButton.gameObject.SetActive(
-                !plus &&
-                item.Slot != null &&
-                !item.Slot.IsLocalPlayer);
+            _swapButton.gameObject.SetActive(false);
         }
         SetContextVisible(true);
     }
 
     private void HandleReplaceItemSelected(MatchSetupRosterItemView item)
     {
-        if (!item || item.IsPlus || item.Slot == null || _service == null)
+        if (!item || _service == null || !_service.CanEdit)
         {
             return;
         }
         if (_replaceFirstItem == null || !_replaceFirstItem)
         {
             _replaceFirstItem = item;
+            _replaceFirstIsPlus = item.IsPlus;
+            _replaceFirstTeam = item.Team;
             item.SetSelected(true);
             return;
         }
@@ -548,14 +552,33 @@ public sealed class MatchSetupTabletView : MonoBehaviour
             ClearReplaceSelection();
             return;
         }
-        string firstId = _replaceFirstItem.Slot != null
+        bool firstPlus = _replaceFirstIsPlus;
+        int firstPlusTeam = _replaceFirstTeam;
+        string firstId = !firstPlus && _replaceFirstItem.Slot != null
             ? _replaceFirstItem.Slot.ParticipantId
             : null;
-        string secondId = item.Slot.ParticipantId;
         ClearReplaceSelection();
-        if (!string.IsNullOrEmpty(firstId) && firstId != secondId)
+        if (firstPlus)
         {
-            _service.SwapParticipants(firstId, secondId);
+            if (!item.IsPlus && item.Slot != null && item.Slot.Team != firstPlusTeam)
+            {
+                _service.MoveToTeam(item.Slot.ParticipantId, firstPlusTeam);
+            }
+            return;
+        }
+        if (item.IsPlus)
+        {
+            MatchSetupDraft.Slot source = string.IsNullOrEmpty(firstId)
+                ? null : _service.Draft.Find(firstId);
+            if (source != null && source.Team != item.Team)
+            {
+                _service.MoveToTeam(firstId, item.Team);
+            }
+            return;
+        }
+        if (!string.IsNullOrEmpty(firstId) && item.Slot != null)
+        {
+            _service.SwapParticipants(firstId, item.Slot.ParticipantId);
         }
     }
 
@@ -566,6 +589,8 @@ public sealed class MatchSetupTabletView : MonoBehaviour
             _replaceFirstItem.SetSelected(false);
         }
         _replaceFirstItem = null;
+        _replaceFirstIsPlus = false;
+        _replaceFirstTeam = -1;
     }
 
     private void PositionContextMenu(Vector2 screenPosition)
@@ -663,17 +688,6 @@ public sealed class MatchSetupTabletView : MonoBehaviour
         {
             _service?.RemoveAI(_contextItem.Slot.ParticipantId);
         }
-        SetContextVisible(false);
-    }
-
-    private void ExchangeContextTeam()
-    {
-        if (_contextItem == null || _contextItem.Slot == null)
-        {
-            return;
-        }
-
-        _service?.SwapWithLocalPlayer(_contextItem.Slot.ParticipantId);
         SetContextVisible(false);
     }
 

@@ -81,6 +81,10 @@ public sealed class RangeTargetCtrl : MonoBehaviour
     private Collider[] _targetColliders;
     private readonly List<IgnoredActor> _ignoredActors = new List<IgnoredActor>();
     private bool _restoreActorCollisions;
+    private bool _networkMirror;
+    private bool _retiring;
+
+    public bool IsRetiring { get { return _retiring; } }
 
     public string DisplayName
     {
@@ -143,6 +147,35 @@ public sealed class RangeTargetCtrl : MonoBehaviour
     public void SetMovementBounds(BoxCollider movementBounds)
     {
         _movementBounds = movementBounds;
+    }
+
+    public void MarkRetiring()
+    {
+        _retiring = true;
+    }
+
+    public void SetNetworkMirror(bool mirror)
+    {
+        _networkMirror = mirror;
+    }
+
+    public void ApplyNetworkState(Vector3 position, Quaternion rotation, ushort health)
+    {
+        if (!_networkMirror) return;
+        transform.SetPositionAndRotation(position, rotation);
+        bool dead = health == 0;
+        if (dead && !_dead)
+        {
+            _dead = true;
+            IgnoreActorCollisions();
+        }
+        else if (!dead && _dead)
+        {
+            _dead = false;
+            _restoreActorCollisions = true;
+            RestoreClearedActorCollisions();
+        }
+        if (_health) _health.ApplyNetworkHealth(health);
     }
 
     public RangeTargetSimulationState CaptureSimulationState(GameplaySimulationContext context)
@@ -222,6 +255,7 @@ public sealed class RangeTargetCtrl : MonoBehaviour
     private void Update()
     {
         if (!GameplaySimulation.BeginStep(this, nameof(Update))) return;
+        if (_networkMirror) return;
         if (_restoreActorCollisions) RestoreClearedActorCollisions();
         if (_dead)
         {
@@ -244,7 +278,7 @@ public sealed class RangeTargetCtrl : MonoBehaviour
 
     private void HandleDied()
     {
-        if (_dead) return;
+        if (_networkMirror || _dead) return;
         _dead = true;
         IgnoreActorCollisions();
         _standingPosition = transform.position;

@@ -115,6 +115,12 @@ public sealed class WorldInteractable : MonoBehaviour
             return;
         }
 
+        if (_interaction is DoorRotationInteraction door &&
+            NetworkDoorSync.TryRequestDoor(door, interactor))
+        {
+            return;
+        }
+
         _interaction.Interact(interactor);
     }
 
@@ -163,12 +169,17 @@ public sealed class WorldInteractable : MonoBehaviour
     {
         if (_collider)
         {
-            if (_collider is MeshCollider meshCollider && !meshCollider.convex)
+            if (_collider.enabled)
             {
-                return Vector3.Distance(position, _collider.bounds.ClosestPoint(position));
+                if (_collider is MeshCollider meshCollider && !meshCollider.convex)
+                {
+                    return Vector3.Distance(position, _collider.bounds.ClosestPoint(position));
+                }
+
+                return Vector3.Distance(position, _collider.ClosestPoint(position));
             }
 
-            return Vector3.Distance(position, _collider.ClosestPoint(position));
+            return Vector3.Distance(position, _collider.bounds.ClosestPoint(position));
         }
 
         return Vector3.Distance(position, GetBounds().center);

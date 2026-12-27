@@ -344,6 +344,7 @@ public sealed class PlayerLifeCtrl : MonoBehaviour
         }
 
         CancelScheduledRespawn();
+        bool restoreController = IsLocalControl();
         if (_characterController)
         {
             _characterController.enabled = false;
@@ -359,10 +360,10 @@ public sealed class PlayerLifeCtrl : MonoBehaviour
         _ = RestoreSpawnLoadoutAsync();
         if (_characterController)
         {
-            _characterController.enabled = true;
+            _characterController.enabled = restoreController;
         }
-        RestoreControls();
         _isDead = false;
+        RestoreControls();
         _weaponViewCtrl?.SetFirstPersonArmsVisible(true);
         _weaponViewCtrl?.SetWeaponModelsVisible(true);
         if (_animationCtrl && _animationCtrl.FirstPersonView)
@@ -413,8 +414,8 @@ public sealed class PlayerLifeCtrl : MonoBehaviour
         {
             _characterController.enabled = true;
         }
-        RestoreControls();
         _isDead = false;
+        RestoreControls();
         _weaponViewCtrl?.SetFirstPersonArmsVisible(true);
         _weaponViewCtrl?.SetWeaponModelsVisible(true);
         if (_animationCtrl && _animationCtrl.FirstPersonView)

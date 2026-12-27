@@ -260,7 +260,7 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
         if (_remoteDriven || !IsThrowAction(action) ||
             _isThrowing || !_presentation || _life && _life.IsDead ||
             _action && (_action.IsOperationLocked || _action.IsPunching) ||
-            _inventory && (_inventory.IsSwitching || _inventory.IsBombSelected))
+            _inventory && _inventory.IsSwitching)
         {
             return false;
         }

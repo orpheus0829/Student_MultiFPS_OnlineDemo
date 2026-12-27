@@ -128,15 +128,11 @@ public sealed class PlayerWeaponWorldInteractionCtrl : MonoBehaviour
             string replacedResourceId = _inventory.GetWeaponResourceId(slot);
             if (!string.IsNullOrWhiteSpace(replacedResourceId))
             {
-                replacedDrop = await GameplaySimulation.AwaitAsync(
-                    this,
-                    PrepareWeaponDropAsync(
-                        replacedResourceId,
-                        GetWeaponDropPlacement(WorldDropMode.Place,
-                            transform.position + Vector3.up * 0.35f),
-                        replacedDropLifetimeSeconds),
-                    "PlayerWeaponWorldInteractionCtrl.await.replace-equipped",
-                    DiscardPreparedDrop);
+                replacedDrop = await PrepareWeaponDropAsync(
+                    replacedResourceId,
+                    GetWeaponDropPlacement(WorldDropMode.Place,
+                        transform.position + Vector3.up * 0.35f),
+                    replacedDropLifetimeSeconds);
                 if (!replacedDrop)
                 {
                     return false;
@@ -148,9 +144,9 @@ public sealed class PlayerWeaponWorldInteractionCtrl : MonoBehaviour
                 return false;
             }
 
-            bool loaded = await GameplaySimulation.AwaitAsync(this, _inventory.AddOrReplaceWeaponAtAsync(
+            bool loaded = await _inventory.AddOrReplaceWeaponAtAsync(
                 weaponResourceId,
-                slot), "PlayerWeaponWorldInteractionCtrl.await.3");
+                slot);
             if (!this || !loaded)
             {
                 DiscardPreparedDrop(replacedDrop);
@@ -217,9 +213,9 @@ public sealed class PlayerWeaponWorldInteractionCtrl : MonoBehaviour
         DroppedEquipmentEntity dropped = null;
         try
         {
-            dropped = await GameplaySimulation.AwaitAsync(this, PrepareWeaponDropAsync(primaryId,
+            dropped = await PrepareWeaponDropAsync(primaryId,
                 GetWeaponDropPlacement(WorldDropMode.Place,
-                    transform.position + Vector3.up * 0.35f)), "PlayerWeaponWorldInteractionCtrl.await.4", DiscardPreparedDrop);
+                    transform.position + Vector3.up * 0.35f));
             if (!this || !_life || !_life.IsDead ||
                 GameplaySimulation.GetContext(this) != sourceSimulation ||
                 !string.Equals(_inventory.PrimaryWeaponResourceId, primaryId, StringComparison.Ordinal))
@@ -264,17 +260,14 @@ public sealed class PlayerWeaponWorldInteractionCtrl : MonoBehaviour
         DroppedEquipmentEntity dropped = null;
         try
         {
-            dropped = await GameplaySimulation.AwaitAsync(this, PrepareWeaponDropAsync(resourceId,
-                GetWeaponDropPlacement(WorldDropMode.Throw, GetDropPosition())),
-                "PlayerWeaponWorldInteractionCtrl.await.electrocution", DiscardPreparedDrop);
+            dropped = await PrepareWeaponDropAsync(resourceId,
+                GetWeaponDropPlacement(WorldDropMode.Throw, GetDropPosition()));
             if (!this || !dropped || _inventory.PrimaryWeaponResourceId != resourceId)
             {
                 DiscardPreparedDrop(dropped);
                 return false;
             }
-            bool removed = await GameplaySimulation.AwaitAsync(this,
-                _inventory.RemovePrimaryForElectrocutionAsync(),
-                "PlayerWeaponWorldInteractionCtrl.await.electrocution.remove");
+            bool removed = await _inventory.RemovePrimaryForElectrocutionAsync();
             if (!this || !removed)
             {
                 DiscardPreparedDrop(dropped);
@@ -318,9 +311,9 @@ public sealed class PlayerWeaponWorldInteractionCtrl : MonoBehaviour
         DroppedEquipmentEntity dropped = null;
         try
         {
-            dropped = await GameplaySimulation.AwaitAsync(this, PrepareWeaponDropAsync(
+            dropped = await PrepareWeaponDropAsync(
                 resourceId,
-                GetWeaponDropPlacement(WorldDropMode.Throw, GetDropPosition())), "PlayerWeaponWorldInteractionCtrl.await.5", DiscardPreparedDrop);
+                GetWeaponDropPlacement(WorldDropMode.Throw, GetDropPosition()));
             if (!dropped)
             {
                 return;

@@ -453,6 +453,8 @@ public class FirstPersonCameraCtrl : MonoBehaviour
         }
         else if (command.Action == GJInputAction.ToggleView &&
             command.Phase == PlayerInputPhase.Started &&
+            (!_controlAuthority || _controlAuthority.IsLocallyControlled ||
+                GameplaySimulation.IsReplay(this)) &&
             _thirdPersonAllowed && !_forcedPitchActive && !_forcedPitchReturning)
         {
             SetThirdPerson(!_isThirdPerson);
