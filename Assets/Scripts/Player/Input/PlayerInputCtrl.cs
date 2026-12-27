@@ -43,8 +43,8 @@ public class PlayerInputCtrl : MonoBehaviour
             return;
         }
 
-        EmitContinuous(GJInputAction.Move, InputMgr.instance.ReadVector2(GJInputAction.Move));
         EmitContinuous(GJInputAction.Look, InputMgr.instance.ReadVector2(GJInputAction.Look));
+        EmitContinuous(GJInputAction.Move, InputMgr.instance.ReadVector2(GJInputAction.Move));
         EmitContinuous(
             GJInputAction.CycleWeapon,
             InputMgr.instance.ReadVector2(GJInputAction.CycleWeapon));

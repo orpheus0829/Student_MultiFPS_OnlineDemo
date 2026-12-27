@@ -24,6 +24,8 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
     private const int FirstPersonLayer = 9;
     private const float DefaultThrowableHoldTime = 0.315f;
     public const string TrajectoryMaterialResourceId = "material.throwable.trajectory_preview";
+    public const string PreviewPreferenceKey = "GunDemo.Game.ThrowPreview";
+    public const bool PreviewDefaultEnabled = true;
 
     [Header("投掷物数据")]
     [SerializeField, ResourceId(typeof(ThrowableWeaponDefinitionSO)), InspectorName("战术道具数据 ID")]
@@ -153,7 +155,8 @@ public sealed class PlayerThrowableCtrl : MonoBehaviour
             return;
         }
         _nextPreviewPreferenceRefresh = Time.unscaledTime + 0.5f;
-        _previewEnabled = PlayerPrefs.GetInt("GunDemo.Game.ThrowPreview", 0) != 0;
+        _previewEnabled = PlayerPrefs.GetInt(PreviewPreferenceKey,
+            PreviewDefaultEnabled ? 1 : 0) != 0;
     }
 
     private void Start()

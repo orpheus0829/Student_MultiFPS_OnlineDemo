@@ -8,9 +8,6 @@ public sealed class NetworkClientPrediction : MonoBehaviour
     private NetworkMgr _manager;
     private NetworkInterpolator _interpolator;
     private GameObject _player;
-    private PlayerInputCtrl _input;
-    private PlayerMoveCtrl _move;
-    private PlayerLifeCtrl _life;
     private Vector3 _authoritativePosition;
     private bool _hasAuthority;
     private bool _attached;
@@ -51,14 +48,9 @@ public sealed class NetworkClientPrediction : MonoBehaviour
             TryAttach();
             return;
         }
-        if (!_hasAuthority || !_player || !_move)
+        if (!_hasAuthority || !_player)
         {
             return;
-        }
-        if (_life && _life.IsDead)
-        {
-            _move.SetMoveInput(Vector2.zero);
-            _move.SetSprintInput(false);
         }
         Vector3 position = _player.transform.position;
         float distance = Vector3.Distance(position, _authoritativePosition);
@@ -81,9 +73,7 @@ public sealed class NetworkClientPrediction : MonoBehaviour
 
     private void TryAttach()
     {
-        if (!LocalPlayerLocator.TryGet(out GameObject player) || !player ||
-            !player.TryGetComponent(out PlayerInputCtrl input) ||
-            !player.TryGetComponent(out PlayerMoveCtrl move))
+        if (!LocalPlayerLocator.TryGet(out GameObject player) || !player)
         {
             return;
         }
@@ -93,12 +83,8 @@ public sealed class NetworkClientPrediction : MonoBehaviour
         {
             return;
         }
-        player.TryGetComponent(out _life);
         _player = player;
-        _input = input;
-        _move = move;
         _localSlot = local.Slot;
-        _input.CommandIssued += HandleCommand;
         _attached = true;
         if (_interpolator)
         {
@@ -108,43 +94,14 @@ public sealed class NetworkClientPrediction : MonoBehaviour
 
     private void Detach()
     {
-        if (_input)
-        {
-            _input.CommandIssued -= HandleCommand;
-        }
-        if (_move)
-        {
-            _move.SetMoveInput(Vector2.zero);
-            _move.SetSprintInput(false);
-        }
         if (_interpolator)
         {
             _interpolator.SkipLocalPlayer = false;
         }
-        _input = null;
-        _move = null;
-        _life = null;
         _player = null;
         _attached = false;
         _hasAuthority = false;
         _localSlot = -1;
-    }
-
-    private void HandleCommand(PlayerInputCommand command)
-    {
-        if (!_attached || !_move || (_life && _life.IsDead))
-        {
-            return;
-        }
-        if (command.Action == GJInputAction.Move)
-        {
-            _move.SetMoveInput(command.Value);
-            return;
-        }
-        if (command.Action == GJInputAction.Sprint)
-        {
-            _move.SetSprintInput(command.Phase != PlayerInputPhase.Canceled);
-        }
     }
 
     public void ApplyAuthoritative(byte slot, Vector3 position)

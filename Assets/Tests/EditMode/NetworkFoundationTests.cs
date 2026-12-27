@@ -1322,7 +1322,7 @@ namespace GunDemo.Tests
         {
             Type prediction = RuntimeType("NetworkClientPrediction");
             Assert.That(prediction.GetMethod("ApplyAuthoritative"), Is.Not.Null);
-            Assert.That(prediction.GetField("CorrectionThreshold",
+            Assert.That(prediction.GetField("SnapThreshold",
                 BindingFlags.NonPublic | BindingFlags.Static), Is.Not.Null);
             Assert.That(RuntimeType("NetworkInterpolator").GetProperty("SkipLocalPlayer"),
                 Is.Not.Null);

@@ -183,7 +183,8 @@ public sealed class BombInteractCtrl : MonoBehaviour
             UpdateMirrorPresentationPose();
             return;
         }
-        if (_weaponInventoryCtrl && _weaponInventoryCtrl.IsBombSelected &&
+        if (_weaponInventoryCtrl && (_weaponInventoryCtrl.IsBombSelected ||
+            IsRemotePresentationCarrier()) &&
             _rules && _rules.BombCarrier == _player)
         {
             UpdateThirdPersonCarryAnchor();
@@ -406,7 +407,8 @@ public sealed class BombInteractCtrl : MonoBehaviour
 
         bool plantCommand = command.Action == GJInputAction.Interact ||
             (command.Action == GJInputAction.Fire &&
-             _weaponInventoryCtrl && _weaponInventoryCtrl.IsBombSelected);
+             (_weaponInventoryCtrl && _weaponInventoryCtrl.IsBombSelected ||
+              IsRemotePresentationCarrier()));
         if (!plantCommand)
         {
             return;
@@ -488,7 +490,8 @@ public sealed class BombInteractCtrl : MonoBehaviour
         _mirrorLocalCarrier = localCarrier;
         _mirrorPlanting = planting;
         mirrorBomb.SetLocalHidden(true);
-        bool selected = state.CarrierSelected;
+        bool selected = !localCarrier ||
+            _weaponInventoryCtrl && _weaponInventoryCtrl.IsBombSelected;
         if (!selected)
         {
             DeactivateMirrorCarryPresentation();
@@ -640,7 +643,8 @@ public sealed class BombInteractCtrl : MonoBehaviour
             _ = _weaponInventoryCtrl.RemoveBombSlotAsync();
         }
 
-        if (ownsBomb && _weaponInventoryCtrl && _weaponInventoryCtrl.IsBombSelected)
+        if (ownsBomb && _weaponInventoryCtrl &&
+            (_weaponInventoryCtrl.IsBombSelected || IsRemotePresentationCarrier()))
         {
             RefreshCarryPresentation();
             return;
@@ -653,7 +657,11 @@ public sealed class BombInteractCtrl : MonoBehaviour
     {
         if (_mirrorBomb != null && !_rules)
         {
-            if (selected && _mirrorCarrierHere && _mirrorLocalCarrier)
+            if (!_mirrorLocalCarrier)
+            {
+                return;
+            }
+            if (selected && _mirrorCarrierHere)
             {
                 ActivateMirrorCarryPresentation();
             }
@@ -661,6 +669,11 @@ public sealed class BombInteractCtrl : MonoBehaviour
             {
                 DeactivateMirrorCarryPresentation();
             }
+            return;
+        }
+        if (IsRemotePresentationCarrier())
+        {
+            SyncBombOwnership();
             return;
         }
         if (selected && _rules && _rules.BombCarrier == _player)
@@ -685,7 +698,8 @@ public sealed class BombInteractCtrl : MonoBehaviour
             RebuildMirrorCarryVisual();
             return;
         }
-        if (_weaponInventoryCtrl && _weaponInventoryCtrl.IsBombSelected)
+        if (_weaponInventoryCtrl && (_weaponInventoryCtrl.IsBombSelected ||
+            IsRemotePresentationCarrier()))
         {
             RefreshCarryPresentation();
         }
@@ -695,7 +709,7 @@ public sealed class BombInteractCtrl : MonoBehaviour
     {
         BombEntity bomb = _rules ? _rules.Bomb : null;
         if (!bomb || bomb.Carrier != _player || !_weaponInventoryCtrl ||
-            !_weaponInventoryCtrl.IsBombSelected)
+            !(_weaponInventoryCtrl.IsBombSelected || IsRemotePresentationCarrier()))
         {
             ClearCarryPresentation();
             return;
@@ -1147,6 +1161,13 @@ public sealed class BombInteractCtrl : MonoBehaviour
         }
 
         _lockApplied = locked;
+    }
+
+    private bool IsRemotePresentationCarrier()
+    {
+        return _rules && _rules.BombCarrier == _player && _controlAuthority &&
+            !_controlAuthority.IsLocallyControlled &&
+            !GameplaySimulation.IsReplay(this);
     }
 
     private bool HasFirstPersonPresentation()

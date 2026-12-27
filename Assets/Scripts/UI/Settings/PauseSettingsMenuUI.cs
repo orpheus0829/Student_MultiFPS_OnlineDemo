@@ -437,7 +437,8 @@ public sealed class PauseSettingsMenuUI : MonoBehaviour
     private void BuildGamePage(Transform parent)
     {
         AddGameToggle(parent, "开启回放和全场最佳系统", MatchReplaySwitch.EnabledKey, true);
-        AddGameToggle(parent, "投掷物落点预览", "GunDemo.Game.ThrowPreview", true);
+        AddGameToggle(parent, "投掷物落点预览", PlayerThrowableCtrl.PreviewPreferenceKey,
+            PlayerThrowableCtrl.PreviewDefaultEnabled);
         AddGameToggle(parent, "启用角色语音", "GunDemo.Game.CharacterVoice", true);
         GameObject row = AddGameToggle(parent, "开火自动开镜", null, AccountDataService.Current.AutomaticAimOnFire);
         row.GetComponent<Toggle>().onValueChanged.AddListener(value => AccountDataService.Current.SetAutomaticAimOnFire(value));

@@ -266,14 +266,21 @@ public class PlayerActionCtrl : MonoBehaviour
 
     public void Receive(PlayerInputCommand command)
     {
-        if (IsClientMirrorLocal() && command.Action != GJInputAction.Aim &&
-            command.Action != GJInputAction.Interact)
+        if (IsClientMirrorLocal())
         {
-            if (command.Action == GJInputAction.Punch)
+            if (HandleMovementCommand(command))
             {
-                HandlePunchCommand(command);
+                return;
             }
-            return;
+            if (command.Action != GJInputAction.Aim &&
+                command.Action != GJInputAction.Interact)
+            {
+                if (command.Action == GJInputAction.Punch)
+                {
+                    HandlePunchCommand(command);
+                }
+                return;
+            }
         }
         if (command.Action == GJInputAction.Interact)
         {

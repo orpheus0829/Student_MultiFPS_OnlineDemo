@@ -614,16 +614,9 @@ public sealed class NetworkBombSync : MonoBehaviour
             {
                 inventory.AddBombSlot();
             }
-            if (state != null)
+            if (state != null && state.CarrierSelected && !inventory.IsBombSelected)
             {
-                if (state.CarrierSelected && !inventory.IsBombSelected)
-                {
-                    inventory.TrySelectBomb();
-                }
-                else if (!state.CarrierSelected && inventory.IsBombSelected)
-                {
-                    inventory.TryEquipIndex(PlayerWeaponInventoryCtrl.PrimarySlot);
-                }
+                inventory.TrySelectBomb();
             }
             return;
         }

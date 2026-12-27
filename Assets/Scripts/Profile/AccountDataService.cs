@@ -116,12 +116,13 @@ public sealed class AccountInputBindingData
 [Serializable]
 public sealed class AccountPreferencesData
 {
+    public int Version = 1;
     public List<AccountInputBindingData> Bindings =
         new List<AccountInputBindingData>();
     public List<AccountInputActivationData> ActivationModes =
         new List<AccountInputActivationData>();
     public float[] Volumes;
-    public bool AutomaticAimOnFire = true;
+    public bool AutomaticAimOnFire = false;
     public float LobbyLookSensitivity = 1f;
     public float LobbyZoomSensitivity = 1f;
     public float CombatFirstPersonLookSensitivity = 1f;
@@ -259,6 +260,12 @@ public sealed class AccountDataService
         }
         if (_data.Identity == null) _data.Identity = new AccountIdentityData();
         if (_data.Preferences == null) _data.Preferences = new AccountPreferencesData();
+        if (_data.Preferences.Version < 1)
+        {
+            _data.Preferences.AutomaticAimOnFire = false;
+            _data.Preferences.Version = 1;
+            _dirty = true;
+        }
         if (_data.Preferences.ActivationModes == null)
             _data.Preferences.ActivationModes = new List<AccountInputActivationData>();
         if (_data.Preferences.Bindings == null)
